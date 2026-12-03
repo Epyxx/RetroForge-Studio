@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Epyx
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Globalization;
 using RetroForge.Asm.Opcodes;
+using RetroForge.Compiler.Audio;
 using RetroForge.Compiler.Build;
 using RetroForge.Compiler.Emulation;
 using RetroForge.Compiler.Rom;
@@ -15,6 +17,8 @@ namespace RetroForge.Cli;
 ///   retroforge build &lt;file.rfproj&gt; [--out DIR]
 ///   retroforge run &lt;file.rfproj&gt; [--out DIR]
 ///   retroforge info &lt;rom.sfc&gt; [--map lorom|hirom|exhirom|sa1]
+///   retroforge song &lt;file.rfproj&gt; &lt;song&gt; [--wav FILE] [--spc FILE] [--seconds N]
+///   retroforge sound &lt;file.rfproj&gt; &lt;effect&gt; [--wav FILE] [--seconds N]
 ///   retroforge check-opcodes
 /// </summary>
 public static class Program
@@ -35,6 +39,8 @@ public static class Program
                 "build" => Build(args, launch: false),
                 "run" => Build(args, launch: true),
                 "info" => Info(args),
+                "song" => Audio(args, song: true),
+                "sound" => Audio(args, song: false),
                 "check-opcodes" => CheckOpcodes(),
                 _ => Unknown(args[0]),
             };
@@ -115,6 +121,65 @@ public static class Program
         return 0;
     }
 
+    /// <summary>Renders a song or a sound effect offline (WAV) or exports a song as an SPC file.</summary>
+    private static int Audio(string[] args, bool song)
+    {
+        var path = RequireArgument(args, "project file");
+        var key = args.Length >= 3 && !args[2].StartsWith("--", StringComparison.Ordinal)
+            ? args[2]
+            : throw new ArgumentException($"Missing {(song ? "song" : "sound effect")} name.");
+        var folder = ProjectFolder.Load(path);
+        var keys = (song ? folder.Songs.Keys : folder.SoundEffects.Keys).ToList();
+        var number = keys.IndexOf(key);
+        if (number < 0)
+        {
+            throw new ArgumentException($"{(song ? "Song" : "Sound effect")} '{key}' not found (known: {string.Join(", ", keys)}).");
+        }
+        var toolchain = Toolchain.Locate();
+        List<string> errors = [], warnings = [];
+        var result = AudioBuild.Compile(folder, Path.Combine(toolchain.EngineDirectory, "spc", "driver.s"), errors, warnings);
+        foreach (var message in warnings)
+        {
+            Console.WriteLine($"warning: {message}");
+        }
+        if (result.Audio is not { } audio || errors.Count > 0)
+        {
+            foreach (var error in errors)
+            {
+                Console.Error.WriteLine($"error: {error}");
+            }
+            return 1;
+        }
+        var built = song ? result.Songs[number] : null;
+        var seconds = Option(args, "--seconds") is { } text
+            ? double.Parse(text, CultureInfo.InvariantCulture)
+            : Math.Min(AudioRenderer.MaxCheckSeconds, (built?.Seconds ?? 2) + 1);
+        if (Option(args, "--wav") is { } wav)
+        {
+            var rendered = song ? AudioRenderer.RenderSong(audio, number, seconds) : AudioRenderer.RenderEffect(audio, number, seconds);
+            File.WriteAllBytes(wav, rendered.ToWav());
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"Wrote {wav}: {rendered.Seconds:0.0} s, peak {rendered.PeakDb:0.0} dB, mono {rendered.MonoLossDb:0.0} dB, {rendered.Stats.ClippedSamples} clipped samples"));
+        }
+        if (Option(args, "--spc") is { } spc)
+        {
+            if (built is null)
+            {
+                throw new ArgumentException("SPC files hold songs, not sound effects.");
+            }
+            File.WriteAllBytes(spc, SpcFile.Write(audio, number, built.Song.Title ?? key, folder.Project.Name, (int)Math.Ceiling(built.Seconds * 2)));
+            Console.WriteLine($"Wrote {spc}");
+        }
+        if (song)
+        {
+            foreach (var warning in AudioRenderer.Check(audio, number, built!))
+            {
+                Console.WriteLine($"warning: {warning}");
+            }
+        }
+        return 0;
+    }
+
     private static int CheckOpcodes()
     {
         var toolchain = Toolchain.Locate();
@@ -160,6 +225,10 @@ public static class Program
           retroforge run <file.rfproj> [--out DIR]       build and open in Mesen 2
           retroforge info <rom.sfc> [--map lorom|hirom|exhirom|sa1]
                                                          show header, checksum and vectors
+          retroforge song <file.rfproj> <song> [--wav FILE] [--spc FILE] [--seconds N]
+                                                         render a song (WAV), export it (SPC), check it
+          retroforge sound <file.rfproj> <effect> [--wav FILE] [--seconds N]
+                                                         render a sound effect (WAV)
           retroforge check-opcodes                       verify the opcode database against ca65
         """);
 }

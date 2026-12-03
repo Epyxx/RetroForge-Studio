@@ -57,31 +57,17 @@ public sealed class BuildPipeline
         // --- assets ---
         var assetErrors = new List<string>();
         var assets = AssetCompiler.Compile(folder, assetErrors);
-        var instrumentWarnings = new List<string>();
-        var instruments = InstrumentCompiler.Compile(folder, assetErrors, instrumentWarnings);
-        var songs = SongBuilder.Compile(folder, assetErrors);
-        var effects = SongBuilder.CompileEffects(folder, assetErrors);
-        var bootSong = BootSong is null ? null : songs.FirstOrDefault(s => s.Key == BootSong);
-        if (BootSong is not null && bootSong is null && !folder.Songs.ContainsKey(BootSong))
-        {
-            assetErrors.Add($"The song '{BootSong}' does not exist.");
-        }
-        foreach (var warning in instrumentWarnings)
+        var audioWarnings = new List<string>();
+        var sound = AudioBuild.Compile(folder, SpcDriverSource ?? Path.Combine(_toolchain.EngineDirectory, "spc", "driver.s"),
+            assetErrors, audioWarnings, Samples, BootSong);
+        var (instruments, songs, effects) = (sound.Instruments, sound.Songs, sound.Effects);
+        foreach (var warning in audioWarnings)
         {
             log.Warning(warning);
         }
         if (assets is not null)
         {
-            assets.Audio = AudioCompiler.Compile(
-                SpcDriverSource ?? Path.Combine(_toolchain.EngineDirectory, "spc", "driver.s"), assetErrors, new AudioInput
-                {
-                    Samples = Samples ?? (instruments.Samples.Count > 0 ? instruments.Samples : null),
-                    InstrumentTable = instruments.Table(),
-                    EchoDelay = folder.Audio.EchoDelay,
-                    Songs = [.. songs.Select(song => song.Compiled)],
-                    Effects = [.. effects.Select(effect => effect.Compiled)],
-                    BootSong = bootSong?.Compiled,
-                });
+            assets.Audio = sound.Audio;
         }
         var bankCount = project.Cartridge.RomSizeKb * 1024 / BankAllocator.LoRomBankSize;
         var placements = assets is null
@@ -120,6 +106,10 @@ public sealed class BuildPipeline
                 log.Warning(warning);
             }
             File.WriteAllText(Path.Combine(objDirectory, "aram.txt"), plan.Text());
+            foreach (var warning in AudioBuild.Check(sound))
+            {
+                log.Warning(warning);
+            }
         }
         foreach (var map in assets.Maps)
         {

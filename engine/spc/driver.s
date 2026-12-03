@@ -97,16 +97,7 @@ Start:
         clrp
         mov x, #$FF
         mov sp, x
-        mov a, #0
-        mov x, a
-@clear: mov (x)+, a             ; variables $00-$EF
-        cmp x, #$F0
-        bne @clear
-        mov CONTROL, #$B0       ; IPL ROM stays readable, timers off, input ports cleared
-        call DspInit
-        mov flg, #$20
-        mov T0TARGET, #TIMER_DIVIDER
-        mov CONTROL, #$81       ; timer 0 on (the ports stay as they are)
+        call Init
         mov CPUIO2, #0
         mov CPUIO3, #0
         mov CPUIO1, #APU_READY1
@@ -237,7 +228,35 @@ CmdIpl:
 ; --- song start and stop ----------------------------------------------------------
 
 ; Start the song at LayoutSongs (uploaded before). Its first tick plays at once.
+; Entry point of exported SPC files: everything is in place, no S-CPU talks to the
+; driver; the song plays at once (the input ports read 0 = no command).
+SpcStart:
+        clrp
+        mov x, #$FF
+        mov sp, x
+        call Init
+        call PlaySong
+        jmp !Main
+
+; Variables, DSP and timer 0.
+Init:
+        mov a, #0
+        mov x, a
+@clear: mov (x)+, a             ; variables $00-$EF
+        cmp x, #$F0
+        bne @clear
+        mov CONTROL, #$B0       ; IPL ROM stays readable, timers off, input ports cleared
+        call DspInit
+        mov flg, #$20
+        mov T0TARGET, #TIMER_DIVIDER
+        mov CONTROL, #$81       ; timer 0 on (the ports stay as they are)
+        ret
+
 CmdPlay:
+        call PlaySong
+        jmp !Ack
+
+PlaySong:
         call StopSong
         mov a, !LayoutSongs
         mov rp, a
@@ -247,7 +266,7 @@ CmdPlay:
         mov a, [rp]+y
         cmp a, #SONG_VERSION
         beq @ok
-        jmp !Ack                ; not a song of this format: stay silent
+        ret                     ; not a song of this format: stay silent
 @ok:    mov a, !LayoutInstruments
         mov instbase, a
         mov a, !LayoutInstruments+1
@@ -281,8 +300,7 @@ CmdPlay:
         mov tick, #0
         mov tick+1, #0
         mov playing, #1
-        call Tick
-        jmp !Ack
+        jmp !Tick               ; the first tick plays at once
 
 ; Defaults of track X before its first command (keeps the read position and the flags).
 ResetTrack:

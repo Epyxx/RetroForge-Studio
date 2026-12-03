@@ -470,17 +470,7 @@ public sealed partial class EngineBuildTests
         }
         var folder = InstrumentTests.ProjectWithInstruments(TestPaths.NewWorkDirectory("engine-sequencer-project"));
         folder.Audio.Instruments[1].FineTune = 37;
-        folder.Songs["seqtest"] = """
-            #tempo 150
-            #echo delay=2 feedback=40 left=30 right=-20
-            #fir 100 20 -10 0 0 0 0 10
-            #1 @Tone v120 p30 q6 l8 E1 o4 c d e f [g a | b]3 > c4 < q8 c8&d8&e8 r8 / [c16 e16]2 g4
-            #2 @Bell p100 o3 l4 c%30 g%200 r8 c2
-            #3 @"Soft tone" k-12 v70 o5 l16 [[c d]2 e]2 t120 f8. a8
-            #4 @1 q3 o2 c1 / d2 e2
-            #5 @2 q1 v127 p127 o6 c32 d32 e32 f32 r4 g%5
-            #6 @0 p0 o1 a4 o7 b4 o0 c4
-            """;
+        folder.Songs["seqtest"] = SequencerExpectations.TestSong;
         folder.Save();
         folder = ProjectFolder.Load(folder.ProjectFile);
         var result = new BuildPipeline(toolchain) { BootSong = "seqtest" }.Build(folder, TestPaths.NewWorkDirectory("engine-sequencer"));
@@ -506,32 +496,7 @@ public sealed partial class EngineBuildTests
             .Where(l => l.Tick < ticks).ToDictionary(l => l.Tick);
 
         // expected key-ons, key-offs and registers from the song model
-        var kon = new Dictionary<int, int>();
-        var kof = new Dictionary<int, int>();
-        var expectedNotes = new List<(int Tick, int Voice, PlayedNote Note, bool Attack)>();
-        foreach (var group in SongPlayer.Notes(song, ticks).GroupBy(n => n.Track))
-        {
-            var held = false;
-            foreach (var note in group)
-            {
-                var bit = 1 << (note.Track - 1);
-                if (!held)
-                {
-                    kon[(int)note.Tick] = kon.GetValueOrDefault((int)note.Tick) | bit;
-                }
-                var off = (int)note.Tick + DriverModel.GateTicks(note.Ticks, note.Gate);
-                if (!note.Slur && off < ticks)
-                {
-                    kof[off] = kof.GetValueOrDefault(off) | bit;
-                }
-                expectedNotes.Add(((int)note.Tick, note.Track - 1, note, !held));
-                held = note.Slur;
-            }
-        }
-        foreach (var (track, end) in SongPlayer.TrackEnds(song).Where(e => e.Value < ticks))
-        {
-            kof[(int)end] = kof.GetValueOrDefault((int)end) | 1 << (track - 1);
-        }
+        var (kon, kof, expectedNotes) = SequencerExpectations.For(song, ticks);
 
         Assert.Equal(kon.OrderBy(k => k.Key), actual.Values.Where(a => a.Kon != 0).Select(a => KeyValuePair.Create(a.Tick, a.Kon)));
         Assert.Equal(kof.OrderBy(k => k.Key), actual.Values.Where(a => a.Kof != 0).Select(a => KeyValuePair.Create(a.Tick, a.Kof)));
@@ -657,6 +622,106 @@ public sealed partial class EngineBuildTests
         Assert.Equal(["10", "10"], lines.Single(p => p[0] == "PRIO")[1..]);
         Assert.All(lines.Single(p => p[0] == "ENV")[1..], v => Assert.True(int.Parse(v, CultureInfo.InvariantCulture) > 0x200, "both chord voices sound"));
         Assert.Contains("RESULT OK (0 command errors)", run.Output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Phase 3: the S-DSP model's envelopes. One long note (attack, decay to the sustain level,
+    /// sustain rate, key-off release) plays in Mesen 2; with the rate counter synchronized at the
+    /// key-on, SDsp's envelope must follow Mesen's frame by frame.
+    /// </summary>
+    [Fact]
+    public void Dsp_model_envelopes_match_mesen()
+    {
+        var toolchain = TestPaths.TryToolchain();
+        if (toolchain?.MesenPath is null)
+        {
+            Assert.Skip("Mesen 2 not installed (run tools/setup-tools.ps1).");
+        }
+        var folder = InstrumentTests.ProjectWithInstruments(TestPaths.NewWorkDirectory("engine-envelope-project"));
+        folder.Songs["env"] = "#tempo 120\n#1 @\"Soft tone\" q6 o4 c1^1";      // attack 10, sustain level 4, sustain rate 12
+        folder.Save();
+        folder = ProjectFolder.Load(folder.ProjectFile);
+        var result = new BuildPipeline(toolchain) { BootSong = "env" }.Build(folder, TestPaths.NewWorkDirectory("engine-envelope"));
+        Assert.True(result.Success, string.Join("\n", result.Messages));
+        var audio = result.Audio!;
+        var symbols = audio.Driver.Symbols;
+
+        var run = RunScript(toolchain, result, "envelope_test.lua", string.Create(CultureInfo.InvariantCulture,
+            $"EXPECTED = {{ tickDone = {symbols["TickDone"]}, kon = {symbols["kon"]}, kof = {symbols["kof"]}, frames = 240 }}\n"));
+
+        Assert.True(run.ExitCode == 0, $"Mesen exit code {run.ExitCode}:\n{run.Output}");
+        var lines = run.Output.Split('\n').Select(l => l.Trim().Split(' ')).Where(p => p.Length > 1).ToList();
+        long Number(string text) => long.Parse(text, CultureInfo.InvariantCulture);
+        var kon = lines.Single(p => p[0] == "KON");
+        var (konCycle, counter) = (Number(kon[1]), (int)Number(kon[2]));
+        var kof = Number(lines.First(p => p[0] == "KOF")[1]);
+        var frames = lines.Where(p => p[0] == "ENV").Select(p => (Sample: (Number(p[1]) - konCycle) / 64, Env: (int)Number(p[2]))).ToList();
+
+        // the model: the driver's first tick writes the key-on one sample later
+        var dsp = new SDsp(AudioRenderer.AramImage(audio, null));
+        var driver = new DriverSimulator(dsp, audio.Plan);
+        driver.Play();
+        driver.Step();
+        dsp.Counter = counter;
+        long sample = 0;
+        var worst = 0;
+        var report = new StringBuilder();
+        foreach (var (at, env) in frames)
+        {
+            while (sample < at)
+            {
+                driver.Step();
+                sample++;
+            }
+            var model = dsp.Envelope(0);
+            worst = Math.Max(worst, Math.Abs(model - env));
+            report.Append(CultureInfo.InvariantCulture, $"{at,7} mesen {env,5} model {model,5}\n");
+        }
+        Assert.True(worst <= 0x24, $"envelopes differ by up to {worst}:\n{report}");
+        var peak = frames.FindIndex(f => f.Env == frames.Max(g => g.Env));
+        Assert.True(frames[peak].Env > 0x580 && frames[peak + 1].Env < frames[peak].Env, "attack, then decay");   // the peak falls between frames
+        Assert.Contains(frames, f => f.Env is > 0x400 and < 0x500);                    // sustain level 4 = 5/8, then the sustain rate
+        Assert.Equal(0, frames.Last().Env);                                            // released after the key-off
+        Assert.InRange((kof - konCycle) / 2048000.0, 2.9, 3.1);                        // 288 of 384 ticks at 120 BPM
+    }
+
+    /// <summary>
+    /// Phase 3: an exported SPC file plays in Mesen 2 (the real driver, started at SpcStart
+    /// without the S-CPU) with the key-ons and key-offs of the song model.
+    /// </summary>
+    [Fact]
+    public void Spc_export_plays_in_mesen()
+    {
+        var toolchain = TestPaths.TryToolchain();
+        if (toolchain?.MesenPath is null)
+        {
+            Assert.Skip("Mesen 2 not installed (run tools/setup-tools.ps1).");
+        }
+        var folder = InstrumentTests.ProjectWithInstruments(TestPaths.NewWorkDirectory("engine-spc-project"));
+        folder.Audio.Instruments[1].FineTune = 37;
+        folder.Songs["seqtest"] = SequencerExpectations.TestSong;
+        List<string> errors = [], warnings = [];
+        var built = AudioBuild.Compile(folder, Path.Combine(TestPaths.Root, "engine", "spc", "driver.s"), errors, warnings);
+        Assert.True(built.Audio is not null, string.Join("\n", errors));
+        var audio = built.Audio;
+        var output = TestPaths.NewWorkDirectory("engine-spc");
+        var spcPath = Path.Combine(output, "seqtest.spc");
+        File.WriteAllBytes(spcPath, SpcFile.Write(audio, 0, "Sequencer test", "Sound", 60));
+        const int ticks = 500;
+        var symbols = audio.Driver.Symbols;
+        var scriptPath = Path.Combine(output, "spc_file_test.lua");
+        File.WriteAllText(scriptPath, string.Create(CultureInfo.InvariantCulture,
+            $"EXPECTED = {{ tickDone = {symbols["TickDone"]}, tick = {symbols["tick"]}, kon = {symbols["kon"]}, kof = {symbols["kof"]}, ticks = {ticks} }}\n") +
+            File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Assets", "spc_file_test.lua")));
+
+        var run = new MesenRunner(toolchain).RunTest(spcPath, scriptPath);
+
+        Assert.True(run.ExitCode == 0, $"Mesen exit code {run.ExitCode}:\n{run.Output}");
+        var (kon, kof, _) = SequencerExpectations.For(built.Songs[0].Song, ticks);
+        var lines = run.Output.Split('\n').Where(l => l.StartsWith("TICK ", StringComparison.Ordinal))
+            .Select(l => l.Trim().Split(' ').Skip(1).Select(v => int.Parse(v, CultureInfo.InvariantCulture)).ToArray()).ToList();
+        Assert.Equal(kon.OrderBy(k => k.Key), lines.Where(l => l[1] != 0).Select(l => KeyValuePair.Create(l[0], l[1])));
+        Assert.Equal(kof.OrderBy(k => k.Key), lines.Where(l => l[2] != 0).Select(l => KeyValuePair.Create(l[0], l[2])));
     }
 
     /// <summary>Runs apu_test.lua with the driver bytes, the uploads and the plan of the build.</summary>
