@@ -50,7 +50,9 @@ emu.addMemoryCallback(function()
 end, emu.callbackType.exec, EXPECTED.tickDone, EXPECTED.tickDone, emu.cpuType.spc, emu.memType.spcMemory)
 
 local frames = 0
+local finished = false          -- emu.stop can let one more frame end: report only once
 emu.addEventCallback(function()
+  if finished then return end
   frames = frames + 1
   if frames == 40 then
     if emu.read(SYM.ok & 0x1FFF, wram) ~= 1 then
@@ -59,6 +61,7 @@ emu.addEventCallback(function()
     end
     request(APU_PLAY, 0, 0, 0)
   elseif done or frames > 40 + EXPECTED.frames then
+    finished = true
     local fir = {}
     for i = 0, 7 do fir[#fir + 1] = tostring(emu.read(i * 16 + 0x0F, dsp)) end
     print(string.format("ECHO %d %d %d %d %d %d %d %s", emu.read(0x6C, dsp), emu.read(0x7D, dsp), emu.read(0x6D, dsp),

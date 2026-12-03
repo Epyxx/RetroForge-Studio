@@ -49,7 +49,9 @@ local buttons = {}
 emu.addEventCallback(function() emu.setInput(buttons, 0) end, emu.eventType.inputPolled)
 
 local choiceFrame, directFrame = nil, nil
+local finished = false          -- emu.stop can let one more frame end: report only once
 emu.addEventCallback(function()
+  if finished then return end
   frames = frames + 1
   buttons = {}
   local playing = emu.read(EXPECTED.playing, aram) ~= 0
@@ -72,6 +74,7 @@ emu.addEventCallback(function()
     elseif d == 10 then request(APU_SFX, EXPECTED.chord, 0, 0)
     elseif d == 15 then request(APU_SFX, EXPECTED.low, 0, 0)
     elseif d == 20 then
+      finished = true
       print(string.format("PRIO %d %d", emu.read(EXPECTED.prio, aram), emu.read(EXPECTED.prio + 1, aram)))
       local s = emu.getState()
       print(string.format("ENV %d %d", s["spc.dsp.voices[6].envVolume"], s["spc.dsp.voices[7].envVolume"]))
@@ -81,6 +84,7 @@ emu.addEventCallback(function()
     end
   end
   if frames > 1500 then
+    finished = true
     print("RESULT FAILED (timeout)")
     emu.stop(1)
   end

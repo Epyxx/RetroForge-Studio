@@ -22,7 +22,9 @@ end
 
 local START = 40
 local frames = 0
+local finished = false          -- emu.stop can let one more frame end: report only once
 emu.addEventCallback(function()
+  if finished then return end
   frames = frames + 1
   if frames == START then
     if rd(SYM.ok) ~= 1 then
@@ -39,6 +41,7 @@ emu.addEventCallback(function()
     end
     print("BUF " .. table.concat(line, " "))
   elseif frames > START + EXPECTED.frames then
+    finished = true
     local errors = rw(SYM.errors)
     print(string.format("RESULT %s (%d command errors)", errors == 0 and "OK" or "FAILED", errors))
     emu.stop(errors == 0 and 0 or 1)
