@@ -1,0 +1,468 @@
+; SPDX-FileCopyrightText: 2026 Epyx
+; SPDX-License-Identifier: Zlib
+;
+; Logic layer entry: loads the start map and the player, then runs the frame
+; loop. Map changes are requested through req_map / req_x / req_y / req_facing.
+;
+; Screen: Mode 1. BG1 = lower map layer, BG2 = upper map layer (64×32 maps),
+; BG3 = HUD text (2bpp, high priority), OBJ = player. VRAM layout: VRAM_* below.
+; CGRAM: colors 0-15 = BG3 text palettes, 16-127 = map palettes 1-7,
+; 128-143 = player palette (OBJ palette 0).
+
+.p816
+.smart -
+
+.include "hardware.inc"
+.include "macros.inc"
+.include "core_api.inc"
+.include "assets.inc"
+
+.import Font8x8Debug, FONT8X8_DEBUG_SIZE
+.importzp core_soft_reset
+.import Core_SoftReset
+.import Map_Init, Map_Load, Map_FillWindow, Camera_Update
+.import Player_Init, Player_Place, Player_Update
+.import Chars_Load, Chars_Update, Chars_Draw
+.importzp pl_x, pl_y, map_index
+.import Text_Init, Text_Show, Text_Update
+.import Sound_Init, Sound_Update
+.importzp text_state, pl_moving
+.import Events_Init, Events_Load, Events_Update, Events_Busy
+.exportzp req_map, req_x, req_y, req_facing, req_text, req_text_bank
+
+; Logic_Main is declared global in core_api.inc
+
+VRAM_MAP_CHR    = $0000                 ; BG1/BG2 4bpp tiles (loaded by Map_Load)
+VRAM_BG3_CHR    = $4000
+VRAM_BG3_MAP    = $4800
+VRAM_BG1_MAP    = $5000
+VRAM_BG2_MAP    = $5800
+VRAM_OBJ_CHR    = $6000
+CGRAM_OBJ       = 128
+FADE_STEP       = 3                     ; brightness steps per frame: 15 -> 0 in 5 frames
+
+TILE_PRIORITY   = $2000
+.define TEXT_ATTR(palette) (TILE_PRIORITY | ((palette) << 10))
+
+HUD_ROW         = 1                     ; debug line at the top (the message window uses rows 17-26)
+HUD_COLS        = 32
+
+.segment "ZEROPAGE"
+print_attr:     .res 2
+hex_value:      .res 2
+print_lead:     .res 2                  ; non-zero once a digit was printed (leading zeros)
+req_map:        .res 2                  ; map change request: map index, $FFFF = none
+req_x:          .res 2
+req_y:          .res 2
+req_facing:     .res 2
+fade_level:     .res 2
+req_text:       .res 2                  ; message request: address
+req_text_bank:  .res 2                  ; bank, 0 = none
+
+.segment "BSS"
+hud_line:       .res HUD_COLS * 2       ; one tilemap row
+
+.segment "CODE"
+
+; Entered with JML from the core after reset. A8, I16, D = $0000, DBR = $80,
+; forced blank, NMI disabled.
+.proc Logic_Main
+        AXY16
+        lda #$FFFF
+        sta req_map
+        stz req_text_bank
+        jsr Map_Init
+        jsr Events_Init
+
+        ; --- player graphics ---
+        A8
+        lda AssetPlayerInfo + PLINFO_CHR + 2
+        sta core_arg_bank
+        stz core_arg_mode
+        A16
+        lda AssetPlayerInfo + PLINFO_CHR_SIZE
+        ldx AssetPlayerInfo + PLINFO_CHR
+        ldy #VRAM_OBJ_CHR
+        jsl Core_VramNow
+
+        A8
+        lda AssetPlayerInfo + PLINFO_PALETTE + 2
+        sta core_arg_bank
+        A16
+        lda AssetPlayerInfo + PLINFO_PALETTE_SIZE
+        ldx AssetPlayerInfo + PLINFO_PALETTE
+        ldy #CGRAM_OBJ
+        jsl Core_CgramNow
+
+        ; --- HUD font (1bpp glyphs into the low bytes of 2bpp tiles) and palette ---
+        A8
+        lda #^Font8x8Debug
+        sta core_arg_bank
+        lda #1
+        sta core_arg_mode
+        A16
+        lda #FONT8X8_DEBUG_SIZE
+        ldx #.loword(Font8x8Debug)
+        ldy #VRAM_BG3_CHR
+        jsl Core_VramNow
+
+        A8
+        lda #^TextPalette
+        sta core_arg_bank
+        A16
+        lda #TEXT_PALETTE_SIZE
+        ldx #.loword(TextPalette)
+        ldy #0
+        jsl Core_CgramNow
+        jsr Text_Init
+        jsr Sound_Init                  ; IPL upload: interrupts must still be off
+
+        ; --- start map and player ---
+        lda AssetStart + START_MAP
+        jsr Map_Load
+        jsr Events_Load
+        jsr Chars_Load
+        jsr Player_Init
+        jsr Map_FillWindow
+        jsr Chars_Draw
+
+        lda #TEXT_ATTR(0)
+        sta print_attr
+        jsr InitHud
+        jsr UpdateHud
+        A8
+        lda #$80
+        sta VMAIN
+        A16
+        lda #VRAM_BG3_MAP + HUD_ROW * 32
+        sta VMADDL
+        ldx #0
+:       lda hud_line, x
+        sta VMDATAL
+        inx
+        inx
+        cpx #HUD_COLS * 2
+        bne :-
+
+        ; --- PPU setup ---
+        A8
+        lda #$09                        ; mode 1, BG3 high priority
+        sta BGMODE
+        lda #(VRAM_BG1_MAP >> 10) << 2 | 1 ; 64×32
+        sta BG1SC
+        lda #(VRAM_BG2_MAP >> 10) << 2 | 1
+        sta BG2SC
+        lda #(VRAM_BG3_MAP >> 10) << 2  ; 32×32
+        sta BG3SC
+        lda #(VRAM_MAP_CHR >> 12) | (VRAM_MAP_CHR >> 12) << 4
+        sta BG12NBA
+        lda #VRAM_BG3_CHR >> 12
+        sta BG34NBA
+        lda #VRAM_OBJ_CHR >> 13         ; OBJ sizes 8×8 / 16×16
+        sta OBJSEL
+        lda #$17                        ; main screen: BG1, BG2, BG3, OBJ
+        sta shadow_tm
+        lda #$0F                        ; display on, full brightness
+        sta shadow_inidisp
+        A16
+        lda #$FFFF                      ; BG3 V = -1 (see Camera_Compute)
+        sta shadow_bg_scroll + 10
+        A8
+        lda #$81                        ; NMI + auto-joypad read
+        sta NMITIMEN
+        A16
+
+@frame:
+        jsr Events_Update
+        jsr Chars_Update
+        lda text_state                  ; the player waits while a message is open or
+        bne @locked                     ; the interpreter runs, but finishes a step
+        jsr Events_Busy
+        bcc @move
+@locked:
+        lda pl_moving
+        beq :+
+@move:
+        jsr Player_Update
+:       lda req_map
+        inc a
+        beq :+                          ; $FFFF: no request
+        jsr ChangeMap
+:       lda req_text_bank
+        beq :+
+        A8
+        sta core_arg_bank
+        A16
+        ldx req_text
+        stz req_text_bank
+        jsr Text_Show
+:       jsr Camera_Update
+        jsr Chars_Draw
+        jsr Text_Update
+        jsr Sound_Update
+        jsr UpdateHud
+        A8
+        lda #^hud_line
+        sta core_arg_bank
+        A16
+        lda #HUD_COLS * 2
+        ldx #.loword(hud_line)
+        ldy #VRAM_BG3_MAP + HUD_ROW * 32
+        jsl Core_QueueVram
+
+        jsl Core_WaitFrame
+
+        lda core_soft_reset
+        beq @frame
+        jml Core_SoftReset
+.endproc
+
+; Fade out, load map req_map with the player at (req_x, req_y) facing
+; req_facing, fade in. Loading happens in forced blank; the NMIs during the
+; load count as lag frames, so the lag counter is reset afterwards. AXY16.
+.proc ChangeMap
+        .a16
+        .i16
+        lda #15
+        sta fade_level
+@out:
+        lda fade_level
+        sec
+        sbc #FADE_STEP
+        sta fade_level
+        A8
+        sta shadow_inidisp
+        A16
+        jsl Core_WaitFrame
+        lda fade_level
+        bne @out
+
+        A8
+        lda #$80                        ; forced blank from the next V-blank on
+        sta shadow_inidisp
+        A16
+        jsl Core_WaitFrame
+
+        lda req_map
+        jsr Map_Load
+        jsr Events_Load
+        jsr Chars_Load
+        ldx req_x
+        ldy req_y
+        lda req_facing
+        jsr Player_Place
+        jsr Map_FillWindow
+        jsr Chars_Draw
+        lda #$FFFF
+        sta req_map
+        stz core_lag_frames
+        stz core_perf_max
+
+@in:
+        lda fade_level
+        clc
+        adc #FADE_STEP
+        sta fade_level
+        A8
+        sta shadow_inidisp
+        A16
+        jsl Core_WaitFrame
+        lda fade_level
+        cmp #15
+        bcc @in
+        rts
+.endproc
+
+; Fill hud_line with blanks and the labels. A16, I16.
+.proc InitHud
+        .a16
+        .i16
+        ldx #0
+@clear:
+        lda print_attr                  ; tile 0 = space
+        sta hud_line, x
+        inx
+        inx
+        cpx #HUD_COLS * 2
+        bne @clear
+        ldx #.loword(TextPos)           ; columns 1-5
+        ldy #1 * 2
+        jsr PutText
+        ldx #.loword(TextComma)         ; columns 10-11
+        ldy #10 * 2
+        jsr PutText
+        ldx #.loword(TextLag)           ; columns 17-20
+        ldy #17 * 2
+        jsr PutText
+        ldx #.loword(TextCpu)           ; columns 24-26, 30
+        ldy #24 * 2
+        jmp PutText
+.endproc
+
+; Refresh the numbers: cell X/Y and lag frames. A16, I16.
+.proc UpdateHud
+        .a16
+        .i16
+        lda pl_x
+        ldx #6 * 2                      ; columns 6-9
+        jsr PutHex16
+        lda pl_y
+        ldx #12 * 2                     ; columns 12-15
+        jsr PutHex16
+        lda core_lag_frames
+        ldx #21 * 2                     ; columns 21-22
+        jsr PutHex8
+        ; logic time of the last frame in percent of a frame (core_perf_frame / 100
+        ; units = 223.36 on NTSC, 265.98 on PAL)
+        lda core_perf_last
+        ldy #223
+        ldx core_perf_frame
+        cpx #26000
+        bcc :+
+        lsr a
+        ldy #133
+:       jsr Divide8
+        ldx #27 * 2                     ; columns 27-29
+        jmp PutDec3
+.endproc
+
+; A (16) = A / Y (8 bits) with the S-CPU divider, hex_value = remainder.
+; Debug display only: the logic layer otherwise avoids S-CPU math (SA-1 profile).
+.proc Divide8
+        .a16
+        .i16
+        sta WRDIVL                      ; WRDIVL + WRDIVH
+        tya
+        A8
+        sta WRDIVB
+        A16
+        nop                             ; the result is ready after 16 cycles
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        lda RDMPYL                      ; remainder
+        sta hex_value
+        lda RDDIVL
+        rts
+.endproc
+
+; Print A (0-999) as three decimal digits without leading zeros at column X / 2.
+.proc PutDec3
+        .a16
+        .i16
+        stz print_lead
+        ldy #100
+        jsr Divide8
+        jsr PutDigit
+        lda hex_value
+        ldy #10
+        jsr Divide8
+        jsr PutDigit
+        inc print_lead                  ; the last digit is always shown
+        lda hex_value
+        ; fall through
+.endproc
+
+; Print digit A at column X / 2 (a space for a leading zero), X += 2.
+.proc PutDigit
+        .a16
+        .i16
+        cmp #0
+        bne @show
+        ldy print_lead
+        bne @show
+        lda print_attr                  ; tile 0 = space
+        bra @store
+@show:
+        inc print_lead
+        clc
+        adc #'0' - $20
+        ora print_attr
+@store:
+        sta hud_line, x
+        inx
+        inx
+        rts
+.endproc
+
+; Copy a zero-terminated string into hud_line.
+; A16, I16: X = string address (bank $80), Y = byte offset in hud_line.
+.proc PutText
+        .a16
+        .i16
+        A8
+@next:
+        lda a:0, x
+        beq @done
+        A16
+        and #$00FF                      ; B is undefined after A8 (CPU 3-9.19)
+        sec
+        sbc #$20                        ; font starts at ASCII $20
+        ora print_attr
+        sta hud_line, y
+        A8
+        inx
+        iny
+        iny
+        bra @next
+@done:
+        A16
+        rts
+.endproc
+
+; Write A as 4 hex digit tiles to hud_line at byte offset X. A16, I16.
+.proc PutHex16
+        .a16
+        .i16
+        sta hex_value
+        ldy #4
+digits:
+@digit:
+        lda hex_value
+        and #$F000
+        xba
+        lsr a
+        lsr a
+        lsr a
+        lsr a
+        cmp #10
+        bcc :+
+        adc #6                          ; carry is set: +7 skips $3A-$40
+:       clc
+        adc #'0' - $20
+        ora print_attr
+        sta hud_line, x
+        inx
+        inx
+        asl hex_value
+        asl hex_value
+        asl hex_value
+        asl hex_value
+        dey
+        bne @digit
+        rts
+.endproc
+
+.proc PutHex8
+        .a16
+        .i16
+        xba
+        and #$FF00
+        sta hex_value
+        ldy #2
+        bra PutHex16::digits
+.endproc
+
+.segment "RODATA"
+
+TextPalette:
+        .word $0000, $7FFF, $0000, $0000        ; BG3 palette 0: backdrop, white
+TEXT_PALETTE_SIZE = * - TextPalette
+
+TextPos:        .asciiz "POS $"
+TextComma:      .asciiz ",$"
+TextLag:        .asciiz "LAG "
+TextCpu:        .asciiz "CPU   %"

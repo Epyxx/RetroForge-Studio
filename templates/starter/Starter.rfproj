@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 2,
+  "name": "Starter",
+  "header": {
+    "title": "RETROFORGE STARTER",
+    "makerCode": "00",
+    "gameCode": "RFSE",
+    "destination": "northAmerica",
+    "version": 0
+  },
+  "cartridge": {
+    "mapMode": "loRom",
+    "fastRom": true,
+    "romSizeKb": 256,
+    "sramSizeKb": 0,
+    "battery": false
+  },
+  "start": {
+    "map": "map001",
+    "x": 24,
+    "y": 21,
+    "facing": "down"
+  },
+  "player": {
+    "charset": "assets/graphics/hero.png"
+  },
+  "text": {
+    "font": "assets/fonts/font.png",
+    "window": "assets/system/window.png",
+    "speed": 1
+  }
+}

@@ -1,0 +1,306 @@
+<!-- SPDX-FileCopyrightText: 2026 Epyx -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:RetroForge.App.ViewModels"
+        xmlns:controls="using:RetroForge.App.Controls"
+        x:Class="RetroForge.App.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="{Binding WindowTitle}"
+        Width="1320" Height="860" MinWidth="960" MinHeight="600">
+
+  <Window.KeyBindings>
+    <KeyBinding Gesture="Ctrl+N" Command="{Binding NewCommand}" />
+    <KeyBinding Gesture="Ctrl+O" Command="{Binding OpenCommand}" />
+    <KeyBinding Gesture="Ctrl+S" Command="{Binding SaveCommand}" />
+    <KeyBinding Gesture="Ctrl+Z" Command="{Binding UndoCommand}" />
+    <KeyBinding Gesture="Ctrl+Y" Command="{Binding RedoCommand}" />
+    <KeyBinding Gesture="Ctrl+Shift+Z" Command="{Binding RedoCommand}" />
+    <KeyBinding Gesture="Ctrl+OemPlus" Command="{Binding ZoomInCommand}" />
+    <KeyBinding Gesture="Ctrl+OemMinus" Command="{Binding ZoomOutCommand}" />
+    <KeyBinding Gesture="F7" Command="{Binding BuildCommand}" />
+    <KeyBinding Gesture="F5" Command="{Binding RunCommand}" />
+  </Window.KeyBindings>
+
+  <Window.Styles>
+    <Style Selector="RadioButton.tool">
+      <Setter Property="Padding" Value="10,5" />
+      <Setter Property="MinWidth" Value="0" />
+    </Style>
+    <Style Selector="RadioButton.tool:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#2F6BC8" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="RadioButton.tool:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#3B7BDA" />
+    </Style>
+    <Style Selector="Button.small">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="Margin" Value="0,0,4,0" />
+      <Setter Property="Padding" Value="4,5" />
+    </Style>
+    <Style Selector="ListBox.maps ListBoxItem">
+      <Setter Property="Padding" Value="8,3" />
+      <Setter Property="MinHeight" Value="0" />
+    </Style>
+    <Style Selector="WrapPanel.toolbar > :is(Control)">
+      <Setter Property="Margin" Value="0,2,4,2" />
+    </Style>
+    <Style Selector="TextBlock.warning">
+      <Setter Property="Foreground" Value="#FFD27F" />
+      <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="Rectangle.separator">
+      <Setter Property="Width" Value="1" />
+      <Setter Property="Margin" Value="6,2" />
+      <Setter Property="Fill" Value="#33FFFFFF" />
+    </Style>
+  </Window.Styles>
+
+  <DockPanel>
+    <Menu DockPanel.Dock="Top">
+      <MenuItem Header="_File">
+        <MenuItem Header="_New Project..." Command="{Binding NewCommand}" InputGesture="Ctrl+N" />
+        <MenuItem Header="_Open..." Command="{Binding OpenCommand}" InputGesture="Ctrl+O" />
+        <MenuItem Header="_Save" Command="{Binding SaveCommand}" InputGesture="Ctrl+S" />
+        <Separator />
+        <MenuItem Header="E_xit" Click="OnExit" />
+      </MenuItem>
+      <MenuItem Header="_Edit">
+        <MenuItem Header="{Binding UndoText}" Command="{Binding UndoCommand}" InputGesture="Ctrl+Z" />
+        <MenuItem Header="{Binding RedoText}" Command="{Binding RedoCommand}" InputGesture="Ctrl+Y" />
+        <Separator />
+        <MenuItem Header="_Switches and variables…" Command="{Binding MapEditor.NamesCommand}" />
+      </MenuItem>
+      <MenuItem Header="_View">
+        <MenuItem Header="Zoom _in" Command="{Binding ZoomInCommand}" InputGesture="Ctrl+OemPlus" />
+        <MenuItem Header="Zoom _out" Command="{Binding ZoomOutCommand}" InputGesture="Ctrl+OemMinus" />
+      </MenuItem>
+      <MenuItem Header="_Build">
+        <MenuItem Header="_Build ROM" Command="{Binding BuildCommand}" InputGesture="F7" />
+        <MenuItem Header="_Run in Mesen 2" Command="{Binding RunCommand}" InputGesture="F5" />
+      </MenuItem>
+    </Menu>
+
+    <Border DockPanel.Dock="Top" Padding="8,4" BorderThickness="0,0,0,1" BorderBrush="#33FFFFFF">
+      <DockPanel>
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4" VerticalAlignment="Top" Margin="0,2,0,2">
+        <Button Content="Build (F7)" Command="{Binding BuildCommand}" />
+        <Button Content="▶ Run (F5)" Command="{Binding RunCommand}" Classes="accent" ToolTip.Tip="Build and run in Mesen 2" />
+      </StackPanel>
+      <WrapPanel Classes="toolbar">
+        <Button Content="New" Command="{Binding NewCommand}" ToolTip.Tip="New project from the starter template (Ctrl+N)" />
+        <Button Content="Open" Command="{Binding OpenCommand}" ToolTip.Tip="Open a project (Ctrl+O)" />
+        <Button Content="Save" Command="{Binding SaveCommand}" ToolTip.Tip="Save the project (Ctrl+S)" />
+        <Rectangle Classes="separator" />
+        <Button Content="↶" Command="{Binding UndoCommand}" ToolTip.Tip="{Binding UndoText}" />
+        <Button Content="↷" Command="{Binding RedoCommand}" ToolTip.Tip="{Binding RedoText}" />
+        <Rectangle Classes="separator" />
+
+        <StackPanel Orientation="Horizontal" Spacing="4" IsEnabled="{Binding HasProject}">
+          <RadioButton Classes="tool" GroupName="mode" Theme="{StaticResource {x:Type ToggleButton}}"
+                       Content="Lower" IsChecked="{Binding MapEditor.IsLowerMode}"
+                       ToolTip.Tip="Draw on the lower layer (BG1)" />
+          <RadioButton Classes="tool" GroupName="mode" Theme="{StaticResource {x:Type ToggleButton}}"
+                       Content="Upper" IsChecked="{Binding MapEditor.IsUpperMode}"
+                       ToolTip.Tip="Draw on the upper layer (BG2), e.g. tree tops over grass" />
+          <RadioButton Classes="tool" GroupName="mode" Theme="{StaticResource {x:Type ToggleButton}}"
+                       Content="Walls" IsChecked="{Binding MapEditor.IsWallsMode}"
+                       ToolTip.Tip="Edit which edges of each metatile block the player" />
+          <RadioButton Classes="tool" GroupName="mode" Theme="{StaticResource {x:Type ToggleButton}}"
+                       Content="Above" IsChecked="{Binding MapEditor.IsAboveMode}"
+                       ToolTip.Tip="Edit which metatiles are drawn above the player" />
+          <RadioButton Classes="tool" GroupName="mode" Theme="{StaticResource {x:Type ToggleButton}}"
+                       Content="Events" IsChecked="{Binding MapEditor.IsEventsMode}"
+                       ToolTip.Tip="Place and edit events: people, doors, chests, cut scenes" />
+        </StackPanel>
+        <Rectangle Classes="separator" />
+        <StackPanel Orientation="Horizontal" Spacing="4" IsEnabled="{Binding HasProject}"
+                    IsVisible="{Binding !MapEditor.IsEventsMode, FallbackValue=True}">
+          <RadioButton Classes="tool" GroupName="tool" Theme="{StaticResource {x:Type ToggleButton}}"
+                       Content="✎ Pencil" IsChecked="{Binding MapEditor.IsPencil}" />
+          <RadioButton Classes="tool" GroupName="tool" Theme="{StaticResource {x:Type ToggleButton}}"
+                       Content="▭ Rectangle" IsChecked="{Binding MapEditor.IsRectangle}" />
+          <RadioButton Classes="tool" GroupName="tool" Theme="{StaticResource {x:Type ToggleButton}}"
+                       Content="◧ Fill" IsChecked="{Binding MapEditor.IsFill}" />
+          <RadioButton Classes="tool" GroupName="tool" Theme="{StaticResource {x:Type ToggleButton}}"
+                       Content="⌫ Eraser" IsChecked="{Binding MapEditor.IsEraser}" />
+          <RadioButton Classes="tool" GroupName="tool" Theme="{StaticResource {x:Type ToggleButton}}"
+                       Content="⚑ Start" IsChecked="{Binding MapEditor.IsStart}"
+                       ToolTip.Tip="Click a cell to place the player's start position" />
+        </StackPanel>
+        <Rectangle Classes="separator" />
+        <StackPanel Orientation="Horizontal" Spacing="4" IsEnabled="{Binding HasProject}">
+          <Button Content="−" Command="{Binding ZoomOutCommand}" ToolTip.Tip="Zoom out (Ctrl+wheel)" />
+          <TextBlock Text="{Binding MapEditor.ZoomText}" VerticalAlignment="Center" MinWidth="44" TextAlignment="Center" />
+          <Button Content="+" Command="{Binding ZoomInCommand}" ToolTip.Tip="Zoom in (Ctrl+wheel)" />
+          <CheckBox Content="Grid" IsChecked="{Binding MapEditor.ShowGrid}" Margin="8,0,0,0" />
+          <CheckBox Content="Passability" IsChecked="{Binding MapEditor.ShowPassability}" />
+          <CheckBox Content="Sprites" IsChecked="{Binding MapEditor.ShowSpriteLoad}"
+                    ToolTip.Tip="Heatmap of sprites per scanline: the SNES shows at most 17 characters (34 sprite tiles) on one line" />
+        </StackPanel>
+      </WrapPanel>
+      </DockPanel>
+    </Border>
+
+    <Border DockPanel.Dock="Bottom" Padding="10,4" BorderThickness="0,1,0,0" BorderBrush="#33FFFFFF">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Right" Text="{Binding MapEditor.CursorText}"
+                   FontFamily="Cascadia Mono,Consolas,Menlo,monospace" FontSize="12" VerticalAlignment="Center" />
+        <TextBlock Text="{Binding Status}" />
+      </DockPanel>
+    </Border>
+
+    <Grid RowDefinitions="*,5,150">
+      <TabControl Grid.Row="0" Padding="0">
+        <TabItem Header="Map">
+          <Grid ColumnDefinitions="300,5,*">
+            <DockPanel Grid.Column="0" Margin="12,0,8,8" IsEnabled="{Binding HasProject}">
+              <StackPanel DockPanel.Dock="Top">
+                <TextBlock Classes="section" Text="Maps" Margin="0,4,0,6" />
+                <ListBox ItemsSource="{Binding MapEditor.Maps}" SelectedItem="{Binding MapEditor.SelectedMapItem}"
+                         MaxHeight="150" Classes="maps" />
+                <UniformGrid Columns="4" Margin="0,6,0,0">
+                  <Button Content="New…" Command="{Binding MapEditor.NewMapCommand}" Classes="small"
+                          ToolTip.Tip="Add a new map" />
+                  <Button Content="Copy" Command="{Binding MapEditor.DuplicateMapCommand}" Classes="small"
+                          ToolTip.Tip="Duplicate the selected map" />
+                  <Button Content="Edit…" Command="{Binding MapEditor.MapPropertiesCommand}" Classes="small"
+                          ToolTip.Tip="Name, size and tileset of the selected map" />
+                  <Button Content="Delete" Command="{Binding MapEditor.DeleteMapCommand}" Classes="small"
+                          ToolTip.Tip="Delete the selected map (undo is possible)" />
+                </UniformGrid>
+                <TextBlock Classes="hint" Margin="0,6,0,0" Text="{Binding MapEditor.MapInfo}" />
+                <TextBlock Classes="hint" Margin="0,2,0,0" Text="{Binding MapEditor.CpuInfo}"
+                           ToolTip.Tip="{Binding MapEditor.CpuDetails}"
+                           Classes.warning="{Binding MapEditor.CpuWarning, FallbackValue=False}" />
+                <TextBlock Classes="hint" Margin="0,2,0,0" Text="{Binding MapEditor.SpriteInfo}"
+                           ToolTip.Tip="Characters whose sprites can share one scanline in one screen; turn on Sprites in the toolbar for the heatmap."
+                           Classes.warning="{Binding MapEditor.SpriteWarning, FallbackValue=False}" />
+                <DockPanel Margin="0,14,0,6" IsVisible="{Binding !MapEditor.IsEventsMode, FallbackValue=True}">
+                  <Button DockPanel.Dock="Right" Content="Import..." Command="{Binding MapEditor.ImportTilesetCommand}"
+                          ToolTip.Tip="Add a tileset from a PNG image made of 16×16 metatiles" />
+                  <TextBlock Classes="section" Text="Tileset" Margin="0" VerticalAlignment="Center" />
+                </DockPanel>
+                <DockPanel Margin="0,14,0,6" IsVisible="{Binding MapEditor.IsEventsMode, FallbackValue=False}">
+                  <Button DockPanel.Dock="Right" Content="Names…" Command="{Binding MapEditor.NamesCommand}"
+                          ToolTip.Tip="Name switches and variables" />
+                  <TextBlock Classes="section" Text="Events" Margin="0" VerticalAlignment="Center" />
+                </DockPanel>
+                <TextBlock Classes="hint" Margin="0,0,0,8" Text="{Binding MapEditor.PaletteHint}" />
+              </StackPanel>
+              <StackPanel DockPanel.Dock="Bottom">
+                <TextBlock Classes="section" Text="Player start" />
+                <Grid ColumnDefinitions="70,*">
+                  <TextBlock Classes="label" Text="Facing" />
+                  <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding MapEditor.Facings}"
+                            SelectedItem="{Binding MapEditor.StartFacing}" />
+                </Grid>
+                <TextBlock Classes="hint" Margin="0,4,0,0"
+                           Text="Use the Start tool to place the player. Right-click the map to pick up a metatile; Ctrl+wheel zooms." />
+              </StackPanel>
+              <Panel>
+                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                              IsVisible="{Binding !MapEditor.IsEventsMode, FallbackValue=True}">
+                  <controls:TilesetPalette Editor="{Binding MapEditor}" HorizontalAlignment="Left" VerticalAlignment="Top" />
+                </ScrollViewer>
+                <DockPanel IsVisible="{Binding MapEditor.IsEventsMode, FallbackValue=False}">
+                  <UniformGrid DockPanel.Dock="Top" Columns="5" Margin="0,0,0,6">
+                    <Button Content="New" Command="{Binding MapEditor.NewEventCommand}" Classes="small"
+                            ToolTip.Tip="New event on the selected cell (or double-click a free cell)" />
+                    <Button Content="Edit…" Command="{Binding MapEditor.EditEventCommand}" Classes="small"
+                            ToolTip.Tip="Edit the selected event (Enter or double-click)" />
+                    <Button Content="Copy" Command="{Binding MapEditor.CopyEventCommand}" Classes="small"
+                            ToolTip.Tip="Copy the selected event (Ctrl+C)" />
+                    <Button Content="Paste" Command="{Binding MapEditor.PasteEventCommand}" Classes="small"
+                            ToolTip.Tip="Paste the copied event on the selected cell (Ctrl+V)" />
+                    <Button Content="Delete" Command="{Binding MapEditor.DeleteEventCommand}" Classes="small"
+                            ToolTip.Tip="Delete the selected event (Del)" />
+                  </UniformGrid>
+                  <TextBlock DockPanel.Dock="Bottom" Classes="hint" Margin="0,6,0,0" Text="{Binding MapEditor.EventsInfo}" />
+                  <ListBox Classes="maps" ItemsSource="{Binding MapEditor.Events}"
+                           SelectedItem="{Binding MapEditor.SelectedEventItem}" DoubleTapped="OnEventListDoubleTapped" />
+                </DockPanel>
+              </Panel>
+            </DockPanel>
+            <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="#22FFFFFF" />
+            <Panel Grid.Column="2">
+              <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Background="#16161C">
+                <controls:MapCanvas Editor="{Binding MapEditor}" HorizontalAlignment="Left" VerticalAlignment="Top" />
+              </ScrollViewer>
+              <TextBlock IsVisible="{Binding !HasProject}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                         TextAlignment="Center" Opacity="0.7"
+                         Text="No project open.&#10;File &gt; New Project creates one from the starter template." />
+            </Panel>
+          </Grid>
+        </TabItem>
+
+        <TabItem Header="Game">
+          <ScrollViewer Padding="16,4,16,16">
+            <StackPanel MaxWidth="520" HorizontalAlignment="Left">
+              <TextBlock Classes="section" Text="Game" />
+              <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
+                <TextBlock Classes="label" Grid.Row="0" Text="Project name" />
+                <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding Name}" />
+                <TextBlock Classes="label" Grid.Row="1" Text="Title (21 chars)" />
+                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Title}" MaxLength="21" />
+                <TextBlock Classes="label" Grid.Row="2" Text="Maker code" />
+                <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding MakerCode}" MaxLength="2" />
+                <TextBlock Classes="label" Grid.Row="3" Text="Game code" />
+                <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding GameCode}" MaxLength="4" />
+                <TextBlock Classes="label" Grid.Row="4" Text="Destination" />
+                <ComboBox Grid.Row="4" Grid.Column="1" HorizontalAlignment="Stretch"
+                          ItemsSource="{Binding Destinations}" SelectedItem="{Binding Destination}" />
+                <TextBlock Classes="label" Grid.Row="5" Text="Version" />
+                <NumericUpDown Grid.Row="5" Grid.Column="1" Minimum="0" Maximum="255" Increment="1"
+                               FormatString="0" Value="{Binding Version}" />
+              </Grid>
+
+              <TextBlock Classes="section" Text="Cartridge" />
+              <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
+                <TextBlock Classes="label" Grid.Row="0" Text="Map mode" />
+                <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Stretch"
+                          ItemsSource="{Binding MapModes}" SelectedItem="{Binding MapMode}" />
+                <TextBlock Classes="label" Grid.Row="1" Text="FastROM" />
+                <CheckBox Grid.Row="1" Grid.Column="1" IsChecked="{Binding FastRom}"
+                          Content="3.58 MHz (needs 120 ns ROM)" />
+                <TextBlock Classes="label" Grid.Row="2" Text="ROM size" />
+                <ComboBox Grid.Row="2" Grid.Column="1" HorizontalAlignment="Stretch"
+                          ItemsSource="{Binding RomSizes}" SelectedItem="{Binding RomSize}" />
+                <TextBlock Classes="label" Grid.Row="3" Text="SRAM" />
+                <ComboBox Grid.Row="3" Grid.Column="1" HorizontalAlignment="Stretch"
+                          ItemsSource="{Binding SramSizes}" SelectedItem="{Binding SramSize}" />
+                <TextBlock Classes="label" Grid.Row="4" Text="Battery" />
+                <CheckBox Grid.Row="4" Grid.Column="1" IsChecked="{Binding Battery}" Content="Battery-backed saves" />
+              </Grid>
+
+              <TextBlock Classes="section" Text="ROM header preview" />
+              <Border Padding="10" CornerRadius="4" Background="#22FFFFFF">
+                <TextBlock Text="{Binding HeaderPreview}" FontFamily="Cascadia Mono,Consolas,Menlo,monospace" />
+              </Border>
+
+              <TextBlock Classes="section" Text="Problems" IsVisible="{Binding HasProblems}" />
+              <ItemsControl ItemsSource="{Binding Problems}" IsVisible="{Binding HasProblems}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="x:String">
+                    <TextBlock Text="{Binding}" Foreground="#FFD27F" TextWrapping="Wrap" Margin="0,2" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+      </TabControl>
+
+      <GridSplitter Grid.Row="1" ResizeDirection="Rows" Background="#22FFFFFF" />
+
+      <DockPanel Grid.Row="2" Margin="8,4,8,8">
+        <TextBlock DockPanel.Dock="Top" FontWeight="SemiBold" Margin="2,0,0,4" Text="Build log" />
+        <TextBox Text="{Binding BuildLogText}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
+                 FontFamily="Cascadia Mono,Consolas,Menlo,monospace" FontSize="12"
+                 x:Name="LogBox" />
+      </DockPanel>
+    </Grid>
+  </DockPanel>
+</Window>

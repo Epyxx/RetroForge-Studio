@@ -1,0 +1,319 @@
+// SPDX-FileCopyrightText: 2026 Epyx
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using RetroForge.Core.Project;
+using static System.FormattableString;
+
+namespace RetroForge.Core.Editing;
+
+public enum CommandRowKind
+{
+    /// <summary>The first line of a command.</summary>
+    Command,
+    /// <summary>Further lines of a command (message and comment lines).</summary>
+    Continuation,
+    /// <summary>Start of a branch: ":When [Yes]", ":Else".</summary>
+    Branch,
+    /// <summary>":End" or ":Repeat" of a block command.</summary>
+    End,
+    /// <summary>The empty line at the end of every list, where new commands are added.</summary>
+    Insert,
+}
+
+/// <summary>
+/// One line of the command list as the event editor shows it (RPG Maker style).
+/// <see cref="Command"/> is what Edit, Delete and Move act on (for branch and end lines: the
+/// block command they belong to), found at <see cref="Owner"/>[<see cref="OwnerIndex"/>].
+/// A new command goes to <see cref="InsertList"/> at <see cref="InsertIndex"/>: before a
+/// selected command, at the start of a selected branch, after a selected block end, or at the
+/// end of the list for the empty line.
+/// </summary>
+public sealed record CommandRow(
+    int Depth,
+    string Text,
+    CommandRowKind Kind,
+    EventCommand? Command,
+    List<EventCommand>? Owner,
+    int OwnerIndex,
+    List<EventCommand> InsertList,
+    int InsertIndex);
+
+/// <summary>Flattens a command tree into rows and edits it through rows.</summary>
+public static class CommandList
+{
+    public const string CommandMark = "◆";
+
+    public static List<CommandRow> Rows(List<EventCommand> commands, CommandDescriber describer)
+    {
+        var rows = new List<CommandRow>();
+        Add(rows, commands, 0, describer);
+        return rows;
+    }
+
+    /// <summary>Commands that have something to set in a dialog.</summary>
+    public static bool HasParameters(EventCommand command) =>
+        command is not (LoopCommand or BreakLoop or ExitEvent or WaitForMoves or EraseEvent);
+
+    public static void Insert(CommandRow at, IEnumerable<EventCommand> commands) =>
+        at.InsertList.InsertRange(at.InsertIndex, commands);
+
+    public static bool Delete(CommandRow row)
+    {
+        if (row.Owner is null)
+        {
+            return false;
+        }
+        row.Owner.RemoveAt(row.OwnerIndex);
+        return true;
+    }
+
+    public static void Replace(CommandRow row, EventCommand command)
+    {
+        if (row.Owner is not null)
+        {
+            row.Owner[row.OwnerIndex] = command;
+        }
+    }
+
+    /// <summary>Swaps the row's command (with its block) with a neighbour in the same list.</summary>
+    public static bool Move(CommandRow row, int delta)
+    {
+        if (row.Owner is not { } list)
+        {
+            return false;
+        }
+        var target = row.OwnerIndex + delta;
+        if (target < 0 || target >= list.Count)
+        {
+            return false;
+        }
+        (list[row.OwnerIndex], list[target]) = (list[target], list[row.OwnerIndex]);
+        return true;
+    }
+
+    private static void Add(List<CommandRow> rows, List<EventCommand> list, int depth, CommandDescriber describer)
+    {
+        for (var i = 0; i < list.Count; i++)
+        {
+            var command = list[i];
+            var lines = describer.Lines(command);
+            rows.Add(new CommandRow(depth, $"{CommandMark}{lines[0]}", CommandRowKind.Command, command, list, i, list, i));
+            for (var k = 1; k < lines.Count; k++)
+            {
+                rows.Add(new CommandRow(depth, $" : {lines[k]}", CommandRowKind.Continuation, command, list, i, list, i));
+            }
+            switch (command)
+            {
+                case ShowChoices choices:
+                    foreach (var option in choices.Options)
+                    {
+                        rows.Add(new CommandRow(depth, $":When [{option.Text}]", CommandRowKind.Branch, command, list, i, option.Commands, 0));
+                        Add(rows, option.Commands, depth + 1, describer);
+                    }
+                    rows.Add(new CommandRow(depth, ":End", CommandRowKind.End, command, list, i, list, i + 1));
+                    break;
+                case IfCommand branch:
+                    Add(rows, branch.Then, depth + 1, describer);
+                    if (branch.Else is { } otherwise)
+                    {
+                        rows.Add(new CommandRow(depth, ":Else", CommandRowKind.Branch, command, list, i, otherwise, 0));
+                        Add(rows, otherwise, depth + 1, describer);
+                    }
+                    rows.Add(new CommandRow(depth, ":End", CommandRowKind.End, command, list, i, list, i + 1));
+                    break;
+                case LoopCommand loop:
+                    Add(rows, loop.Body, depth + 1, describer);
+                    rows.Add(new CommandRow(depth, ":Repeat", CommandRowKind.End, command, list, i, list, i + 1));
+                    break;
+            }
+        }
+        rows.Add(new CommandRow(depth, CommandMark, CommandRowKind.Insert, null, null, -1, list, list.Count));
+    }
+}
+
+/// <summary>
+/// Human-readable text for commands, conditions and operands, with switch, variable, map
+/// and event names.
+/// </summary>
+public sealed class CommandDescriber(SystemData system, IReadOnlyDictionary<string, GameMap> maps, IReadOnlyList<MapEvent> events)
+{
+    /// <summary>A line that stands for a page break in the message editor.</summary>
+    public const string PageMarker = "[page]";
+
+    private const int MaxStepsShown = 8;
+
+    /// <summary>Message text for editing: page breaks (\f) become <see cref="PageMarker"/> lines.</summary>
+    public static string ToEditorText(string text) =>
+        string.Join("\n" + PageMarker + "\n", text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\f'));
+
+    /// <summary>The inverse of <see cref="ToEditorText"/>.</summary>
+    public static string FromEditorText(string text)
+    {
+        var pages = new List<List<string>> { new() };
+        foreach (var line in text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'))
+        {
+            if (line.Trim() == PageMarker)
+            {
+                pages.Add([]);
+            }
+            else
+            {
+                pages[^1].Add(line);
+            }
+        }
+        return string.Join('\f', pages.Select(p => string.Join('\n', p)));
+    }
+
+    public static string Step(MoveStep step) => step switch
+    {
+        MoveStep.Up => "Up",
+        MoveStep.Down => "Down",
+        MoveStep.Left => "Left",
+        MoveStep.Right => "Right",
+        MoveStep.TurnUp => "Turn up",
+        MoveStep.TurnDown => "Turn down",
+        MoveStep.TurnLeft => "Turn left",
+        MoveStep.TurnRight => "Turn right",
+        MoveStep.FacePlayer => "Face player",
+        MoveStep.Wait => "Wait",
+        _ => step.ToString(),
+    };
+
+    public static string Steps(IReadOnlyList<MoveStep> steps)
+    {
+        if (steps.Count == 0)
+        {
+            return "no steps";
+        }
+        var text = string.Join(", ", steps.Take(MaxStepsShown).Select(Step));
+        return steps.Count > MaxStepsShown ? Invariant($"{text}, … ({steps.Count} steps)") : text;
+    }
+
+    public static string ComparisonSymbol(Comparison comparison) => comparison switch
+    {
+        Comparison.Equal => "=",
+        Comparison.NotEqual => "≠",
+        Comparison.Less => "<",
+        Comparison.LessOrEqual => "≤",
+        Comparison.Greater => ">",
+        _ => "≥",
+    };
+
+    public static string OperationSymbol(VariableOperation operation) => operation switch
+    {
+        VariableOperation.Set => "=",
+        VariableOperation.Add => "+=",
+        VariableOperation.Subtract => "-=",
+        VariableOperation.Multiply => "*=",
+        VariableOperation.Divide => "/=",
+        _ => "%=",
+    };
+
+    /// <summary>The command's lines; messages and comments can have several.</summary>
+    public List<string> Lines(EventCommand command) => command switch
+    {
+        ShowText text => Prefixed("Text: ", ToEditorText(text.Text)),
+        Comment comment => Prefixed("Comment: ", comment.Text),
+        _ => [Describe(command)],
+    };
+
+    public string Describe(EventCommand command) => command switch
+    {
+        ShowText text => Lines(text)[0],
+        Comment comment => Lines(comment)[0],
+        ShowChoices choices => "Show choices: " + string.Join(" / ", choices.Options.Select(o => o.Text)) +
+                               (choices.Cancel >= 0 && choices.Cancel < choices.Options.Count
+                                   ? $" (B: {choices.Options[choices.Cancel].Text})"
+                                   : string.Empty),
+        IfCommand branch => "If " + Condition(branch.Condition),
+        LoopCommand => "Loop",
+        BreakLoop => "Break loop",
+        ExitEvent => "Exit event",
+        WaitCommand wait => Invariant($"Wait {wait.Frames} frames ({wait.Frames / 60.0:0.##} s)"),
+        SetSwitch set => $"Switch [{Switch(set.Id)}] " + set.Value switch
+        {
+            SwitchValue.On => "= ON",
+            SwitchValue.Off => "= OFF",
+            _ => "toggle",
+        },
+        SetVariable set => $"Variable [{Variable(set.Id)}] {OperationSymbol(set.Operation)} {Operand(set.Operand)}",
+        SetSelfSwitch self => $"Self switch {self.Name} = {(self.On ? "ON" : "OFF")}",
+        Teleport teleport => Invariant($"Teleport: {MapName(teleport.Map)} ({teleport.X}, {teleport.Y})") +
+                             (teleport.Facing is { } facing ? $", facing {Lower(facing)}" : string.Empty),
+        MoveRoute move => $"Move route: {Target(move.Target)} – {Steps(move.Steps)}{RouteFlags(move)}",
+        WaitForMoves => "Wait for all moves",
+        SetEventPosition position => Invariant($"Event position: {Target(position.Target)} to ({position.X}, {position.Y})"),
+        EraseEvent => "Erase event",
+        FadeScreen fade => Invariant($"Fade {(fade.Out ? "out" : "in")} over {fade.Frames} frames"),
+        _ => command.GetType().Name,
+    };
+
+    public string Condition(EventCondition condition) => condition switch
+    {
+        SwitchCondition s => $"switch [{Switch(s.Id)}] is {(s.On ? "ON" : "OFF")}",
+        VariableCondition v => $"variable [{Variable(v.Id)}] {ComparisonSymbol(v.Compare)} {Operand(v.Operand)}",
+        SelfSwitchCondition s => $"self switch {s.Name} is {(s.On ? "ON" : "OFF")}",
+        FacingCondition f => $"the player faces {Lower(f.Facing)}",
+        _ => condition.GetType().Name,
+    };
+
+    public string Operand(Operand operand) => operand.Kind switch
+    {
+        OperandKind.Constant => Invariant($"{operand.Value}"),
+        OperandKind.Variable => $"variable [{Variable(operand.Value)}]",
+        OperandKind.Random => Invariant($"random {operand.Value}..{operand.Max}"),
+        OperandKind.PlayerX => "player X",
+        OperandKind.PlayerY => "player Y",
+        OperandKind.PlayerFacing => "player facing",
+        OperandKind.MapIndex => "map index",
+        _ => operand.Kind.ToString(),
+    };
+
+    public string Switch(int id) => NameLists.Label(system.Switches, id);
+
+    public string Variable(int id) => NameLists.Label(system.Variables, id);
+
+    public string Target(int target)
+    {
+        if (target == EventTarget.This)
+        {
+            return "this event";
+        }
+        if (target == EventTarget.Player)
+        {
+            return "player";
+        }
+        var e = events.FirstOrDefault(e => e.Id == target);
+        return e is null ? Invariant($"event {target:D4} (missing)") : Invariant($"event {target:D4}: {e.Name}");
+    }
+
+    public string MapName(string key) =>
+        maps.TryGetValue(key, out var map) ? $"{key} '{map.Name}'" : $"{key} (missing)";
+
+    private static string RouteFlags(MoveRoute move)
+    {
+        var flags = new List<string>();
+        if (move.Repeat)
+        {
+            flags.Add("repeat");
+        }
+        if (move.Skippable)
+        {
+            flags.Add("skip blocked");
+        }
+        if (move.Wait)
+        {
+            flags.Add("wait");
+        }
+        return flags.Count == 0 ? string.Empty : $" ({string.Join(", ", flags)})";
+    }
+
+    private static List<string> Prefixed(string prefix, string text)
+    {
+        var lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n').ToList();
+        lines[0] = prefix + lines[0];
+        return lines;
+    }
+
+    private static string Lower(Facing facing) => facing.ToString().ToLowerInvariant();
+}

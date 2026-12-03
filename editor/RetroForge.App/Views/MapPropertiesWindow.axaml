@@ -1,0 +1,42 @@
+<!-- SPDX-FileCopyrightText: 2026 Epyx -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:RetroForge.App.ViewModels"
+        x:Class="RetroForge.App.Views.MapPropertiesWindow"
+        x:DataType="vm:MapPropertiesViewModel"
+        Title="{Binding DialogTitle}"
+        Width="460" SizeToContent="Height" CanResize="False" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="20" Spacing="14">
+    <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
+      <TextBlock Classes="label" Grid.Row="0" Text="Name" />
+      <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding Name}" x:Name="NameBox" />
+
+      <TextBlock Classes="label" Grid.Row="1" Text="Size (cells)" />
+      <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+        <NumericUpDown Value="{Binding Width}" Minimum="16" Maximum="256" Increment="1" FormatString="0" Width="120" />
+        <TextBlock Text="×" VerticalAlignment="Center" />
+        <NumericUpDown Value="{Binding Height}" Minimum="14" Maximum="256" Increment="1" FormatString="0" Width="120" />
+      </StackPanel>
+
+      <TextBlock Classes="hint" Grid.Row="2" Grid.Column="1" Text="{Binding SizeInfo}" />
+
+      <TextBlock Classes="label" Grid.Row="3" Text="Keep in place" IsVisible="{Binding ShowAnchor}" />
+      <ComboBox Grid.Row="3" Grid.Column="1" HorizontalAlignment="Stretch" IsVisible="{Binding ShowAnchor}"
+                ItemsSource="{Binding AnchorChoices}" SelectedItem="{Binding SelectedAnchor}"
+                ToolTip.Tip="Which part of the map stays where it is when the size changes" />
+
+      <TextBlock Classes="label" Grid.Row="4" Text="Tileset" />
+      <ComboBox Grid.Row="4" Grid.Column="1" HorizontalAlignment="Stretch"
+                ItemsSource="{Binding Tilesets}" SelectedItem="{Binding SelectedTileset}" />
+    </Grid>
+
+    <TextBlock Text="{Binding Problem}" IsVisible="{Binding !IsValid}" Foreground="#FFD27F" TextWrapping="Wrap" />
+
+    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+      <Button Content="OK" Classes="accent" MinWidth="90" IsEnabled="{Binding IsValid}" IsDefault="True" Click="OnOk" />
+      <Button Content="Cancel" MinWidth="90" IsCancel="True" Click="OnCancel" />
+    </StackPanel>
+  </StackPanel>
+</Window>

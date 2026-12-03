@@ -1,0 +1,147 @@
+# SPDX-FileCopyrightText: 2026 Epyx
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Continuous integration:
+#   - build the editor, the CLI and the engine
+#   - run all tests, including the headless Mesen 2 run of the engine
+#   - build the template ROM with the CLI and smoke-test the GUI
+#   - check licensing information (REUSE)
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  build-test:
+    name: Build and test (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+        # editor/global.json selects the SDK and the Microsoft.Testing.Platform runner
+        working-directory: editor
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: editor/global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('editor/Directory.Packages.props', 'editor/**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Cache third-party tools
+        uses: actions/cache@v6
+        with:
+          path: |
+            tools/cc65
+            tools/mesen
+          key: tools-${{ runner.os }}-${{ hashFiles('tools/setup-tools.ps1') }}
+
+      - name: Fetch cc65 and Mesen 2
+        working-directory: .
+        run: ./tools/setup-tools.ps1
+
+      - name: Build
+        run: dotnet build RetroForge.sln --configuration Release
+
+      - name: Build template ROM with the CLI
+        run: |
+          dotnet run --project RetroForge.Cli --configuration Release --no-build -- build ../templates/starter/Starter.rfproj --out ../build/ci
+          dotnet run --project RetroForge.Cli --configuration Release --no-build -- info ../build/ci/Starter.sfc
+
+      # Diagnostics for the headless emulator on the runner: if Mesen does not
+      # finish, record window titles and a desktop screenshot (blocking dialogs).
+      - name: Mesen 2 probe
+        continue-on-error: true
+        working-directory: .
+        run: |
+          $ci = Resolve-Path build/ci
+          $lua = Join-Path $ci 'probe.lua'
+          Set-Content -Path $lua -Value @(
+            'print("probe: script loaded")',
+            'local n = 0',
+            'emu.addEventCallback(function() n = n + 1; if n == 10 then print("probe: 10 frames"); emu.stop(0) end end, emu.eventType.endFrame)'
+          )
+          $out = Join-Path $ci 'probe-output.txt'
+          $arguments = @('--testrunner', "`"$(Join-Path $ci 'Starter.sfc')`"", "`"$lua`"",
+                         '--snes.port1.type=SnesController', '--noaudio', '--novideo', '--audio.enableAudio=false')
+          $process = Start-Process -FilePath (Resolve-Path tools/mesen/Mesen.exe) -ArgumentList $arguments `
+            -RedirectStandardOutput $out -RedirectStandardError "$out.err" -PassThru
+          if ($process.WaitForExit(45000)) {
+            Write-Host "Mesen finished with exit code $($process.ExitCode)"
+          } else {
+            Write-Host 'Mesen still running after 45 s. Windows on the desktop:'
+            Get-Process | Where-Object MainWindowTitle | Format-Table ProcessName, Id, MainWindowTitle, Responding -AutoSize
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bitmap = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+            [System.Drawing.Graphics]::FromImage($bitmap).CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+            $bitmap.Save((Join-Path $ci 'desktop-mesen-probe.png'))
+            Stop-Process -Id $process.Id -Force
+          }
+          Get-Content $out, "$out.err" -ErrorAction SilentlyContinue
+
+      - name: Test
+        run: dotnet test --project RetroForge.Tests/RetroForge.Tests.csproj --configuration Release --no-build
+
+      - name: GUI smoke test
+        run: |
+          $exe = Resolve-Path 'RetroForge.App/bin/Release/net10.0/RetroForgeStudio.exe'
+          $project = Resolve-Path '../templates/starter/Starter.rfproj'
+          $screenshot = Join-Path (Resolve-Path '../build/ci') 'retroforge-studio.png'
+          # RetroForgeStudio.exe is a GUI application: wait for it explicitly
+          $process = Start-Process -FilePath $exe -ArgumentList @('--smoke-test', "`"$project`"", "`"$screenshot`"") -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "GUI smoke test failed with exit code $($process.ExitCode)" }
+          if (-not (Test-Path $screenshot)) { throw 'GUI smoke test did not write a screenshot' }
+
+      - name: Upload ROM and screenshot
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: starter-rom
+          path: build/ci/
+          if-no-files-found: warn
+
+      - name: Upload test output
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-output
+          path: build/test-output/
+          if-no-files-found: ignore
+
+  reuse:
+    name: Licensing (REUSE)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: REUSE compliance check
+        uses: fsfe/reuse-action@v6

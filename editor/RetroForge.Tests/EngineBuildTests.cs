@@ -1,0 +1,848 @@
+// SPDX-FileCopyrightText: 2026 Epyx
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+using RetroForge.Compiler.Assets;
+using RetroForge.Compiler.Audio;
+using RetroForge.Compiler.Build;
+using RetroForge.Compiler.Emulation;
+using RetroForge.Compiler.Events;
+using RetroForge.Compiler.Graphics;
+using RetroForge.Compiler.Rom;
+using RetroForge.Compiler.Text;
+using RetroForge.Core.Imaging;
+using RetroForge.Core.Project;
+
+namespace RetroForge.Tests;
+
+/// <summary>
+/// End-to-end: starter template → assets + engine build → finished ROM → headless Mesen 2 run.
+/// </summary>
+public sealed partial class EngineBuildTests
+{
+    [Fact]
+    public void Starter_template_builds_a_valid_rom()
+    {
+        var (result, folder) = BuildStarter("engine-build");
+
+        Assert.True(result.Success, string.Join("\n", result.Messages));
+        var rom = File.ReadAllBytes(result.RomPath!);
+        Assert.Equal(folder.Project.Cartridge.RomSizeKb * 1024, rom.Length);
+
+        var header = RomHeader.Read(rom, MapMode.LoRom);
+        Assert.Equal("RETROFORGE STARTER", header.Title);
+        Assert.Equal(0x30, header.MapModeByte);
+        Assert.Equal(0x08, header.RomSizeCode);
+        Assert.True(RomChecksum.Verify(rom, MapMode.LoRom));
+
+        var vectors = RomVectors.Read(rom, MapMode.LoRom);
+        Assert.Empty(vectors.Validate());
+
+        // Reset stub: SEI, CLC, XCE, JML $80xxxx (I 2-24 #14/#15)
+        var reset = vectors.EmulationReset - 0x8000;
+        Assert.Equal(new byte[] { 0x78, 0x18, 0xFB, 0x5C }, rom[reset..(reset + 4)]);
+        Assert.Equal(0x80, rom[reset + 6]);
+    }
+
+    [Fact]
+    public void Build_is_deterministic()
+    {
+        var (first, _) = BuildStarter("engine-build-a");
+        var (second, _) = BuildStarter("engine-build-b");
+
+        Assert.True(first.Success && second.Success);
+        Assert.Equal(File.ReadAllBytes(first.RomPath!), File.ReadAllBytes(second.RomPath!));
+    }
+
+    /// <summary>Phase 1 milestone: 60 fps scrolling with a correct tilemap and working collision.</summary>
+    [Fact]
+    public void Starter_rom_walks_and_scrolls_correctly_in_mesen()
+    {
+        var toolchain = TestPaths.TryToolchain();
+        if (toolchain?.MesenPath is null)
+        {
+            Assert.Skip("Mesen 2 not installed (run tools/setup-tools.ps1).");
+        }
+
+        var (result, _) = BuildStarter("engine-mesen");
+        Assert.True(result.Success, string.Join("\n", result.Messages));
+
+        var run = RunScript(toolchain, result, "map_scroll_test.lua");
+
+        Assert.True(run.ExitCode == 0, $"Mesen exit code {run.ExitCode}:\n{run.Output}");
+        Assert.Contains("RESULT OK", run.Output);
+    }
+
+    /// <summary>Phase 2: teleport-style map changes between three maps and two tilesets.</summary>
+    [Fact]
+    public void Map_changes_load_maps_and_tilesets_in_mesen()
+    {
+        var toolchain = TestPaths.TryToolchain();
+        if (toolchain?.MesenPath is null)
+        {
+            Assert.Skip("Mesen 2 not installed (run tools/setup-tools.ps1).");
+        }
+        var folder = MultiMapProject("engine-maps");
+        var result = new BuildPipeline(toolchain).Build(folder, Path.Combine(folder.Root, "build"));
+        Assert.True(result.Success, string.Join("\n", result.Messages));
+        Assert.Contains(result.Messages, m => m.ToString().Contains("3 map(s), 2 tileset(s)", StringComparison.Ordinal));
+
+        var errors = new List<string>();
+        var assets = AssetCompiler.Compile(folder, errors);
+        Assert.NotNull(assets);
+        var run = RunScript(toolchain, result, "map_change_test.lua", ExpectedLua(assets));
+
+        Assert.True(run.ExitCode == 0, $"Mesen exit code {run.ExitCode}:\n{run.Output}");
+        Assert.Contains("RESULT OK", run.Output);
+    }
+
+    public const string SampleMessage =
+        "Welcome to RetroForge Studio! This message tests the variable-width font with automatic " +
+        "word wrapping across several lines and pages. Special letters: Ä Ö Ü ä ö ü ß é è ê ñ ç ¿¡ « »\n" +
+        "A new line.\fAn explicit new page.";
+
+    /// <summary>Phase 2: message window with VWF text, paging and the release wait.</summary>
+    [Fact]
+    public void Message_window_renders_pages_like_the_reference_in_mesen()
+    {
+        var toolchain = TestPaths.TryToolchain();
+        if (toolchain?.MesenPath is null)
+        {
+            Assert.Skip("Mesen 2 not installed (run tools/setup-tools.ps1).");
+        }
+        var (result, folder) = BuildStarter("engine-text");
+        Assert.True(result.Success, string.Join("\n", result.Messages));
+
+        var errors = new List<string>();
+        var assets = AssetCompiler.Compile(folder, errors)!;
+        var message = TextEncoder.Encode(SampleMessage, assets.Font, "sample", errors);
+        Assert.True(message is not null, string.Join("\n", errors));
+        var pages = VwfRenderer.RenderPages(message, assets.Font);
+        Assert.Equal(3, pages.Count);
+
+        static uint Fnv(byte[] data) => data.Aggregate(2166136261u, (h, b) => unchecked((h ^ b) * 16777619u));
+        var prefix = "EXPECTED = { message = { " + string.Join(", ", message) + " }, pages = { " +
+                     string.Join(", ", pages.Select(Fnv)) + " } }\n";
+        var run = RunScript(toolchain, result, "text_window_test.lua", prefix);
+
+        SaveScreenshots(run.Output, Path.GetDirectoryName(result.RomPath!)!, "text_window");
+        Assert.True(run.ExitCode == 0, $"Mesen exit code {run.ExitCode}:\n{run.Output}");
+        Assert.Contains("RESULT OK", run.Output);
+    }
+
+    /// <summary>Phase 2: the event VM runs triggers, commands and teleports in Mesen.</summary>
+    [Fact]
+    public void Event_vm_runs_triggers_commands_and_teleports_in_mesen()
+    {
+        var toolchain = TestPaths.TryToolchain();
+        if (toolchain?.MesenPath is null)
+        {
+            Assert.Skip("Mesen 2 not installed (run tools/setup-tools.ps1).");
+        }
+        var folder = EventProject("engine-events");
+        var result = new BuildPipeline(toolchain).Build(folder, Path.Combine(folder.Root, "build"));
+        Assert.True(result.Success, string.Join("\n", result.Messages));
+
+        var run = RunScript(toolchain, result, "event_vm_test.lua");
+
+        var errors = new List<string>();
+        var listing = string.Join("\n", AssetCompiler.Compile(folder, errors)!.Maps
+            .Select(m => $"; {m.Key}\n" + RetroForge.Compiler.Events.EventDisassembler.Disassemble(m.Events!.Blob)));
+        Assert.True(run.ExitCode == 0, $"Mesen exit code {run.ExitCode}:\n{run.Output}\n{listing}");
+        Assert.Contains("RESULT OK", run.Output);
+    }
+
+    /// <summary>Starter project with the events described in event_vm_test.lua and a small second map.</summary>
+    private static ProjectFolder EventProject(string workName)
+    {
+        var root = TestPaths.NewWorkDirectory(workName);
+        var folder = ProjectTemplate.Create(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"),
+            Path.Combine(root, "Events", "Events.rfproj"), "Events");
+        static Operand Const(int value) => new() { Value = value };
+        static SetVariable Var(int id, VariableOperation operation, Operand operand) =>
+            new() { Id = id, Operation = operation, Operand = operand };
+
+        var start = folder.Maps["map001"];
+        start.Events =
+        [
+            new MapEvent
+            {
+                Id = 1, Name = "Setup", X = 1, Y = 1,
+                Pages =
+                [
+                    new EventPage
+                    {
+                        Trigger = EventTrigger.Autorun, Priority = EventPriority.Below,
+                        Commands =
+                        [
+                            Var(1, VariableOperation.Set, Const(10)),
+                            Var(1, VariableOperation.Add, Const(5)),
+                            Var(1, VariableOperation.Multiply, Const(3)),
+                            Var(1, VariableOperation.Subtract, Const(50)),
+                            Var(2, VariableOperation.Set, new Operand { Kind = OperandKind.Variable, Value = 1 }),
+                            Var(2, VariableOperation.Divide, Const(2)),
+                            Var(3, VariableOperation.Set, Const(17)),
+                            Var(3, VariableOperation.Modulo, Const(5)),
+                            Var(4, VariableOperation.Set, new Operand { Kind = OperandKind.Random, Value = 3, Max = 3 }),
+                            Var(5, VariableOperation.Set, new Operand { Kind = OperandKind.PlayerX }),
+                            new LoopCommand
+                            {
+                                Body =
+                                [
+                                    Var(6, VariableOperation.Add, Const(1)),
+                                    new IfCommand
+                                    {
+                                        Condition = new VariableCondition { Id = 6, Compare = Comparison.GreaterOrEqual, Operand = Const(4) },
+                                        Then = [new BreakLoop()],
+                                    },
+                                ],
+                            },
+                            new IfCommand
+                            {
+                                Condition = new SwitchCondition { Id = 1, On = false },
+                                Then = [Var(7, VariableOperation.Set, Const(1))],
+                                Else = [Var(7, VariableOperation.Set, Const(2))],
+                            },
+                            new SetSelfSwitch { Name = "A" },
+                        ],
+                    },
+                    new EventPage
+                    {
+                        Conditions = new EventConditions { SelfSwitch = "A" },
+                        Trigger = EventTrigger.Parallel, Priority = EventPriority.Below,
+                        Commands = [Var(8, VariableOperation.Add, Const(1)), new WaitCommand { Frames = 1 }],
+                    },
+                ],
+            },
+            new MapEvent
+            {
+                Id = 2, Name = "Old man", X = 24, Y = 23,
+                Pages =
+                [
+                    new EventPage
+                    {
+                        Commands =
+                        [
+                            new ShowText { Text = "Hello! Do you want to go to the cave?" },
+                            new ShowChoices
+                            {
+                                Cancel = 1,
+                                Options =
+                                [
+                                    new ChoiceOption
+                                    {
+                                        Text = "Yes",
+                                        Commands =
+                                        [
+                                            new SetSwitch { Id = 1 },
+                                            new ShowText { Text = "Off you go!" },
+                                            new Teleport { Map = "map002", X = 5, Y = 5, Facing = Facing.Up },
+                                            Var(9, VariableOperation.Set, new Operand { Kind = OperandKind.MapIndex }),
+                                        ],
+                                    },
+                                    new ChoiceOption { Text = "No", Commands = [new SetSwitch { Id = 2 }] },
+                                ],
+                            },
+                        ],
+                    },
+                ],
+            },
+            new MapEvent
+            {
+                Id = 3, Name = "Trap", X = 22, Y = 21,
+                Pages =
+                [
+                    new EventPage
+                    {
+                        Trigger = EventTrigger.Touch, Priority = EventPriority.Below,
+                        Commands = [Var(10, VariableOperation.Add, Const(1)), new EraseEvent()],
+                    },
+                ],
+            },
+        ];
+
+        var cave = new GameMap("Cave", "starter", 20, 15);
+        for (var y = 0; y < cave.Height; y++)
+        {
+            for (var x = 0; x < cave.Width; x++)
+            {
+                cave.Set(0, x, y, x == 0 || y == 0 || x == cave.Width - 1 || y == cave.Height - 1 ? (byte)7 : (byte)1);
+            }
+        }
+        cave.Events =
+        [
+            new MapEvent
+            {
+                Id = 1, Name = "Arrival", X = 1, Y = 1,
+                Pages =
+                [
+                    new EventPage
+                    {
+                        Trigger = EventTrigger.Autorun, Priority = EventPriority.Below,
+                        Commands =
+                        [
+                            new FadeScreen { Out = true, Frames = 8 },
+                            new SetEventPosition { Target = 2, X = 7, Y = 7 },
+                            new FadeScreen { Out = false, Frames = 8 },
+                            Var(11, VariableOperation.Set, Const(1)),
+                            new SetSelfSwitch { Name = "A" },
+                        ],
+                    },
+                    new EventPage { Conditions = new EventConditions { SelfSwitch = "A" } },
+                ],
+            },
+            new MapEvent
+            {
+                Id = 2, Name = "Sign", X = 3, Y = 3,
+                Pages = [new EventPage { Commands = [new ShowText { Text = "Cave entrance." }] }],
+            },
+        ];
+        folder.Maps["map002"] = cave;
+        folder.Save();
+        return folder;
+    }
+
+    /// <summary>Phase 2: NPC sprites, OBJ slots, sorting, routes and random movement in Mesen.</summary>
+    [Fact]
+    public void Characters_move_and_draw_correctly_in_mesen()
+    {
+        var toolchain = TestPaths.TryToolchain();
+        if (toolchain?.MesenPath is null)
+        {
+            Assert.Skip("Mesen 2 not installed (run tools/setup-tools.ps1).");
+        }
+        var folder = CharacterProject("engine-characters");
+        var result = new BuildPipeline(toolchain).Build(folder, Path.Combine(folder.Root, "build"));
+        Assert.True(result.Success, string.Join("\n", result.Messages));
+
+        var errors = new List<string>();
+        var hero = CharsetConverter.Convert(Png.Load(folder.Resolve("assets/graphics/hero.png")), errors)!;
+        var frames = CharsetConverter.SlotFrames(hero);
+        static uint Fnv(ReadOnlySpan<byte> data)
+        {
+            var hash = 2166136261u;
+            foreach (var b in data)
+            {
+                hash = unchecked((hash ^ b) * 16777619u);
+            }
+            return hash;
+        }
+        uint Frame(int k) => Fnv(frames.AsSpan(k * CharsetConverter.SlotFrameBytes, CharsetConverter.SlotFrameBytes));
+        var prefix = $"EXPECTED = {{ down = {Frame(1)}, left = {Frame(4)}, box = {{ x0 = 15, x1 = 17, y0 = 14, y1 = 16 }} }}\n";
+
+        var run = RunScript(toolchain, result, "characters_test.lua", prefix);
+
+        Assert.True(run.ExitCode == 0, $"Mesen exit code {run.ExitCode}:\n{run.Output}");
+        Assert.Contains("RESULT OK", run.Output);
+    }
+
+    /// <summary>Starter project with the five events described in characters_test.lua.</summary>
+    private static ProjectFolder CharacterProject(string workName)
+    {
+        var root = TestPaths.NewWorkDirectory(workName);
+        var folder = ProjectTemplate.Create(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"),
+            Path.Combine(root, "Chars", "Chars.rfproj"), "Chars");
+        const string Hero = "assets/graphics/hero.png";
+        var map = folder.Maps["map001"];
+        for (var y = 13; y <= 17; y++)                  // walled 3×3 box for the wanderer
+        {
+            for (var x = 14; x <= 18; x++)
+            {
+                map.Set(0, x, y, x is 14 or 18 || y is 13 or 17 ? (byte)7 : (byte)1);
+                map.Set(1, x, y, 0);
+            }
+        }
+        MapEvent Npc(int id, string name, int x, int y, EventPage page)
+        {
+            page.Charset = Hero;
+            return new MapEvent { Id = id, Name = name, X = x, Y = y, Pages = [page] };
+        }
+        map.Events =
+        [
+            Npc(1, "Guard", 26, 21, new EventPage
+            {
+                Facing = Facing.Down,
+                Commands =
+                [
+                    new WaitCommand { Frames = 10 },
+                    new MoveRoute { Target = EventTarget.This, Steps = [MoveStep.Up, MoveStep.Up, MoveStep.TurnDown], Wait = false },
+                    new MoveRoute { Target = EventTarget.Player, Steps = [MoveStep.Left, MoveStep.Left], Wait = false },
+                    new WaitForMoves(),
+                    new ShowText { Text = "Done." },
+                ],
+            }),
+            Npc(2, "Wanderer", 16, 15, new EventPage { Movement = EventMovement.Random }),
+            Npc(3, "Patrol", 28, 15, new EventPage
+            {
+                Movement = EventMovement.Route,
+                Route = [MoveStep.Right, MoveStep.Right, MoveStep.Left, MoveStep.Left],
+            }),
+            Npc(4, "Bird", 22, 18, new EventPage { Priority = EventPriority.Above }),
+            Npc(5, "Rug", 24, 23, new EventPage { Priority = EventPriority.Below }),
+        ];
+        folder.Save();
+        return folder;
+    }
+
+    /// <summary>
+    /// Phase 2: the starter template's sample adventure played through in Mesen 2
+    /// (talks, a choice, switches, variables, three maps, NPC routes, no lag frames).
+    /// Screenshots go to build/test-output/engine-adventure/adventure_*.png.
+    /// </summary>
+    [Fact]
+    public void Starter_adventure_plays_through_in_mesen()
+    {
+        var toolchain = TestPaths.TryToolchain();
+        if (toolchain?.MesenPath is null)
+        {
+            Assert.Skip("Mesen 2 not installed (run tools/setup-tools.ps1).");
+        }
+        var (result, _) = BuildStarter("engine-adventure");
+        Assert.True(result.Success, string.Join("\n", result.Messages));
+
+        var run = RunScript(toolchain, result, "adventure_test.lua");
+        SaveScreenshots(run.Output, Path.GetDirectoryName(result.RomPath!)!, "adventure");
+
+        Assert.True(run.ExitCode == 0, $"Mesen exit code {run.ExitCode}:\n{run.Output}");
+        Assert.Contains("RESULT OK", run.Output);
+    }
+
+    /// <summary>
+    /// Phase 3: the sound driver is uploaded with the IPL protocol, takes its data
+    /// through its own upload command, starts the DSP correctly and answers ping, test tone
+    /// and key off.
+    /// </summary>
+    [Fact]
+    public void Sound_driver_boots_and_plays_a_test_tone_in_mesen()
+    {
+        var toolchain = TestPaths.TryToolchain();
+        if (toolchain?.MesenPath is null)
+        {
+            Assert.Skip("Mesen 2 not installed (run tools/setup-tools.ps1).");
+        }
+        var (result, _) = BuildStarter("engine-apu");
+        Assert.True(result.Success, string.Join("\n", result.Messages));
+
+        RunApuTest(toolchain, result);
+    }
+
+    /// <summary>
+    /// Phase 3: a project with instruments and an echo delay. The ARAM plan puts the
+    /// directory, the instrument table and the shared samples behind the driver and the echo
+    /// buffer at the top; the driver gets the addresses through its layout bytes and sets DIR
+    /// and ESA from them; instrument 0's sample plays.
+    /// </summary>
+    [Fact]
+    public void Instruments_upload_to_the_planned_aram_in_mesen()
+    {
+        var toolchain = TestPaths.TryToolchain();
+        if (toolchain?.MesenPath is null)
+        {
+            Assert.Skip("Mesen 2 not installed (run tools/setup-tools.ps1).");
+        }
+        var folder = InstrumentTests.ProjectWithInstruments(TestPaths.NewWorkDirectory("engine-instruments-project"));
+        var result = new BuildPipeline(toolchain).Build(folder, TestPaths.NewWorkDirectory("engine-instruments"));
+        Assert.True(result.Success, string.Join("\n", result.Messages));
+        var plan = result.Audio!.Plan;
+        Assert.Equal(2, plan.SampleAddresses.Count);                     // three instruments share two samples
+        Assert.Equal(AramPlanner.IplRom - 2 * AramPlanner.EchoBlock & ~0xFF, plan.EchoAddress);
+        Assert.Contains(result.Messages, m => m.Text.StartsWith("Sound: 3 instrument(s), 2 sample(s)", StringComparison.Ordinal));
+
+        RunApuTest(toolchain, result);
+    }
+
+    /// <summary>Runs apu_test.lua with the driver bytes, the uploads and the plan of the build.</summary>
+    private static void RunApuTest(Toolchain toolchain, BuildResult result)
+    {
+        var audio = result.Audio!;
+        static string Bytes(byte[] data) => "{ " + string.Join(", ", data.Select(b => b.ToString(CultureInfo.InvariantCulture))) + " }";
+        var driver = audio.DriverBlocks.Single();
+        var sample = audio.Uploads.Single(u => u.Name == "sample 0");
+        var prefix = new StringBuilder();
+        prefix.Append(CultureInfo.InvariantCulture,
+            $"EXPECTED = {{ driverAt = {driver.Address}, driver = {Bytes(driver.Data)}, version = {audio.Driver.Symbols["DRIVER_VERSION"]},\n");
+        prefix.Append(CultureInfo.InvariantCulture,
+            $"  dir = {audio.Plan.DirectoryAddress}, echo = {audio.Plan.EchoAddress >> 8}, sample = {sample.Address}, sampleEnd = {sample.End}, uploads = {{\n");
+        foreach (var upload in audio.Uploads)
+        {
+            prefix.Append(CultureInfo.InvariantCulture, $"    {{ address = {upload.Address}, bytes = {Bytes(upload.Data)} }},\n");
+        }
+        prefix.Append("} }\n");
+
+        var run = RunScript(toolchain, result, "apu_test.lua", prefix.ToString());
+
+        Assert.True(run.ExitCode == 0, $"Mesen exit code {run.ExitCode}:\n{run.Output}");
+        Assert.Contains("RESULT OK", run.Output);
+    }
+
+    /// <summary>
+    /// Phase 3: BrrDecoder is bit-exact. A stress sample (every range 0-15 with every
+    /// filter, random 4-bit values, so sums also clamp and wrap) plays at a low pitch in
+    /// Mesen 2; the S-DSP's ring buffer of decoded values, read once per frame, must appear in
+    /// BrrDecoder's output in order and cover the whole sample plus one loop pass.
+    /// </summary>
+    [Fact]
+    public void Brr_decoding_matches_mesen()
+    {
+        var toolchain = TestPaths.TryToolchain();
+        if (toolchain?.MesenPath is null)
+        {
+            Assert.Skip("Mesen 2 not installed (run tools/setup-tools.ps1).");
+        }
+        var sample = StressBrr();
+        var folder = ProjectFolder.Load(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"));
+        var result = new BuildPipeline(toolchain) { Samples = [sample] }.Build(folder, TestPaths.NewWorkDirectory("engine-brr"));
+        Assert.True(result.Success, string.Join("\n", result.Messages));
+        const int pitch = 0x0030;                           // 6.25 samples per frame: at most 2 new groups of 4 per window
+        var loopLength = sample.SampleCount - sample.LoopOffset / BrrSample.BlockSize * BrrSample.SamplesPerBlock;
+        var needed = sample.SampleCount + loopLength;
+        var frames = needed * 0x1000 / pitch / 533 + 10;
+
+        var run = RunScript(toolchain, result, "brr_decode_test.lua",
+            string.Create(CultureInfo.InvariantCulture, $"EXPECTED = {{ pitch = {pitch}, frames = {frames} }}\n"));
+
+        Assert.True(run.ExitCode == 0, $"Mesen exit code {run.ExitCode}:\n{run.Output}");
+        var windows = run.Output.Split('\n')
+            .Where(l => l.StartsWith("BUF ", StringComparison.Ordinal))
+            .Select(l => l[4..].Trim().Split(' ').Select(v => (short)int.Parse(v, CultureInfo.InvariantCulture)).ToArray())
+            .ToList();
+        var expected = BrrDecoder.Decode(sample, needed + 64);
+        // a window ends after a whole group of 4 values; before key-on it still holds old values
+        bool Matches(short[] window, int end) =>
+            Enumerable.Range(1, Math.Min(12, end)).All(j => window[12 - j] == expected[end - j]);
+        var position = 0;
+        var first = -1;
+        for (var w = 0; w < windows.Count; w++)
+        {
+            var end = Enumerable.Range(position / 4, (expected.Length - position) / 4 + 1).Select(g => g * 4)
+                .Where(e => e >= 4 && e >= position).FirstOrDefault(e => Matches(windows[w], e), -1);
+            if (end < 0)
+            {
+                Assert.True(first < 0 && w < 5, $"window {w} ({string.Join(" ", windows[w])}) is not in the decoder's output after position {position}");
+                continue;
+            }
+            if (first < 0)
+            {
+                // key-on decodes the first groups at once, so the first window may end at 16
+                Assert.True(end <= 16, $"the first window ends at {end}: the start was not seen");
+            }
+            else
+            {
+                Assert.True(end - position <= 12, $"window {w} skips values ({position} → {end})");
+            }
+            first = first < 0 ? w : first;
+            position = end;
+        }
+        Assert.True(position >= needed, $"only {position} of {needed} values were compared");
+    }
+
+    /// <summary>Every range 0-15 with every filter 0-3, random 4-bit values; loops over its second half.</summary>
+    private static BrrSample StressBrr()
+    {
+        const int blocks = 65;
+        var data = new byte[blocks * BrrSample.BlockSize];
+        var seed = 12345u;
+        for (var b = 0; b < blocks; b++)
+        {
+            var combination = b == 0 ? 12 << 2 : b - 1;     // block 0: filter 0 (no history after key-on)
+            data[b * 9] = (byte)((combination >> 2 & 15) << 4 | (combination & 3) << 2);
+            for (var i = 1; i < 9; i++)
+            {
+                seed = seed * 1103515245 + 12345;
+                data[b * 9 + i] = (byte)(seed >> 16);
+            }
+        }
+        data[(blocks - 1) * 9] |= BrrSample.EndFlag | BrrSample.LoopFlag;
+        return new BrrSample(data, loopBlock: 33);
+    }
+
+    /// <summary>
+    /// Phase 3: the SPC700 opcode table checked by execution. A test program
+    /// (Assets/spc_opcode_test.s) replaces the driver, runs instructions of every opcode
+    /// family on Mesen 2's SPC700 and leaves the results in ARAM.
+    /// </summary>
+    [Fact]
+    public void Spc700_encodings_execute_correctly_in_mesen()
+    {
+        var toolchain = TestPaths.TryToolchain();
+        if (toolchain?.MesenPath is null)
+        {
+            Assert.Skip("Mesen 2 not installed (run tools/setup-tools.ps1).");
+        }
+        var folder = ProjectFolder.Load(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"));
+        var output = TestPaths.NewWorkDirectory("engine-spc-opcodes");
+        var result = new BuildPipeline(toolchain) { SpcDriverSource = Path.Combine(AppContext.BaseDirectory, "Assets", "spc_opcode_test.s") }
+            .Build(folder, output);
+        Assert.True(result.Success, string.Join("\n", result.Messages));
+
+        int[] expected =
+        [
+            0x5A, 0x5F, 0x30, 0x4A, 0x6F, 0x01, 0x05, 0xFE, 0x01, 0x03, 0x01, 0x03, 0x04, 0xA8, 0x03, 0x12,
+            0x03, 0x01, 0x02, 0x01, 0x01, 0x01, 0x5A, 0x10, 0x89, 0x23, 0x22, 0x88, 0x44, 0x66, 0x42, 0x22,
+            0x11, 0x5C, 0x99, 0x3F, 0xFF, 0x01, 0x01, 0x03, 0x40, 0x11, 0x21, 0x7E,
+        ];
+        var values = expected.Concat(Enumerable.Repeat(-1, 63 - expected.Length)).Append(0xA5);
+        var prefix = $"EXPECTED = {{ address = 0x800, frames = 30, values = {{ {string.Join(", ", values)} }} }}\n";
+
+        var run = RunScript(toolchain, result, "spc_ram_test.lua", prefix);
+
+        Assert.True(run.ExitCode == 0, $"Mesen exit code {run.ExitCode}:\n{run.Output}");
+        Assert.Contains("RESULT OK", run.Output);
+    }
+
+    /// <summary>
+    /// Phase 2: the cost of every event VM instruction variant measured in Mesen 2
+    /// (master clocks from dispatch to dispatch) matches VmCosts within 5 %.
+    /// </summary>
+    [Fact]
+    public void Vm_instruction_costs_match_mesen()
+    {
+        var toolchain = TestPaths.TryToolchain();
+        if (toolchain?.MesenPath is null)
+        {
+            Assert.Skip("Mesen 2 not installed (run tools/setup-tools.ps1).");
+        }
+        var folder = CostProject("engine-vm-costs");
+        var result = new BuildPipeline(toolchain).Build(folder, Path.Combine(folder.Root, "build"));
+        Assert.True(result.Success, string.Join("\n", result.Messages));
+        var blob = File.ReadAllBytes(Path.Combine(folder.Root, "build", "obj", "map0_events.bin"));
+
+        var run = RunScript(toolchain, result, "vm_costs_test.lua");
+        Assert.True(run.ExitCode == 0, $"Mesen exit code {run.ExitCode}:\n{run.Output}");
+
+        var report = new StringBuilder();
+        var failures = 0;
+        foreach (var line in run.Output.Split('\n').Where(l => l.StartsWith("COST ", StringComparison.Ordinal)))
+        {
+            var parts = line.Trim().Split(' ');
+            var (offset, min, max, count, kind) = (int.Parse(parts[1], CultureInfo.InvariantCulture),
+                int.Parse(parts[2], CultureInfo.InvariantCulture), int.Parse(parts[3], CultureInfo.InvariantCulture),
+                int.Parse(parts[4], CultureInfo.InvariantCulture), parts[5]);
+            var pc = offset;
+            var text = EventDisassembler.Instruction(blob, ref pc, out _);
+            var model = VmCosts.Clocks(blob, offset);
+            var ok = kind == "yield" || Math.Abs(model - max) <= Math.Max(16, max * 5 / 100);
+            failures += ok ? 0 : 1;
+            report.Append(CultureInfo.InvariantCulture,
+                $"{(ok ? "ok  " : "FAIL")} {kind,-5} {text,-50} measured {min,5}-{max,5} ({count,4}x), model {model,5}\n");
+        }
+        Assert.True(failures == 0 && report.Length > 0, $"{failures} instruction(s) differ from VmCosts:\n{report}\n{run.Output}");
+    }
+
+    /// <summary>
+    /// One map with a parallel event that loops over all instruction variants without waiting
+    /// (so it uses its whole budget every frame), an autorun event with the waiting
+    /// instructions and an NPC as the target of move routes.
+    /// </summary>
+    private static ProjectFolder CostProject(string workName)
+    {
+        var root = TestPaths.NewWorkDirectory(workName);
+        var folder = ProjectTemplate.Create(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"),
+            Path.Combine(root, "Costs", "Costs.rfproj"), "Costs");
+        var map = folder.Maps["map001"];
+        Operand Const(int value) => new() { Value = value };
+        SetVariable Var(int id, VariableOperation operation, Operand operand) => new() { Id = id, Operation = operation, Operand = operand };
+        IfCommand If(EventCondition condition) => new() { Condition = condition };
+        map.Events =
+        [
+            new MapEvent
+            {
+                Id = 1, Name = "Costs", X = 20, Y = 18,
+                Pages =
+                [
+                    new EventPage
+                    {
+                        Trigger = EventTrigger.Parallel,
+                        Commands =
+                        [
+                            new LoopCommand
+                            {
+                                Body =
+                                [
+                                    new SetSwitch { Id = 1, Value = SwitchValue.On },
+                                    new SetSwitch { Id = 1, Value = SwitchValue.Off },
+                                    new SetSwitch { Id = 2, Value = SwitchValue.Toggle },
+                                    Var(1, VariableOperation.Set, Const(1234)),
+                                    Var(1, VariableOperation.Add, Const(3)),
+                                    Var(1, VariableOperation.Subtract, Const(2)),
+                                    Var(1, VariableOperation.Multiply, Const(-1)),
+                                    Var(1, VariableOperation.Divide, Const(3)),
+                                    Var(1, VariableOperation.Modulo, Const(7)),
+                                    Var(2, VariableOperation.Set, new Operand { Kind = OperandKind.Variable, Value = 1 }),
+                                    Var(2, VariableOperation.Set, new Operand { Kind = OperandKind.Random, Value = 1, Max = 6 }),
+                                    Var(3, VariableOperation.Set, new Operand { Kind = OperandKind.PlayerX }),
+                                    Var(3, VariableOperation.Set, new Operand { Kind = OperandKind.PlayerY }),
+                                    Var(3, VariableOperation.Set, new Operand { Kind = OperandKind.PlayerFacing }),
+                                    Var(3, VariableOperation.Set, new Operand { Kind = OperandKind.MapIndex }),
+                                    If(new SwitchCondition { Id = 1 }),
+                                    If(new SwitchCondition { Id = 1, On = false }),
+                                    If(new VariableCondition { Id = 1, Compare = Comparison.GreaterOrEqual, Operand = Const(3) }),
+                                    If(new VariableCondition { Id = 1, Compare = Comparison.Less, Operand = new Operand { Kind = OperandKind.Variable, Value = 2 } }),
+                                    If(new SelfSwitchCondition { Name = "A" }),
+                                    If(new SelfSwitchCondition { Name = "A", On = false }),
+                                    If(new FacingCondition { Facing = Facing.Down }),
+                                    new IfCommand { Condition = new SwitchCondition { Id = 3 }, Else = [] },
+                                    new SetSelfSwitch { Name = "A" },
+                                    new SetSelfSwitch { Name = "A", On = false },
+                                    new SetEventPosition { X = 20, Y = 18 },
+                                    new MoveRoute { Target = 2, Steps = [MoveStep.TurnDown], Wait = false },
+                                ],
+                            },
+                        ],
+                    },
+                ],
+            },
+            new MapEvent
+            {
+                Id = 2, Name = "Target", X = 22, Y = 18,
+                Pages = [new EventPage { Charset = "assets/graphics/hero.png" }],
+            },
+            new MapEvent
+            {
+                Id = 3, Name = "Waits", X = 18, Y = 18,
+                Pages =
+                [
+                    new EventPage
+                    {
+                        Trigger = EventTrigger.Autorun,
+                        Commands =
+                        [
+                            new WaitCommand { Frames = 2 },
+                            new FadeScreen { Out = true, Frames = 2 },
+                            new FadeScreen { Out = false, Frames = 2 },
+                            new MoveRoute { Target = 2, Steps = [MoveStep.TurnLeft, MoveStep.TurnDown] },
+                            new WaitForMoves(),
+                            new ShowText { Text = "Hi" },
+                            new ShowText { Text = "A message with forty characters in it!!" },
+                            new ShowChoices { Options = [new ChoiceOption { Text = "Yes" }, new ChoiceOption { Text = "No" }] },
+                            new ShowChoices
+                            {
+                                Options =
+                                [
+                                    new ChoiceOption { Text = "Buy a sword" }, new ChoiceOption { Text = "Sell the old shield" },
+                                    new ChoiceOption { Text = "Ask about rumours" }, new ChoiceOption { Text = "Leave the shop" },
+                                ],
+                            },
+                        ],
+                    },
+                ],
+            },
+        ];
+        folder.Save();
+        return folder;
+    }
+
+    /// <summary>Writes the PNGs a script printed as "SCREENSHOT&lt;n&gt; &lt;hex&gt;" to &lt;name&gt;_&lt;n&gt;.png.</summary>
+    private static void SaveScreenshots(string output, string directory, string name)
+    {
+        foreach (var line in output.Split('\n').Where(l => l.StartsWith("SCREENSHOT", StringComparison.Ordinal)))
+        {
+            var space = line.IndexOf(' ', StringComparison.Ordinal);
+            var number = line["SCREENSHOT".Length..space];
+            File.WriteAllBytes(Path.Combine(directory, $"{name}_{number}.png"), Convert.FromHexString(line[(space + 1)..].Trim()));
+        }
+    }
+
+    /// <summary>
+    /// Starter project plus map002 (20×15, second tileset with swapped colors) and
+    /// map003 (256×64, the starter tileset). Both new maps have walls around the edge.
+    /// </summary>
+    private static ProjectFolder MultiMapProject(string workName)
+    {
+        var root = TestPaths.NewWorkDirectory(workName);
+        var folder = ProjectTemplate.Create(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"),
+            Path.Combine(root, "Maps", "Maps.rfproj"), "Maps");
+        var starter = folder.Tilesets["starter"];
+        var image = Png.Load(folder.Resolve(starter.Image));
+        var swapped = image.Pixels
+            .Select(p => (p & 0xFF00FF00u) | (p >> 16 & 0xFF) | (p & 0xFF) << 16)
+            .ToArray();
+        var nightPng = Path.Combine(root, "night_tiles.png");
+        Png.Save(new RgbaImage(image.Width, image.Height, swapped), nightPng);
+        var night = folder.ImportTileset(nightPng, "Night");
+        folder.Tilesets[night].Walls = [.. starter.Walls];
+        folder.Tilesets[night].Above = [.. starter.Above];
+        folder.Tilesets[night].Terrain = [.. starter.Terrain];
+
+        const byte Wall = 7, TreeTop = 8;              // stone wall, tree top (above)
+        GameMap Pattern(string name, string tileset, int width, int height, int seed)
+        {
+            var map = new GameMap(name, tileset, width, height);
+            for (var y = 0; y < height; y++)
+            {
+                for (var x = 0; x < width; x++)
+                {
+                    var edge = x == 0 || y == 0 || x == width - 1 || y == height - 1;
+                    map.Set(0, x, y, edge ? Wall : (byte)(1 + (x * seed + y * 5) % 4));   // grass, tufts, flowers, path
+                    if (!edge && (x * 7 + y * 3) % 11 == 0)
+                    {
+                        map.Set(1, x, y, TreeTop);
+                    }
+                }
+            }
+            return map;
+        }
+        folder.Maps["map002"] = Pattern("Small", night, 20, 15, 1);
+        folder.Maps["map003"] = Pattern("Wide", "starter", 256, 64, 3);
+        folder.Save();
+        return folder;
+    }
+
+    /// <summary>Lua table with sizes and FNV-1a hashes of the data each map change must produce.</summary>
+    private static string ExpectedLua(CompiledAssets assets)
+    {
+        static uint Fnv(byte[] data)
+        {
+            var hash = 2166136261u;
+            foreach (var b in data)
+            {
+                hash = unchecked((hash ^ b) * 16777619u);
+            }
+            return hash;
+        }
+        var sb = new StringBuilder();
+        sb.Append(CultureInfo.InvariantCulture, $"EXPECTED = {{ start = {assets.StartMap.Index}, maps = {{\n");
+        foreach (var map in assets.Maps)
+        {
+            sb.Append(CultureInfo.InvariantCulture,
+                $"  {{ w = {map.Map.Width}, h = {map.Map.Height}, tileset = {map.Tileset.Index}, " +
+                $"lower = {Fnv(map.Map.Lower)}, upper = {Fnv(map.Map.Upper)}, collision = {Fnv(map.Collision)} }},\n");
+        }
+        sb.Append("}, tilesets = {\n");
+        foreach (var tileset in assets.Tilesets)
+        {
+            sb.Append(CultureInfo.InvariantCulture,
+                $"  {{ size = {tileset.Graphics.Chr.Length}, chr = {Fnv(tileset.Graphics.Chr)} }},\n");
+        }
+        sb.Append("} }\n");
+        return sb.ToString();
+    }
+
+    internal static RetroForge.Core.Tools.ProcessResult RunScript(Toolchain toolchain, BuildResult result, string script,
+        string prefix = "")
+    {
+        var symbols = DebugSymbols.Load(result.DebugPath!);
+        var template = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Assets", script));
+        var text = prefix + Placeholder().Replace(template, m => $"0x{symbols[m.Groups[1].Value]:X6}");
+        var scriptPath = Path.Combine(Path.GetDirectoryName(result.RomPath!)!, script);
+        File.WriteAllText(scriptPath, text);
+        return new MesenRunner(toolchain).RunTest(result.RomPath!, scriptPath);
+    }
+
+    private static (BuildResult Result, ProjectFolder Folder) BuildStarter(string workName)
+    {
+        var toolchain = TestPaths.TryToolchain();
+        if (toolchain is null)
+        {
+            Assert.Skip("cc65 not installed (run tools/setup-tools.ps1).");
+        }
+        var folder = ProjectFolder.Load(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"));
+        var output = TestPaths.NewWorkDirectory(workName);
+        return (new BuildPipeline(toolchain).Build(folder, output), folder);
+    }
+
+    [GeneratedRegex(@"\{\{(\w+)\}\}")]
+    private static partial Regex Placeholder();
+}

@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- SPDX-FileCopyrightText: 2026 Epyx -->
+  <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>RetroForgeStudio</AssemblyName>
+    <RootNamespace>RetroForge.App</RootNamespace>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\RetroForge.Core\RetroForge.Core.csproj" />
+    <ProjectReference Include="..\RetroForge.Compiler\RetroForge.Compiler.csproj" />
+  </ItemGroup>
+</Project>

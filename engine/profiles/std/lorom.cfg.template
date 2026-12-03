@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: 2026 Epyx
+# SPDX-License-Identifier: Zlib
+#
+# ld65 configuration: standard profile, LoROM (mode 20) + FastROM.
+# ROM bank n is linked at $80+n:8000-$FFFF (FastROM mirror).
+# The stack occupies $1C00-$1FFF of low WRAM.
+#
+# Template: the build pipeline replaces the two placeholder lines with one
+# ROM bank per 32 KB of cartridge ROM (ROM0 = code, ROM1+ = asset banks
+# filled by the bank allocator) and writes the result to the obj folder.
+
+MEMORY {
+    DPCORE:  start = $000000, size = $0100,  type = rw, file = "";
+    DPHOOK:  start = $000100, size = $0100,  type = rw, file = "";
+    OAMBUF:  start = $000200, size = $0220,  type = rw, file = "";
+    LOWRAM:  start = $000420, size = $0BE0,  type = rw, file = "";
+    VMCTX:   start = $001000, size = $0C00,  type = rw, file = "";
+    WRAM7E:  start = $7E2000, size = $E000,  type = rw, file = "";
+    WRAM7F:  start = $7F0000, size = $10000, type = rw, file = "";
+    #ROM_BANKS#
+}
+
+SEGMENTS {
+    ZEROPAGE: load = DPCORE, type = zp;
+    HOOKDP:   load = DPHOOK, type = bss, optional = yes;
+    OAMBUF:   load = OAMBUF, type = bss;
+    BSS:      load = LOWRAM, type = bss;
+    VMCTX:    load = VMCTX,  type = bss, optional = yes;
+    BSS7E:    load = WRAM7E, type = bss, optional = yes;
+    BSS7F:    load = WRAM7F, type = bss, optional = yes;
+    CODE:     load = ROM0,   type = ro;
+    RODATA:   load = ROM0,   type = ro;
+    HEADER:   load = ROM0,   type = ro, start = $80FFB0;
+    VECTORS:  load = ROM0,   type = ro, start = $80FFE0;
+    #BANK_SEGMENTS#
+}

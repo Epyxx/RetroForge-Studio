@@ -1,0 +1,33 @@
+# Licensing information in the REUSE format (https://reuse.software).
+# Individual files may override this with their own SPDX header.
+version = 1
+
+# Editor, tools and repository-level files
+[[annotations]]
+path = [
+    "README.md",
+    "REUSE.toml",
+    ".gitignore",
+    ".gitattributes",
+    ".editorconfig",
+    ".github/**",
+    "editor/**",
+    "tools/**",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 Epyx"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# Engine runtime – ends up inside every game ROM, therefore permissive
+[[annotations]]
+path = "engine/**"
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 Epyx"
+SPDX-License-Identifier = "Zlib"
+
+# Starter templates and assets – free to ship in any game without credits
+[[annotations]]
+path = "templates/**"
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 Epyx"
+SPDX-License-Identifier = "CC0-1.0"

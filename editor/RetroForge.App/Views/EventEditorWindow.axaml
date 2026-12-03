@@ -1,0 +1,155 @@
+<!-- SPDX-FileCopyrightText: 2026 Epyx -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:RetroForge.App.ViewModels"
+        x:Class="RetroForge.App.Views.EventEditorWindow"
+        x:DataType="vm:EventEditorViewModel"
+        Title="{Binding DialogTitle}"
+        Width="1080" Height="740" MinWidth="900" MinHeight="600"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner">
+
+  <Window.Styles>
+    <Style Selector="ListBox.rows ListBoxItem">
+      <Setter Property="Padding" Value="8,1" />
+      <Setter Property="MinHeight" Value="0" />
+    </Style>
+    <Style Selector="ListBox.tabs">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox.tabs ListBoxItem">
+      <Setter Property="Padding" Value="16,6" />
+      <Setter Property="Margin" Value="0,0,4,0" />
+      <Setter Property="CornerRadius" Value="4" />
+    </Style>
+    <Style Selector="ListBox.tabs ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#2F6BC8" />
+    </Style>
+    <Style Selector="WrapPanel.buttons > Button">
+      <Setter Property="Margin" Value="0,0,4,4" />
+    </Style>
+  </Window.Styles>
+
+  <DockPanel Margin="16">
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,260,28,Auto,Auto,Auto,Auto,Auto" Margin="0,0,0,12">
+      <TextBlock Classes="label" Text="Name" Margin="0,0,8,0" />
+      <TextBox Grid.Column="1" Text="{Binding Name}" x:Name="NameBox" />
+      <TextBlock Grid.Column="3" Classes="label" Text="Position X" Margin="0,0,8,0" />
+      <NumericUpDown Grid.Column="4" Value="{Binding X}" Minimum="0" Maximum="{Binding MaxX}" Increment="1"
+                     FormatString="0" Width="120" />
+      <TextBlock Grid.Column="5" Classes="label" Text="Y" Margin="12,0,8,0" />
+      <NumericUpDown Grid.Column="6" Value="{Binding Y}" Minimum="0" Maximum="{Binding MaxY}" Increment="1"
+                     FormatString="0" Width="120" />
+    </Grid>
+
+    <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+        <Button Content="OK" Classes="accent" MinWidth="96" IsEnabled="{Binding IsValid}" Click="OnOk" />
+        <Button Content="Cancel" MinWidth="96" IsCancel="True" Click="OnCancel" />
+      </StackPanel>
+      <TextBlock Text="{Binding Problem}" Foreground="#FFD27F" VerticalAlignment="Center" TextWrapping="Wrap" />
+    </DockPanel>
+
+    <DockPanel DockPanel.Dock="Top">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+        <Button Content="New page" Command="{Binding NewPageCommand}" ToolTip.Tip="Add an empty page after this one" />
+        <Button Content="Copy page" Command="{Binding CopyPageCommand}" />
+        <Button Content="Paste page" Command="{Binding PastePageCommand}" ToolTip.Tip="Insert the copied page after this one" />
+        <Button Content="Delete page" Command="{Binding DeletePageCommand}" />
+      </StackPanel>
+      <ListBox Classes="tabs" ItemsSource="{Binding PageTabs}" SelectedIndex="{Binding SelectedPageIndex}">
+        <ListBox.ItemsPanel>
+          <ItemsPanelTemplate>
+            <StackPanel Orientation="Horizontal" />
+          </ItemsPanelTemplate>
+        </ListBox.ItemsPanel>
+      </ListBox>
+    </DockPanel>
+    <TextBlock DockPanel.Dock="Top" Classes="hint" Text="{Binding PagesHint}" Margin="2,6,0,10" />
+
+    <Grid ColumnDefinitions="340,18,*" DataContext="{Binding Page}" x:DataType="vm:EventPageViewModel">
+      <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="0,0,10,0">
+          <TextBlock Classes="section" Text="Conditions" Margin="0,0,0,6" />
+          <Grid ColumnDefinitions="104,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
+            <CheckBox Grid.Row="0" Content="Switch" IsChecked="{Binding HasSwitch}" />
+            <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Stretch" IsEnabled="{Binding HasSwitch}"
+                      ItemsSource="{Binding Switches}" SelectedItem="{Binding Switch}" />
+            <CheckBox Grid.Row="1" Content="Switch" IsChecked="{Binding HasSwitch2}" />
+            <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" IsEnabled="{Binding HasSwitch2}"
+                      ItemsSource="{Binding Switches}" SelectedItem="{Binding Switch2}" />
+            <CheckBox Grid.Row="2" Content="Variable" IsChecked="{Binding HasVariable}" />
+            <ComboBox Grid.Row="2" Grid.Column="1" HorizontalAlignment="Stretch" IsEnabled="{Binding HasVariable}"
+                      ItemsSource="{Binding Variables}" SelectedItem="{Binding Variable}" />
+            <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Spacing="8" IsEnabled="{Binding HasVariable}">
+              <TextBlock Text="is at least" VerticalAlignment="Center" />
+              <NumericUpDown Value="{Binding VariableAtLeast}" Minimum="-32768" Maximum="32767" Increment="1"
+                             FormatString="0" Width="140" />
+            </StackPanel>
+            <CheckBox Grid.Row="4" Content="Self switch" IsChecked="{Binding HasSelfSwitch}" />
+            <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" Spacing="8" IsEnabled="{Binding HasSelfSwitch}">
+              <ComboBox ItemsSource="{Binding SelfSwitches}" SelectedItem="{Binding SelfSwitch}" Width="70" />
+              <TextBlock Text="is ON" VerticalAlignment="Center" />
+            </StackPanel>
+          </Grid>
+
+          <TextBlock Classes="section" Text="Graphic" />
+          <Grid ColumnDefinitions="Auto,*">
+            <Border Width="64" Height="112" Background="#16161C" CornerRadius="4" Margin="0,0,12,0" VerticalAlignment="Top">
+              <Image Source="{Binding Preview}" Width="48" Height="96" RenderOptions.BitmapInterpolationMode="None" />
+            </Border>
+            <StackPanel Grid.Column="1" Spacing="6">
+              <ComboBox ItemsSource="{Binding Charsets}" SelectedItem="{Binding Charset}" HorizontalAlignment="Stretch" />
+              <DockPanel>
+                <TextBlock Classes="label" Text="Facing" Width="60" />
+                <ComboBox ItemsSource="{Binding Facings}" SelectedItem="{Binding Facing}" HorizontalAlignment="Stretch" />
+              </DockPanel>
+              <Button Content="Import charset…" Command="{Binding ImportCharsetCommand}"
+                      ToolTip.Tip="Copy a 48×128 PNG (3 frames × 4 directions of 16×32) into the project" />
+            </StackPanel>
+          </Grid>
+
+          <TextBlock Classes="section" Text="Behaviour" />
+          <Grid ColumnDefinitions="76,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="6">
+            <TextBlock Classes="label" Grid.Row="0" Text="Trigger" />
+            <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Stretch"
+                      ItemsSource="{Binding TriggerChoices}" SelectedItem="{Binding Trigger}" />
+            <TextBlock Classes="label" Grid.Row="1" Text="Priority" />
+            <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch"
+                      ItemsSource="{Binding PriorityChoices}" SelectedItem="{Binding Priority}" />
+            <TextBlock Classes="label" Grid.Row="2" Text="Movement" />
+            <DockPanel Grid.Row="2" Grid.Column="1">
+              <Button DockPanel.Dock="Right" Content="Route…" Command="{Binding EditRouteCommand}" Margin="6,0,0,0" />
+              <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding MovementChoices}" SelectedItem="{Binding Movement}" />
+            </DockPanel>
+            <TextBlock Grid.Row="3" Grid.Column="1" Classes="hint" Text="{Binding RouteText}" />
+          </Grid>
+        </StackPanel>
+      </ScrollViewer>
+
+      <DockPanel Grid.Column="2">
+        <TextBlock DockPanel.Dock="Top" Classes="section" Text="Commands" Margin="0,0,0,6" />
+        <WrapPanel DockPanel.Dock="Bottom" Classes="buttons" Margin="0,8,0,0">
+          <Button Content="Insert… (Ins)" Command="{Binding InsertCommand}" Classes="accent" />
+          <Button Content="Edit… (Enter)" Command="{Binding EditCommand}" />
+          <Button Content="Delete (Del)" Command="{Binding DeleteCommand}" />
+          <Button Content="↑" Command="{Binding MoveUpCommand}" ToolTip.Tip="Move the command up" />
+          <Button Content="↓" Command="{Binding MoveDownCommand}" ToolTip.Tip="Move the command down" />
+          <Button Content="Copy (Ctrl+C)" Command="{Binding CopyCommand}" />
+          <Button Content="Paste (Ctrl+V)" Command="{Binding PasteCommand}" />
+        </WrapPanel>
+        <TextBlock DockPanel.Dock="Bottom" Classes="hint" Margin="2,6,0,0"
+                   Text="New commands go above the selected line (into a branch when its :When / :Else line is selected). Double-click a command to edit it." />
+        <ListBox x:Name="RowList" Classes="rows" ItemsSource="{Binding Rows}" SelectedIndex="{Binding SelectedRowIndex}"
+                 FontFamily="Cascadia Mono,Consolas,Menlo,monospace" FontSize="13" Background="#16161C"
+                 DoubleTapped="OnRowDoubleTapped" KeyDown="OnRowKeyDown">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:CommandRowViewModel">
+              <TextBlock Text="{Binding Text}" Margin="{Binding Indent}" Foreground="{Binding Foreground}" />
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Grid>
+  </DockPanel>
+</Window>

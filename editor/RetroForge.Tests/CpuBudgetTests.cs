@@ -1,0 +1,139 @@
+// SPDX-FileCopyrightText: 2026 Epyx
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using System.Globalization;
+using RetroForge.Compiler.Build;
+using RetroForge.Compiler.Events;
+using RetroForge.Core.Project;
+
+namespace RetroForge.Tests;
+
+/// <summary>CPU budget per frame: engine measurement against the editor's estimate.</summary>
+public sealed class CpuBudgetTests(ITestOutputHelper output)
+{
+    private const string Hero = "assets/graphics/hero.png";
+
+    internal sealed record Measured(int Max, int Average, int Lag);
+
+    /// <summary>Starter project with an open field (rows 12-30) and the events of <paramref name="setup"/>.</summary>
+    internal static (ProjectFolder Folder, Measured Result, CpuEstimate Estimate) Measure(string name, Action<GameMap> setup,
+        bool walk, bool mash = false, int frames = 240)
+    {
+        var toolchain = TestPaths.TryToolchain();
+        if (toolchain?.MesenPath is null)
+        {
+            Assert.Skip("Mesen 2 not installed (run tools/setup-tools.ps1).");
+        }
+        var root = TestPaths.NewWorkDirectory("cpu-" + name);
+        var folder = ProjectTemplate.Create(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"),
+            Path.Combine(root, "Cpu", "Cpu.rfproj"), "Cpu");
+        var map = folder.Maps["map001"];
+        map.Events = [];                                // without the sample adventure
+        for (var y = 12; y <= 30; y++)
+        {
+            for (var x = 2; x < map.Width - 2; x++)
+            {
+                map.Set(0, x, y, 1);
+                map.Set(1, x, y, 0);
+            }
+        }
+        setup(map);
+        folder.Save();
+        var result = new BuildPipeline(toolchain).Build(folder, Path.Combine(folder.Root, "build"));
+        Assert.True(result.Success, string.Join("\n", result.Messages));
+        var prefix = $"EXPECTED = {{ walk = {(walk ? "true" : "false")}, mash = {(mash ? "true" : "false")}, frames = {frames} }}\n";
+        var run = EngineBuildTests.RunScript(toolchain, result, "cpu_frame_test.lua", prefix);
+        Assert.True(run.ExitCode == 0, $"Mesen exit code {run.ExitCode}:\n{run.Output}");
+        var line = run.Output.Split('\n').Single(l => l.StartsWith("PERF ", StringComparison.Ordinal)).Trim().Split(' ');
+        var estimate = CpuEstimator.Estimate(File.ReadAllBytes(Path.Combine(folder.Root, "build", "obj", "map0_events.bin")));
+        return (folder, new Measured(int.Parse(line[1], CultureInfo.InvariantCulture) * VmCosts.ClocksPerUnit,
+            int.Parse(line[2], CultureInfo.InvariantCulture) * VmCosts.ClocksPerUnit, int.Parse(line[3], CultureInfo.InvariantCulture)), estimate);
+    }
+
+    internal static MapEvent Npc(int id, int x, int y, EventMovement movement = EventMovement.Fixed) => new()
+    {
+        Id = id, Name = $"N{id}", X = x, Y = y,
+        Pages =
+        [
+            new EventPage
+            {
+                Charset = Hero,
+                Movement = movement,
+                Route = movement == EventMovement.Route ? [MoveStep.Left, MoveStep.Right] : null,
+            },
+        ],
+    };
+
+    internal static MapEvent Parallel(int id, int x, int y, params EventCommand[] body) => new()
+    {
+        Id = id, Name = $"P{id}", X = x, Y = y,
+        Pages = [new EventPage { Trigger = EventTrigger.Parallel, Commands = [new LoopCommand { Body = [.. body] }] }],
+    };
+
+    internal static MapEvent Message(int id, string text) => new()
+    {
+        Id = id, Name = $"M{id}", X = 3, Y = 14,
+        Pages = [new EventPage { Trigger = EventTrigger.Autorun, Commands = [new ShowText { Text = text }] }],
+    };
+
+    /// <summary>
+    /// The 5 % check of the Phase 2 milestone: 6 NPCs on routes, 6 standing NPCs, two parallel
+    /// loops that use their whole budget and two parallel events that wait.
+    /// </summary>
+    internal static IEnumerable<MapEvent> Busy() =>
+    [
+        .. Enumerable.Range(0, 6).Select(i => Npc(1 + i, 17 + i * 2, 17, EventMovement.Route)),
+        .. Enumerable.Range(0, 6).Select(i => Npc(7 + i, 17 + i * 2, 15)),
+        Parallel(13, 3, 13, Add1()),
+        Parallel(14, 4, 13, Add1(), new SetSwitch { Id = 2, Value = SwitchValue.Toggle }),
+        Parallel(15, 5, 13, new WaitCommand { Frames = 20 }),
+        Parallel(16, 6, 13, new WaitCommand { Frames = 20 }, Add1()),
+    ];
+
+    private static SetVariable Add1() => new() { Id = 1, Operation = VariableOperation.Add, Operand = new Operand { Value = 1 } };
+
+    /// <summary>Rows of fixed NPCs: ids rise from the bottom row up, so the draw list is already sorted.</summary>
+    private static IEnumerable<MapEvent> FixedRows(int count, int firstId = 1) =>
+        Enumerable.Range(0, count).Select(i => Npc(firstId + i, 17 + i % 8 * 2, 19 - i / 8 * 2));
+
+    /// <summary>
+    /// Phase 2 milestone: the editor's CPU estimate is within 5 % of the logic time the engine
+    /// measures in Mesen 2 (H/V counters). Scenarios whose worst frame depends on chance
+    /// (random walkers, walking past characters) only check that the estimate is an upper bound.
+    /// Writes the table to build/test-output/cpu-estimate.txt.
+    /// </summary>
+    [Fact]
+    public void Estimates_match_mesen_within_5_percent()
+    {
+        const string LongText = "The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog again and again.";
+        var scenarios = new (string Name, Action<GameMap> Setup, bool Walk, bool Mash, bool UpperBound)[]
+        {
+            ("empty", _ => { }, false, false, false),
+            ("walk", _ => { }, true, false, false),
+            ("fixed16-swaps64", m => m.Events = [.. Enumerable.Range(0, 16).Select(i => Npc(i + 1, 17 + i % 8 * 2, 15 + i / 8 * 2))], false, false, false),
+            ("route16", m => m.Events = [.. Enumerable.Range(0, 16).Select(i => Npc(i + 1, 17 + i % 8 * 2, 19 - i / 8 * 2, EventMovement.Route))], false, false, false),
+            ("random16", m => m.Events = [.. Enumerable.Range(0, 16).Select(i => Npc(i + 1, 17 + i % 8 * 2, 19 - i / 8 * 2, EventMovement.Random))], false, false, true),
+            ("parallel1-loop-fixed16", m => m.Events = [.. FixedRows(16), Parallel(17, 3, 13, Add1())], false, false, false),
+            ("parallel8-wait", m => m.Events = [.. Enumerable.Range(0, 8).Select(i => Parallel(i + 1, 3 + i, 13, new WaitCommand { Frames = 30 }))], false, false, false),
+            ("message", m => m.Events = [Message(1, LongText)], false, true, false),
+            ("busy", m => m.Events = [.. Busy()], false, false, false),
+            ("busy-walk", m => m.Events = [.. Busy()], true, false, true),
+        };
+        var lines = new List<string>();
+        var failures = 0;
+        foreach (var (name, setup, walk, mash, upperBound) in scenarios)
+        {
+            var (_, m, e) = Measure(name, setup, walk, mash);
+            var estimate = walk ? e.WalkingClocks : mash ? e.MessageFrameClocks : e.StandingClocks;
+            var deviation = (estimate - m.Max) * 100.0 / m.Max;
+            var ok = m.Lag == 0 && (upperBound ? deviation >= -5 : Math.Abs(deviation) <= 5);
+            failures += ok ? 0 : 1;
+            lines.Add(string.Create(CultureInfo.InvariantCulture,
+                $"{(ok ? "ok  " : "FAIL")} {name,-24} measured max {m.Max,7} (avg {m.Average,7}, {CpuEstimate.Percent(m.Max),5:0.0} %)  " +
+                $"estimate {estimate,7} ({deviation,5:0.0} %{(upperBound ? ", upper bound" : string.Empty)})"));
+            output.WriteLine(lines[^1]);
+        }
+        File.WriteAllLines(Path.Combine(TestPaths.Root, "build", "test-output", "cpu-estimate.txt"), lines);
+        Assert.True(failures == 0, string.Join("\n", lines));
+    }
+}

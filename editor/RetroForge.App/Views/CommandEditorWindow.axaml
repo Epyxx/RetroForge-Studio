@@ -1,0 +1,250 @@
+<!-- SPDX-FileCopyrightText: 2026 Epyx -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:RetroForge.App.ViewModels"
+        xmlns:imaging="using:Avalonia.Media.Imaging"
+        x:Class="RetroForge.App.Views.CommandEditorWindow"
+        x:DataType="vm:CommandEditorViewModel"
+        Title="{Binding Title}"
+        Width="600" SizeToContent="Height" CanResize="False" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner">
+
+  <Window.DataTemplates>
+    <!-- Show text -->
+    <DataTemplate DataType="vm:TextEditorViewModel">
+      <StackPanel Spacing="8">
+        <TextBox x:Name="FirstInput" Text="{Binding Text}" AcceptsReturn="True" TextWrapping="NoWrap" Height="132"
+                 FontFamily="Cascadia Mono,Consolas,Menlo,monospace" />
+        <TextBlock Classes="hint"
+                   Text="Lines wrap automatically and a new page starts after 4 lines. A line with only [page] starts a new page." />
+        <TextBlock Text="Preview" FontWeight="SemiBold" Margin="0,4,0,0" />
+        <ScrollViewer MaxHeight="312" VerticalScrollBarVisibility="Auto">
+          <ItemsControl ItemsSource="{Binding Pages}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="imaging:WriteableBitmap">
+                <Image Source="{Binding}" Width="416" Height="144" Margin="0,0,0,6" HorizontalAlignment="Left"
+                       RenderOptions.BitmapInterpolationMode="None" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+        <TextBlock Classes="hint" Text="{Binding PreviewInfo}" />
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- Show choices -->
+    <DataTemplate DataType="vm:ChoicesEditorViewModel">
+      <Grid ColumnDefinitions="90,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
+        <TextBlock Classes="label" Grid.Row="0" Text="Option 1" />
+        <TextBox Grid.Row="0" Grid.Column="1" x:Name="FirstInput" Text="{Binding Option1}" />
+        <TextBlock Classes="label" Grid.Row="1" Text="Option 2" />
+        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Option2}" />
+        <TextBlock Classes="label" Grid.Row="2" Text="Option 3" />
+        <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Option3}" PlaceholderText="(optional)" />
+        <TextBlock Classes="label" Grid.Row="3" Text="Option 4" />
+        <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding Option4}" PlaceholderText="(optional)" />
+        <TextBlock Classes="label" Grid.Row="4" Text="Cancel (B)" />
+        <ComboBox Grid.Row="4" Grid.Column="1" HorizontalAlignment="Stretch"
+                  ItemsSource="{Binding CancelChoices}" SelectedItem="{Binding Cancel}" />
+        <TextBlock Classes="hint" Grid.Row="5" Grid.Column="1"
+                   Text="Each option gets its own branch in the command list (:When [option])." />
+      </Grid>
+    </DataTemplate>
+
+    <!-- Operand: number, variable, random, game value -->
+    <DataTemplate DataType="vm:OperandEditor">
+      <StackPanel Spacing="6">
+        <ComboBox ItemsSource="{Binding KindChoices}" SelectedItem="{Binding Kind}" Width="330" />
+        <NumericUpDown IsVisible="{Binding IsConstant}" Value="{Binding Value}" Minimum="-32768" Maximum="32767"
+                       Increment="1" FormatString="0" Width="170" HorizontalAlignment="Left" />
+        <ComboBox IsVisible="{Binding IsVariable}" ItemsSource="{Binding Variables}" SelectedItem="{Binding Variable}" Width="330" />
+        <StackPanel IsVisible="{Binding IsRandom}" Orientation="Horizontal" Spacing="8">
+          <TextBlock Text="from" VerticalAlignment="Center" />
+          <NumericUpDown Value="{Binding Min}" Minimum="-32768" Maximum="32767" Increment="1" FormatString="0" Width="140" />
+          <TextBlock Text="to" VerticalAlignment="Center" />
+          <NumericUpDown Value="{Binding Max}" Minimum="-32768" Maximum="32767" Increment="1" FormatString="0" Width="140" />
+        </StackPanel>
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- Conditional branch -->
+    <DataTemplate DataType="vm:IfEditorViewModel">
+      <StackPanel Spacing="12">
+        <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="10">
+          <RadioButton Grid.Row="0" GroupName="condition" Content="Switch" IsChecked="{Binding IsSwitch}" />
+          <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="8" IsEnabled="{Binding IsSwitch}">
+            <ComboBox ItemsSource="{Binding Switches}" SelectedItem="{Binding Switch}" Width="270" />
+            <TextBlock Text="is" VerticalAlignment="Center" />
+            <ComboBox ItemsSource="{Binding OnOff}" SelectedItem="{Binding SwitchOn}" Width="80" />
+          </StackPanel>
+          <RadioButton Grid.Row="1" GroupName="condition" Content="Variable" IsChecked="{Binding IsVariable}" VerticalAlignment="Top" />
+          <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6" IsEnabled="{Binding IsVariable}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <ComboBox ItemsSource="{Binding Variables}" SelectedItem="{Binding Variable}" Width="270" />
+              <ComboBox ItemsSource="{Binding ComparisonChoices}" SelectedItem="{Binding Compare}" Width="70" />
+            </StackPanel>
+            <ContentControl Content="{Binding Operand}" />
+          </StackPanel>
+          <RadioButton Grid.Row="2" GroupName="condition" Content="Self switch" IsChecked="{Binding IsSelfSwitch}" />
+          <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="8" IsEnabled="{Binding IsSelfSwitch}">
+            <ComboBox ItemsSource="{Binding SelfSwitches}" SelectedItem="{Binding SelfSwitch}" Width="70" />
+            <TextBlock Text="is" VerticalAlignment="Center" />
+            <ComboBox ItemsSource="{Binding OnOff}" SelectedItem="{Binding SelfOn}" Width="80" />
+          </StackPanel>
+          <RadioButton Grid.Row="3" GroupName="condition" Content="Player faces" IsChecked="{Binding IsFacing}" />
+          <ComboBox Grid.Row="3" Grid.Column="1" ItemsSource="{Binding Facings}" SelectedItem="{Binding Facing}" Width="120"
+                    IsEnabled="{Binding IsFacing}" />
+        </Grid>
+        <CheckBox Content="Else branch (commands for when the condition does not hold)" IsChecked="{Binding HasElse}" />
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- Wait -->
+    <DataTemplate DataType="vm:WaitEditorViewModel">
+      <StackPanel Spacing="6">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <NumericUpDown x:Name="FirstInput" Value="{Binding Frames}" Minimum="1" Maximum="65535" Increment="10"
+                         FormatString="0" Width="160" />
+          <TextBlock Text="frames" VerticalAlignment="Center" />
+        </StackPanel>
+        <TextBlock Classes="hint" Text="{Binding Seconds}" />
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- Control switch -->
+    <DataTemplate DataType="vm:SwitchEditorViewModel">
+      <Grid ColumnDefinitions="90,*" RowDefinitions="Auto,Auto" RowSpacing="8">
+        <TextBlock Classes="label" Text="Switch" />
+        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Switches}" SelectedItem="{Binding Switch}" />
+        <TextBlock Classes="label" Grid.Row="1" Text="Set to" />
+        <ComboBox Grid.Row="1" Grid.Column="1" Width="220" ItemsSource="{Binding ValueChoices}" SelectedItem="{Binding Value}" />
+      </Grid>
+    </DataTemplate>
+
+    <!-- Control variable -->
+    <DataTemplate DataType="vm:VariableEditorViewModel">
+      <Grid ColumnDefinitions="90,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
+        <TextBlock Classes="label" Text="Variable" />
+        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Variables}" SelectedItem="{Binding Variable}" />
+        <TextBlock Classes="label" Grid.Row="1" Text="Operation" />
+        <ComboBox Grid.Row="1" Grid.Column="1" Width="330" ItemsSource="{Binding OperationChoices}" SelectedItem="{Binding Operation}" />
+        <TextBlock Classes="label" Grid.Row="2" Text="Value" VerticalAlignment="Top" Margin="0,6,0,0" />
+        <ContentControl Grid.Row="2" Grid.Column="1" Content="{Binding Operand}" />
+      </Grid>
+    </DataTemplate>
+
+    <!-- Control self switch -->
+    <DataTemplate DataType="vm:SelfSwitchEditorViewModel">
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <TextBlock Classes="label" Text="Self switch" />
+        <ComboBox ItemsSource="{Binding Names}" SelectedItem="{Binding Name}" Width="70" />
+        <TextBlock Text="=" VerticalAlignment="Center" />
+        <ComboBox ItemsSource="{Binding OnOff}" SelectedItem="{Binding On}" Width="80" />
+        <TextBlock Classes="hint" Text="Each event has its own self switches A-D." VerticalAlignment="Center" Margin="12,0,0,0" />
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- Teleport -->
+    <DataTemplate DataType="vm:TeleportEditorViewModel">
+      <Grid ColumnDefinitions="90,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
+        <TextBlock Classes="label" Text="Map" />
+        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Maps}" SelectedItem="{Binding Map}" />
+        <TextBlock Classes="label" Grid.Row="1" Text="Position" />
+        <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+          <TextBlock Text="X" VerticalAlignment="Center" />
+          <NumericUpDown Value="{Binding X}" Minimum="0" Maximum="{Binding MaxX}" Increment="1" FormatString="0" Width="130" />
+          <TextBlock Text="Y" VerticalAlignment="Center" />
+          <NumericUpDown Value="{Binding Y}" Minimum="0" Maximum="{Binding MaxY}" Increment="1" FormatString="0" Width="130" />
+        </StackPanel>
+        <TextBlock Classes="label" Grid.Row="2" Text="Facing" />
+        <ComboBox Grid.Row="2" Grid.Column="1" Width="200" ItemsSource="{Binding Facings}" SelectedItem="{Binding Facing}" />
+      </Grid>
+    </DataTemplate>
+
+    <!-- Move route (command or page route) -->
+    <DataTemplate DataType="vm:MoveRouteEditorViewModel">
+      <StackPanel Spacing="10">
+        <DockPanel IsVisible="{Binding IsCommand}">
+          <TextBlock Classes="label" Text="Who moves" Width="90" />
+          <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Targets}" SelectedItem="{Binding Target}" />
+        </DockPanel>
+        <Grid ColumnDefinitions="200,14,*">
+          <ListBox ItemsSource="{Binding Steps}" SelectedIndex="{Binding SelectedIndex}" Height="270" Background="#16161C" />
+          <StackPanel Grid.Column="2" Spacing="6">
+            <ItemsControl ItemsSource="{Binding StepButtons}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <UniformGrid Columns="2" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:StepButton">
+                  <Button Content="{Binding Label}" Command="{Binding Command}" HorizontalAlignment="Stretch"
+                          HorizontalContentAlignment="Center" Margin="0,0,4,4" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <Button Content="Remove step" Command="{Binding RemoveCommand}" />
+              <Button Content="Clear" Command="{Binding ClearCommand}" />
+            </StackPanel>
+            <TextBlock Classes="hint" Text="New steps go after the selected step. A step moves one cell (16 pixels)." />
+          </StackPanel>
+        </Grid>
+        <StackPanel IsVisible="{Binding IsCommand}" Spacing="2">
+          <CheckBox Content="Repeat the route" IsChecked="{Binding Repeat}" />
+          <CheckBox Content="Skip blocked steps (otherwise wait until the way is free)" IsChecked="{Binding Skippable}" />
+          <CheckBox Content="Wait until the route is done" IsChecked="{Binding Wait}" />
+        </StackPanel>
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- Set event position -->
+    <DataTemplate DataType="vm:EventPositionEditorViewModel">
+      <Grid ColumnDefinitions="90,*" RowDefinitions="Auto,Auto" RowSpacing="8">
+        <TextBlock Classes="label" Text="Event" />
+        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Targets}" SelectedItem="{Binding Target}" />
+        <TextBlock Classes="label" Grid.Row="1" Text="Position" />
+        <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+          <TextBlock Text="X" VerticalAlignment="Center" />
+          <NumericUpDown Value="{Binding X}" Minimum="0" Maximum="{Binding MaxX}" Increment="1" FormatString="0" Width="130" />
+          <TextBlock Text="Y" VerticalAlignment="Center" />
+          <NumericUpDown Value="{Binding Y}" Minimum="0" Maximum="{Binding MaxY}" Increment="1" FormatString="0" Width="130" />
+        </StackPanel>
+      </Grid>
+    </DataTemplate>
+
+    <!-- Fade screen -->
+    <DataTemplate DataType="vm:FadeEditorViewModel">
+      <StackPanel Spacing="8">
+        <StackPanel Orientation="Horizontal" Spacing="16">
+          <RadioButton GroupName="fade" Content="Fade out (to black)" IsChecked="{Binding IsOut}" />
+          <RadioButton GroupName="fade" Content="Fade in" IsChecked="{Binding IsIn}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <NumericUpDown Value="{Binding Frames}" Minimum="1" Maximum="255" Increment="1" FormatString="0" Width="140" />
+          <TextBlock Text="frames" VerticalAlignment="Center" />
+        </StackPanel>
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- Comment -->
+    <DataTemplate DataType="vm:CommentEditorViewModel">
+      <StackPanel Spacing="6">
+        <TextBox x:Name="FirstInput" Text="{Binding Text}" AcceptsReturn="True" Height="110" />
+        <TextBlock Classes="hint" Text="Comments are notes for you; they are not part of the ROM." />
+      </StackPanel>
+    </DataTemplate>
+  </Window.DataTemplates>
+
+  <StackPanel Margin="20" Spacing="14">
+    <ContentControl Content="{Binding}" />
+    <TextBlock Text="{Binding Warning}" IsVisible="{Binding HasWarning}" Foreground="#FFD27F" TextWrapping="Wrap" />
+    <TextBlock Text="{Binding Problem}" IsVisible="{Binding !IsValid}" Foreground="#FF9F8F" TextWrapping="Wrap" />
+    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+      <Button Content="OK" Classes="accent" MinWidth="96" IsEnabled="{Binding IsValid}" Click="OnOk" />
+      <Button Content="Cancel" MinWidth="96" IsCancel="True" Click="OnCancel" />
+    </StackPanel>
+  </StackPanel>
+</Window>

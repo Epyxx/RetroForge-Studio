@@ -1,0 +1,611 @@
+// SPDX-FileCopyrightText: 2026 Epyx
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using System.Text;
+using RetroForge.Compiler.Text;
+using RetroForge.Core.Project;
+
+namespace RetroForge.Compiler.Events;
+
+/// <summary>The events of one map as the engine reads them.</summary>
+public sealed class CompiledMapEvents
+{
+    /// <summary>Header, event and page records, scripts (layout: <see cref="EventLayout"/>).</summary>
+    public required byte[] Blob { get; init; }
+    /// <summary>Charset images used by the pages, in the order of their page charset numbers.</summary>
+    public required IReadOnlyList<string> Charsets { get; init; }
+    public required int EventCount { get; init; }
+}
+
+/// <summary>
+/// Compiles a map's events into bytecode and checks everything the engine
+/// cannot: ids, positions, targets, text, limits. Every error names map, event, page and command.
+/// </summary>
+public static class EventCompiler
+{
+    public const int MaxEventsPerMap = 64;
+    /// <summary>VM contexts 1-11 run parallel pages (context 0 is the interpreter).</summary>
+    public const int MaxParallelEvents = 11;
+    /// <summary>Dynamic OBJ slots for event graphics.</summary>
+    public const int MaxCharacterEvents = 32;
+    /// <summary>OBJ palettes 1-7 (palette 0 is the player).</summary>
+    public const int MaxCharsetsPerMap = 7;
+    public const int MaxBlobSize = 0x8000;
+
+    public static CompiledMapEvents? Compile(ProjectFolder folder, string mapKey, GameMap map,
+        IReadOnlyDictionary<string, int> mapIndices, CompiledFont font, int firstSelfSlot, ICollection<string> errors)
+    {
+        var errorCount = errors.Count;
+        var events = map.Events;
+        if (events.Count > MaxEventsPerMap)
+        {
+            errors.Add($"Map '{mapKey}' has {events.Count} events; at most {MaxEventsPerMap} are supported per map.");
+            return null;
+        }
+        var indexById = new Dictionary<int, int>();
+        for (var i = 0; i < events.Count; i++)
+        {
+            var e = events[i];
+            var where = $"Map '{mapKey}' event {e.Id} '{e.Name}'";
+            if (e.Id < 1 || !indexById.TryAdd(e.Id, i))
+            {
+                errors.Add($"{where}: event ids must be unique and at least 1.");
+            }
+            if (!map.Contains(e.X, e.Y))
+            {
+                errors.Add($"{where}: position ({e.X}, {e.Y}) is outside the map ({map.Width}×{map.Height}).");
+            }
+            if (e.Pages.Count is < 1 or > MapEvent.MaxPages)
+            {
+                errors.Add($"{where}: an event needs 1-{MapEvent.MaxPages} pages, not {e.Pages.Count}.");
+            }
+        }
+        var parallel = events.Count(e => e.Pages.Any(p => p.Trigger == EventTrigger.Parallel));
+        if (parallel > MaxParallelEvents)
+        {
+            errors.Add($"Map '{mapKey}' has {parallel} events with a parallel page; at most {MaxParallelEvents} " +
+                       "can run at the same time (one VM context each).");
+        }
+        if (errors.Count > errorCount)
+        {
+            return null;
+        }
+
+        var charsets = new List<string>();
+        var pageCount = events.Sum(e => e.Pages.Count);
+        var firstPage = EventLayout.HeaderSize + events.Count * EventLayout.EventSize;
+        var header = new byte[firstPage + pageCount * EventLayout.PageSize];
+        var writer = new ScriptWriter(header.Length);
+        Put16(header, 0, events.Count);
+
+        var page = 0;
+        for (var i = 0; i < events.Count; i++)
+        {
+            var e = events[i];
+            var record = EventLayout.HeaderSize + i * EventLayout.EventSize;
+            header[record + EventLayout.EventX] = (byte)e.X;
+            header[record + EventLayout.EventY] = (byte)e.Y;
+            header[record + EventLayout.EventPageCount] = (byte)e.Pages.Count;
+            Put16(header, record + EventLayout.EventSelfSlot, firstSelfSlot + i);
+            Put16(header, record + EventLayout.EventFirstPage, firstPage + page * EventLayout.PageSize);
+            for (var p = 0; p < e.Pages.Count; p++, page++)
+            {
+                var context = new Context(folder, mapKey, map, mapIndices, font, indexById, errors,
+                    $"Map '{mapKey}' event {e.Id} '{e.Name}' page {p + 1}");
+                WritePage(header, firstPage + page * EventLayout.PageSize, e.Pages[p], context, writer, charsets);
+            }
+        }
+
+        var withGraphics = events.Count(e => e.Pages.Any(p => p.Charset is { Length: > 0 }));
+        if (withGraphics > MaxCharacterEvents)
+        {
+            errors.Add($"Map '{mapKey}' has {withGraphics} events with a charset; at most {MaxCharacterEvents} " +
+                       "can have graphics (one sprite slot each).");
+        }
+        if (charsets.Count > MaxCharsetsPerMap)
+        {
+            errors.Add($"Map '{mapKey}' uses {charsets.Count} different charsets for events; at most {MaxCharsetsPerMap} " +
+                       "fit (one sprite palette each, palette 0 belongs to the player). Reuse charsets or move events to another map.");
+        }
+        if (errors.Count > errorCount)
+        {
+            return null;
+        }
+        var blob = header.Concat(writer.Bytes).ToArray();
+        if (blob.Length > MaxBlobSize)
+        {
+            errors.Add($"Map '{mapKey}': the events need {blob.Length} bytes; at most {MaxBlobSize} fit into one ROM bank. " +
+                       "Move some events to another map or shorten their texts.");
+            return null;
+        }
+        return new CompiledMapEvents { Blob = blob, Charsets = charsets, EventCount = events.Count };
+    }
+
+    private static void WritePage(byte[] header, int offset, EventPage page, Context context, ScriptWriter writer,
+        List<string> charsets)
+    {
+        var c = page.Conditions;
+        byte flags = 0;
+        if (c.Switch is { } s1)
+        {
+            flags |= EventLayout.FlagSwitch;
+            Put16(header, offset + EventLayout.PageSwitch, context.SwitchId(s1, "condition switch"));
+        }
+        if (c.Switch2 is { } s2)
+        {
+            flags |= EventLayout.FlagSwitch2;
+            Put16(header, offset + EventLayout.PageSwitch2, context.SwitchId(s2, "condition switch 2"));
+        }
+        if (c.Variable is { } v)
+        {
+            flags |= EventLayout.FlagVariable;
+            Put16(header, offset + EventLayout.PageVariable, context.VariableId(v, "condition variable"));
+            Put16(header, offset + EventLayout.PageVariableMin, context.Value(c.VariableAtLeast, "condition minimum"));
+        }
+        if (c.SelfSwitch is { } self)
+        {
+            flags |= EventLayout.FlagSelfSwitch;
+            header[offset + EventLayout.PageSelfSwitch] = context.SelfIndex(self, "condition self switch");
+        }
+        header[offset + EventLayout.PageFlags] = flags;
+
+        if (page.Charset is { Length: > 0 } charset)
+        {
+            if (!File.Exists(context.Folder.Resolve(charset)))
+            {
+                context.Error($"charset image not found: {charset}");
+            }
+            var index = charsets.IndexOf(charset);
+            if (index < 0)
+            {
+                charsets.Add(charset);
+                index = charsets.Count - 1;
+            }
+            header[offset + EventLayout.PageCharset] = (byte)(index + 1);
+        }
+        header[offset + EventLayout.PageFacing] = (byte)page.Facing;
+        header[offset + EventLayout.PageTrigger] = (byte)page.Trigger;
+        header[offset + EventLayout.PagePriority] = (byte)page.Priority;
+        header[offset + EventLayout.PageMovement] = (byte)page.Movement;
+
+        Put16(header, offset + EventLayout.PageScript, writer.Position);
+        writer.Commands(page.Commands, context, "command");
+        writer.Byte(Op.End);
+
+        if (page.Movement == EventMovement.Route)
+        {
+            if (page.Route is not { Count: > 0 } route)
+            {
+                context.Error("movement is \"route\" but the route has no steps");
+                Put16(header, offset + EventLayout.PageRoute, 0xFFFF);
+            }
+            else
+            {
+                Put16(header, offset + EventLayout.PageRoute, writer.Position);
+                writer.Steps(route, Op.MoveRepeat | Op.MoveSkippable, context, "route");
+            }
+        }
+        else
+        {
+            Put16(header, offset + EventLayout.PageRoute, 0xFFFF);
+        }
+    }
+
+    private static void Put16(byte[] data, int offset, int value)
+    {
+        data[offset] = (byte)value;
+        data[offset + 1] = (byte)(value >> 8);
+    }
+
+    /// <summary>Where we are (for error messages) and what we can refer to.</summary>
+    private sealed record Context(ProjectFolder Folder, string MapKey, GameMap Map, IReadOnlyDictionary<string, int> MapIndices,
+        CompiledFont Font, IReadOnlyDictionary<int, int> EventIndexById, ICollection<string> Errors, string Where)
+    {
+        public void Error(string message) => Errors.Add($"{Where}: {message}.");
+
+        public Context At(string path) => this with { Where = $"{Where}, {path}" };
+
+        public int SwitchId(int id, string what)
+        {
+            if (id is < 1 or > SystemData.MaxSwitches)
+            {
+                Error($"{what}: switch {id} does not exist (1-{SystemData.MaxSwitches})");
+            }
+            return id;
+        }
+
+        public int VariableId(int id, string what)
+        {
+            if (id is < 1 or > SystemData.MaxVariables)
+            {
+                Error($"{what}: variable {id} does not exist (1-{SystemData.MaxVariables})");
+            }
+            return id;
+        }
+
+        public int Value(int value, string what)
+        {
+            if (value is < short.MinValue or > short.MaxValue)
+            {
+                Error($"{what}: {value} is outside -32768..32767 (variables are 16-bit)");
+            }
+            return value & 0xFFFF;
+        }
+
+        public byte SelfIndex(string name, string what)
+        {
+            var index = Array.IndexOf(SystemData.SelfSwitches, name);
+            if (index < 0)
+            {
+                Error($"{what}: self switch \"{name}\" does not exist (A-D)");
+                return 0;
+            }
+            return (byte)index;
+        }
+
+        public byte EventTarget(int target, string what, bool allowPlayer)
+        {
+            if (target == Core.Project.EventTarget.This)
+            {
+                return Op.TargetThis;
+            }
+            if (target == Core.Project.EventTarget.Player)
+            {
+                if (!allowPlayer)
+                {
+                    Error($"{what}: the player cannot be the target here");
+                }
+                return Op.TargetPlayer;
+            }
+            if (!EventIndexById.TryGetValue(target, out var index))
+            {
+                Error($"{what}: event {target} does not exist on map '{MapKey}'");
+                return Op.TargetThis;
+            }
+            return (byte)index;
+        }
+    }
+
+    /// <summary>Script bytes with forward jumps patched when their labels are placed.</summary>
+    private sealed class ScriptWriter(int baseOffset)
+    {
+        private readonly List<byte> _bytes = [];
+        private readonly Stack<List<int>> _loopBreaks = new();
+
+        public IEnumerable<byte> Bytes => _bytes;
+        public int Position => baseOffset + _bytes.Count;
+
+        public void Byte(int value) => _bytes.Add((byte)value);
+
+        public void Word(int value)
+        {
+            _bytes.Add((byte)value);
+            _bytes.Add((byte)(value >> 8));
+        }
+
+        /// <summary>Writes a placeholder target and returns where it is.</summary>
+        public int Placeholder()
+        {
+            var at = _bytes.Count;
+            Word(0);
+            return at;
+        }
+
+        public void Patch(int placeholder, int target)
+        {
+            _bytes[placeholder] = (byte)target;
+            _bytes[placeholder + 1] = (byte)(target >> 8);
+        }
+
+        public void Bytes0(byte[] data) => _bytes.AddRange(data);
+
+        public void Commands(List<EventCommand> commands, Context context, string path)
+        {
+            for (var i = 0; i < commands.Count; i++)
+            {
+                Command(commands[i], context.At($"{path} {i + 1}"));
+            }
+        }
+
+        private void Command(EventCommand command, Context context)
+        {
+            switch (command)
+            {
+                case Comment:
+                    break;
+                case ShowText text:
+                {
+                    var encoded = TextEncoder.Encode(text.Text, context.Font, context.Where + " (text)", context.Errors);
+                    Byte(Op.Text);
+                    Bytes0(encoded ?? [TextEncoder.End]);
+                    break;
+                }
+                case ShowChoices choices:
+                    Choices(choices, context);
+                    break;
+                case IfCommand branch:
+                {
+                    Byte(Op.JumpIfNot);
+                    Condition(branch.Condition, context);
+                    var toElse = Placeholder();
+                    Commands(branch.Then, context, "then");
+                    if (branch.Else is { } elseCommands)
+                    {
+                        Byte(Op.Jump);
+                        var toEnd = Placeholder();
+                        Patch(toElse, Position);
+                        Commands(elseCommands, context, "else");
+                        Patch(toEnd, Position);
+                    }
+                    else
+                    {
+                        Patch(toElse, Position);
+                    }
+                    break;
+                }
+                case LoopCommand loop:
+                {
+                    var start = Position;
+                    _loopBreaks.Push([]);
+                    Commands(loop.Body, context, "loop");
+                    Byte(Op.Jump);
+                    Word(start);
+                    foreach (var exit in _loopBreaks.Pop())
+                    {
+                        Patch(exit, Position);
+                    }
+                    break;
+                }
+                case BreakLoop:
+                    if (_loopBreaks.Count == 0)
+                    {
+                        context.Error("\"break\" is only allowed inside a loop");
+                        break;
+                    }
+                    Byte(Op.Jump);
+                    _loopBreaks.Peek().Add(Placeholder());
+                    break;
+                case ExitEvent:
+                    Byte(Op.End);
+                    break;
+                case WaitCommand wait:
+                    if (wait.Frames is < 1 or > 0xFFFF)
+                    {
+                        context.Error($"wait: {wait.Frames} frames is outside 1-65535");
+                    }
+                    Byte(Op.Wait);
+                    Word(wait.Frames);
+                    break;
+                case SetSwitch set:
+                    Byte(Op.Switch);
+                    Word(context.SwitchId(set.Id, "switch"));
+                    Byte(set.Value switch { SwitchValue.Off => 0, SwitchValue.On => 1, _ => 2 });
+                    break;
+                case SetVariable set:
+                    if (set.Operation is VariableOperation.Divide or VariableOperation.Modulo &&
+                        set.Operand is { Kind: OperandKind.Constant, Value: 0 })
+                    {
+                        context.Error("division by zero");
+                    }
+                    Byte(Op.Variable);
+                    Word(context.VariableId(set.Id, "variable"));
+                    Byte((int)set.Operation);
+                    Operand(set.Operand, context);
+                    break;
+                case SetSelfSwitch self:
+                    Byte(Op.SelfSwitch);
+                    Byte(context.SelfIndex(self.Name, "self switch"));
+                    Byte(self.On ? 1 : 0);
+                    break;
+                case Teleport teleport:
+                    Teleport(teleport, context);
+                    break;
+                case MoveRoute move:
+                {
+                    Byte(Op.Move);
+                    Byte(context.EventTarget(move.Target, "move route", allowPlayer: true));
+                    var flags = (move.Repeat ? Op.MoveRepeat : 0) | (move.Skippable ? Op.MoveSkippable : 0) |
+                                (move.Wait ? Op.MoveWait : 0);
+                    if (move is { Repeat: true, Wait: true })
+                    {
+                        context.Error("a repeating move route cannot be waited for");
+                    }
+                    Steps(move.Steps, flags, context, "move route");
+                    break;
+                }
+                case WaitForMoves:
+                    Byte(Op.WaitMoves);
+                    break;
+                case SetEventPosition position:
+                {
+                    Byte(Op.EventPosition);
+                    Byte(context.EventTarget(position.Target, "event position", allowPlayer: false));
+                    if (!context.Map.Contains(position.X, position.Y))
+                    {
+                        context.Error($"event position ({position.X}, {position.Y}) is outside the map");
+                    }
+                    Word(position.X);
+                    Word(position.Y);
+                    break;
+                }
+                case EraseEvent:
+                    Byte(Op.Erase);
+                    break;
+                case FadeScreen fade:
+                    if (fade.Frames is < 1 or > 255)
+                    {
+                        context.Error($"fade: {fade.Frames} frames is outside 1-255");
+                    }
+                    Byte(Op.Fade);
+                    Byte(fade.Out ? 1 : 0);
+                    Byte(fade.Frames);
+                    break;
+                default:
+                    context.Error($"unknown command {command.GetType().Name}");
+                    break;
+            }
+        }
+
+        private void Choices(ShowChoices choices, Context context)
+        {
+            var count = choices.Options.Count;
+            if (count is < 2 or > ShowChoices.MaxOptions)
+            {
+                context.Error($"choices need 2-{ShowChoices.MaxOptions} options, not {count}");
+                return;
+            }
+            if (choices.Cancel < -1 || choices.Cancel >= count)
+            {
+                context.Error($"cancel option {choices.Cancel + 1} does not exist");
+            }
+            Byte(Op.Choices);
+            Byte(count);
+            Byte(choices.Cancel < 0 ? Op.NoCancel : choices.Cancel);
+            var targets = Enumerable.Range(0, count).Select(_ => Placeholder()).ToList();
+            for (var i = 0; i < count; i++)
+            {
+                Bytes0(OptionText(choices.Options[i].Text, context.At($"option {i + 1}")));
+            }
+            var ends = new List<int>();
+            for (var i = 0; i < count; i++)
+            {
+                Patch(targets[i], Position);
+                Commands(choices.Options[i].Commands, context, $"option {i + 1}");
+                if (i < count - 1)
+                {
+                    Byte(Op.Jump);
+                    ends.Add(Placeholder());
+                }
+            }
+            foreach (var end in ends)
+            {
+                Patch(end, Position);
+            }
+        }
+
+        /// <summary>A choice is one line next to the cursor (12 pixels).</summary>
+        private static byte[] OptionText(string text, Context context)
+        {
+            const int CursorWidth = 12;
+            var bytes = Encoding.Latin1.GetBytes(text);
+            var width = 0;
+            foreach (var (b, c) in bytes.Zip(text))
+            {
+                if (c > 0xFF || c < 0x20 || !context.Font.Has(b))
+                {
+                    context.Error($"the font has no glyph for '{c}'");
+                    return [0];
+                }
+                width += context.Font.Advances[b];
+            }
+            if (width > TextLayout.LineWidth - CursorWidth)
+            {
+                context.Error($"\"{text}\" is {width} pixels wide; a choice can be at most {TextLayout.LineWidth - CursorWidth}");
+            }
+            return [.. bytes, 0];
+        }
+
+        private void Teleport(Teleport teleport, Context context)
+        {
+            Byte(Op.Teleport);
+            if (!context.MapIndices.TryGetValue(teleport.Map, out var index) ||
+                !context.Folder.Maps.TryGetValue(teleport.Map, out var target))
+            {
+                context.Error($"teleport to map '{teleport.Map}', which does not exist");
+                index = 0;
+                target = null;
+            }
+            else if (!target.Contains(teleport.X, teleport.Y))
+            {
+                context.Error($"teleport to ({teleport.X}, {teleport.Y}) is outside map '{teleport.Map}' ({target.Width}×{target.Height})");
+            }
+            Word(index);
+            Word(teleport.X);
+            Word(teleport.Y);
+            Byte(teleport.Facing is { } facing ? (int)facing : Op.KeepFacing);
+        }
+
+        public void Steps(List<MoveStep> steps, int flags, Context context, string what)
+        {
+            if (steps.Count is < 1 or > 255)
+            {
+                context.Error($"{what}: needs 1-255 steps, not {steps.Count}");
+            }
+            Byte(flags);
+            Byte(Math.Min(steps.Count, 255));
+            foreach (var step in steps.Take(255))
+            {
+                Byte((int)step);
+            }
+        }
+
+        private void Condition(EventCondition condition, Context context)
+        {
+            switch (condition)
+            {
+                case SwitchCondition s:
+                    Byte(s.On ? Cond.SwitchOn : Cond.SwitchOff);
+                    Word(context.SwitchId(s.Id, "condition"));
+                    break;
+                case VariableCondition v:
+                    Byte(Cond.Variable);
+                    Word(context.VariableId(v.Id, "condition"));
+                    Byte((int)v.Compare);
+                    Operand(v.Operand, context);
+                    break;
+                case SelfSwitchCondition self:
+                    Byte(self.On ? Cond.SelfOn : Cond.SelfOff);
+                    Byte(context.SelfIndex(self.Name, "condition"));
+                    break;
+                case FacingCondition f:
+                    Byte(Cond.Facing);
+                    Byte((int)f.Facing);
+                    break;
+                default:
+                    context.Error($"unknown condition {condition.GetType().Name}");
+                    Byte(Cond.SwitchOn);
+                    Word(1);
+                    break;
+            }
+        }
+
+        private void Operand(Operand operand, Context context)
+        {
+            switch (operand.Kind)
+            {
+                case OperandKind.Constant:
+                    Byte(OperandCode.Constant);
+                    Word(context.Value(operand.Value, "value"));
+                    break;
+                case OperandKind.Variable:
+                    Byte(OperandCode.Variable);
+                    Word(context.VariableId(operand.Value, "operand"));
+                    break;
+                case OperandKind.Random:
+                    if (operand.Value > operand.Max)
+                    {
+                        context.Error($"random number from {operand.Value} to {operand.Max}: the minimum is larger than the maximum");
+                    }
+                    Byte(OperandCode.Random);
+                    Word(context.Value(operand.Value, "random minimum"));
+                    Word(context.Value(operand.Max, "random maximum"));
+                    break;
+                case OperandKind.PlayerX:
+                    Byte(OperandCode.PlayerX);
+                    break;
+                case OperandKind.PlayerY:
+                    Byte(OperandCode.PlayerY);
+                    break;
+                case OperandKind.PlayerFacing:
+                    Byte(OperandCode.PlayerFacing);
+                    break;
+                case OperandKind.MapIndex:
+                    Byte(OperandCode.MapIndex);
+                    break;
+                default:
+                    context.Error($"unknown operand kind {operand.Kind}");
+                    break;
+            }
+        }
+    }
+}

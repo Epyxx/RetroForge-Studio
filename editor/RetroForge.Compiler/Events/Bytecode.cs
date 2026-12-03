@@ -1,0 +1,350 @@
+// SPDX-FileCopyrightText: 2026 Epyx
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using System.Globalization;
+using System.Text;
+
+namespace RetroForge.Compiler.Events;
+
+/// <summary>
+/// Event bytecode. Opcodes are even, so the engine dispatches with
+/// <c>JMP (table,X)</c> on the opcode byte. All multi-byte values are little endian. Jump
+/// targets are byte offsets from the start of the map's event blob.
+/// </summary>
+public static class Op
+{
+    /// <summary>End of the commands (also "exit").</summary>
+    public const byte End = 0x00;
+    /// <summary>Message bytes (TextEncoder), terminated by $00.</summary>
+    public const byte Text = 0x02;
+    /// <summary>count8, cancel8 ($FF = B does nothing), count × target16, count × option text ($00-terminated).</summary>
+    public const byte Choices = 0x04;
+    /// <summary>target16.</summary>
+    public const byte Jump = 0x06;
+    /// <summary>condition, target16: jump if the condition is false.</summary>
+    public const byte JumpIfNot = 0x08;
+    /// <summary>frames16.</summary>
+    public const byte Wait = 0x0A;
+    /// <summary>id16, value8 (0 off, 1 on, 2 toggle).</summary>
+    public const byte Switch = 0x0C;
+    /// <summary>id16, operation8 (set, add, sub, mul, div, mod), operand.</summary>
+    public const byte Variable = 0x0E;
+    /// <summary>index8 (A-D = 0-3), value8.</summary>
+    public const byte SelfSwitch = 0x10;
+    /// <summary>map16, x16, y16, facing8 ($FF = keep).</summary>
+    public const byte Teleport = 0x12;
+    /// <summary>target8, flags8, count8, steps8 × count.</summary>
+    public const byte Move = 0x14;
+    public const byte WaitMoves = 0x16;
+    /// <summary>target8, x16, y16.</summary>
+    public const byte EventPosition = 0x18;
+    public const byte Erase = 0x1A;
+    /// <summary>out8 (1 = to black), frames8.</summary>
+    public const byte Fade = 0x1C;
+
+    public const byte TargetPlayer = 0xFF;
+    public const byte TargetThis = 0xFE;
+    public const byte MoveRepeat = 0x01;
+    public const byte MoveSkippable = 0x02;
+    public const byte MoveWait = 0x04;
+    public const byte KeepFacing = 0xFF;
+    public const byte NoCancel = 0xFF;
+}
+
+/// <summary>Condition types after <see cref="Op.JumpIfNot"/>.</summary>
+public static class Cond
+{
+    /// <summary>id16.</summary>
+    public const byte SwitchOn = 0;
+    public const byte SwitchOff = 1;
+    /// <summary>id16, compare8 (eq, ne, lt, le, gt, ge; signed), operand.</summary>
+    public const byte Variable = 2;
+    /// <summary>index8.</summary>
+    public const byte SelfOn = 3;
+    public const byte SelfOff = 4;
+    /// <summary>facing8.</summary>
+    public const byte Facing = 5;
+}
+
+/// <summary>Operand kinds: kind8, then value16 (constant), id16 (variable), min16 max16 (random) or nothing.</summary>
+public static class OperandCode
+{
+    public const byte Constant = 0;
+    public const byte Variable = 1;
+    public const byte Random = 2;
+    public const byte PlayerX = 3;
+    public const byte PlayerY = 4;
+    public const byte PlayerFacing = 5;
+    public const byte MapIndex = 6;
+}
+
+/// <summary>
+/// Layout of a map's event blob: header, event records, page records, then the scripts.
+/// The engine reads it in place (not compressed).
+/// </summary>
+public static class EventLayout
+{
+    public const int HeaderSize = 2;             // word: event count
+    public const int EventSize = 8;
+    public const int EventX = 0;                 // byte
+    public const int EventY = 1;                 // byte
+    public const int EventPageCount = 2;         // byte
+    public const int EventSelfSlot = 4;          // word: global self switch slot (4 bits each)
+    public const int EventFirstPage = 6;         // word: blob offset of the first page record
+    public const int PageSize = 20;
+    public const int PageFlags = 0;              // byte: bit 0 switch, 1 switch 2, 2 variable, 3 self switch
+    public const int PageSelfSwitch = 1;         // byte: 0-3
+    public const int PageSwitch = 2;             // word
+    public const int PageSwitch2 = 4;            // word
+    public const int PageVariable = 6;           // word
+    public const int PageVariableMin = 8;        // word, signed
+    public const int PageCharset = 10;           // byte: 0 = none, n = charset n - 1 of the map
+    public const int PageFacing = 11;            // byte
+    public const int PageTrigger = 12;           // byte: action, touch, autorun, parallel
+    public const int PagePriority = 13;          // byte: below, same, above
+    public const int PageMovement = 14;          // byte: fixed, random, route
+    public const int PageScript = 16;            // word: blob offset of the commands
+    public const int PageRoute = 18;             // word: blob offset of flags8, count8, steps (or $FFFF)
+    public const byte FlagSwitch = 1;
+    public const byte FlagSwitch2 = 2;
+    public const byte FlagVariable = 4;
+    public const byte FlagSelfSwitch = 8;
+}
+
+/// <summary>Turns a compiled event blob back into readable text (tests, debugging).</summary>
+public static class EventDisassembler
+{
+    private static readonly string[] Operations = ["set", "add", "sub", "mul", "div", "mod"];
+    private static readonly string[] Compares = ["==", "!=", "<", "<=", ">", ">="];
+    private static readonly string[] Facings = ["down", "left", "right", "up"];
+
+    public static string Disassemble(byte[] blob)
+    {
+        var sb = new StringBuilder();
+        var count = Word(blob, 0);
+        var scriptStarts = new SortedSet<int>();
+        for (var e = 0; e < count; e++)
+        {
+            var record = EventLayout.HeaderSize + e * EventLayout.EventSize;
+            var pages = blob[record + EventLayout.EventPageCount];
+            sb.Append(Inv($"event {e} at ({blob[record]},{blob[record + 1]}) self slot {Word(blob, record + EventLayout.EventSelfSlot)}\n"));
+            for (var p = 0; p < pages; p++)
+            {
+                var page = Word(blob, record + EventLayout.EventFirstPage) + p * EventLayout.PageSize;
+                var script = Word(blob, page + EventLayout.PageScript);
+                scriptStarts.Add(script);
+                sb.Append(Inv($"  page {p}: flags {blob[page]} trigger {blob[page + EventLayout.PageTrigger]} ")
+                    + Inv($"priority {blob[page + EventLayout.PagePriority]} charset {blob[page + EventLayout.PageCharset]} script @{script:X4}\n"));
+            }
+        }
+        foreach (var start in scriptStarts)
+        {
+            sb.Append(Inv($"script @{start:X4}\n"));
+            var pc = start;
+            while (true)
+            {
+                var line = Instruction(blob, ref pc, out var end);
+                sb.Append("  ").Append(line).Append('\n');
+                if (end)
+                {
+                    break;
+                }
+            }
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>One instruction at <paramref name="pc"/>; <paramref name="end"/> is true after End.</summary>
+    public static string Instruction(byte[] blob, ref int pc, out bool end)
+    {
+        var at = pc;
+        var op = blob[pc++];
+        end = false;
+        string text;
+        switch (op)
+        {
+            case Op.End:
+                end = true;
+                text = "end";
+                break;
+            case Op.Text:
+                text = $"text \"{ReadString(blob, ref pc)}\"";
+                break;
+            case Op.Choices:
+            {
+                var n = blob[pc++];
+                var cancel = blob[pc++];
+                var targets = new List<int>();
+                for (var i = 0; i < n; i++)
+                {
+                    targets.Add(Read16(blob, ref pc));
+                }
+                var options = new List<string>();
+                for (var i = 0; i < n; i++)
+                {
+                    options.Add(ReadString(blob, ref pc));
+                }
+                text = $"choices cancel {(cancel == Op.NoCancel ? "none" : cancel.ToString(CultureInfo.InvariantCulture))} " +
+                       string.Join(", ", options.Select((o, i) => Inv($"\"{o}\"->@{targets[i]:X4}")));
+                break;
+            }
+            case Op.Jump:
+                text = Inv($"jump @{Read16(blob, ref pc):X4}");
+                break;
+            case Op.JumpIfNot:
+            {
+                var condition = Condition(blob, ref pc);
+                text = Inv($"jump if not ({condition}) @{Read16(blob, ref pc):X4}");
+                break;
+            }
+            case Op.Wait:
+                text = Inv($"wait {Read16(blob, ref pc)}");
+                break;
+            case Op.Switch:
+            {
+                var id = Read16(blob, ref pc);
+                text = Inv($"switch {id} {(blob[pc++] switch { 0 => "off", 1 => "on", _ => "toggle" })}");
+                break;
+            }
+            case Op.Variable:
+            {
+                var id = Read16(blob, ref pc);
+                var operation = Operations[blob[pc++]];
+                text = Inv($"variable {id} {operation} {Operand(blob, ref pc)}");
+                break;
+            }
+            case Op.SelfSwitch:
+            {
+                var index = blob[pc++];
+                text = $"self {(char)('A' + index)} {(blob[pc++] != 0 ? "on" : "off")}";
+                break;
+            }
+            case Op.Teleport:
+            {
+                var map = Read16(blob, ref pc);
+                var x = Read16(blob, ref pc);
+                var y = Read16(blob, ref pc);
+                var facing = blob[pc++];
+                text = Inv($"teleport map {map} ({x},{y}) {(facing == Op.KeepFacing ? "keep" : Facings[facing])}");
+                break;
+            }
+            case Op.Move:
+            {
+                var target = blob[pc++];
+                text = $"move {Target(target)} {Steps(blob, ref pc)}";
+                break;
+            }
+            case Op.WaitMoves:
+                text = "wait moves";
+                break;
+            case Op.EventPosition:
+            {
+                var target = blob[pc++];
+                var x = Read16(blob, ref pc);
+                text = Inv($"position {Target(target)} ({x},{Read16(blob, ref pc)})");
+                break;
+            }
+            case Op.Erase:
+                text = "erase";
+                break;
+            case Op.Fade:
+            {
+                var fadeOut = blob[pc++] != 0;
+                text = Inv($"fade {(fadeOut ? "out" : "in")} {blob[pc++]}");
+                break;
+            }
+            default:
+                throw new InvalidDataException($"Unknown opcode ${op:X2} at {at:X4}.");
+        }
+        return Inv($"{at:X4}: ") + text;
+    }
+
+    /// <summary>flags8, count8, steps — the body of a move route.</summary>
+    public static string Steps(byte[] blob, ref int pc)
+    {
+        var flags = blob[pc++];
+        var count = blob[pc++];
+        var steps = new List<string>();
+        for (var i = 0; i < count; i++)
+        {
+            steps.Add(((Core.Project.MoveStep)blob[pc++]).ToString().ToLowerInvariant());
+        }
+        var options = new List<string>();
+        if ((flags & Op.MoveRepeat) != 0) options.Add("repeat");
+        if ((flags & Op.MoveSkippable) != 0) options.Add("skip");
+        if ((flags & Op.MoveWait) != 0) options.Add("wait");
+        return $"[{string.Join(" ", steps)}]{(options.Count > 0 ? " " + string.Join(" ", options) : string.Empty)}";
+    }
+
+    private static string Target(byte target) => target switch
+    {
+        Op.TargetPlayer => "player",
+        Op.TargetThis => "this",
+        _ => Inv($"event {target}"),
+    };
+
+    private static string Condition(byte[] blob, ref int pc)
+    {
+        var type = blob[pc++];
+        switch (type)
+        {
+            case Cond.SwitchOn:
+                return Inv($"switch {Read16(blob, ref pc)} on");
+            case Cond.SwitchOff:
+                return Inv($"switch {Read16(blob, ref pc)} off");
+            case Cond.Variable:
+            {
+                var id = Read16(blob, ref pc);
+                var compare = Compares[blob[pc++]];
+                return Inv($"variable {id} {compare} {Operand(blob, ref pc)}");
+            }
+            case Cond.SelfOn:
+                return $"self {(char)('A' + blob[pc++])} on";
+            case Cond.SelfOff:
+                return $"self {(char)('A' + blob[pc++])} off";
+            case Cond.Facing:
+                return $"facing {Facings[blob[pc++]]}";
+            default:
+                throw new InvalidDataException($"Unknown condition {type}.");
+        }
+    }
+
+    private static string Operand(byte[] blob, ref int pc)
+    {
+        var kind = blob[pc++];
+        return kind switch
+        {
+            OperandCode.Constant => ((short)Read16(blob, ref pc)).ToString(CultureInfo.InvariantCulture),
+            OperandCode.Variable => Inv($"var[{Read16(blob, ref pc)}]"),
+            OperandCode.Random => Inv($"random({(short)Read16(blob, ref pc)}..{(short)Read16(blob, ref pc)})"),
+            OperandCode.PlayerX => "player.x",
+            OperandCode.PlayerY => "player.y",
+            OperandCode.PlayerFacing => "player.facing",
+            OperandCode.MapIndex => "map",
+            _ => throw new InvalidDataException($"Unknown operand kind {kind}."),
+        };
+    }
+
+    private static string ReadString(byte[] blob, ref int pc)
+    {
+        var start = pc;
+        while (blob[pc] != 0)
+        {
+            pc++;
+        }
+        var bytes = blob[start..pc];
+        pc++;
+        return Encoding.Latin1.GetString(bytes).Replace("\n", "\\n", StringComparison.Ordinal).Replace("\f", "\\f", StringComparison.Ordinal);
+    }
+
+    private static int Word(byte[] blob, int offset) => blob[offset] | blob[offset + 1] << 8;
+
+    private static int Read16(byte[] blob, ref int pc)
+    {
+        var value = Word(blob, pc);
+        pc += 2;
+        return value;
+    }
+
+    private static string Inv(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
+}

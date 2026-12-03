@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- SPDX-FileCopyrightText: 2026 Epyx -->
+  <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>retroforge</AssemblyName>
+    <RootNamespace>RetroForge.Cli</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\RetroForge.Core\RetroForge.Core.csproj" />
+    <ProjectReference Include="..\RetroForge.Compiler\RetroForge.Compiler.csproj" />
+    <ProjectReference Include="..\RetroForge.Asm\RetroForge.Asm.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,78 @@
+# ---------------------------------------------------------------------------
+# Confidential reference material – must NEVER be committed
+# ---------------------------------------------------------------------------
+snes_dev_manual*.pdf
+SnesDevManual*.pdf
+/reference/
+/private/
+/*.pdf
+
+# ---------------------------------------------------------------------------
+# Documentation and development plan: kept locally only
+# ---------------------------------------------------------------------------
+/docs/
+
+# ---------------------------------------------------------------------------
+# Third-party tools fetched by tools/setup-tools.ps1
+# ---------------------------------------------------------------------------
+/tools/downloads/
+/tools/cc65/
+/tools/mesen/
+
+# ---------------------------------------------------------------------------
+# Build output
+# Patterns are anchored on purpose: Windows matches case-insensitively, and an
+# unanchored "build/" would also hide source folders such as
+# editor/RetroForge.Compiler/Build/.
+# ---------------------------------------------------------------------------
+/build/
+/out/
+/templates/*/build/
+*.sfc
+*.smc
+*.dbg
+*.sym
+*.mlb
+*.o
+*.lst
+
+# Emulator / flash cart side files
+*.srm
+*.mss
+*.sav
+
+# ---------------------------------------------------------------------------
+# .NET / C#
+# ---------------------------------------------------------------------------
+/editor/**/[Bb]in/
+/editor/**/[Oo]bj/
+TestResults/
+*.user
+*.suo
+*.userprefs
+*.rsuser
+*.nupkg
+*.snupkg
+project.lock.json
+.vs/
+
+# ---------------------------------------------------------------------------
+# IDEs and editors
+# ---------------------------------------------------------------------------
+.idea/
+*.sln.iml
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+*.swp
+*~
+
+# ---------------------------------------------------------------------------
+# OS files
+# ---------------------------------------------------------------------------
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.DS_Store

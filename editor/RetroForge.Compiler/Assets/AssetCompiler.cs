@@ -1,0 +1,517 @@
+// SPDX-FileCopyrightText: 2026 Epyx
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using System.Globalization;
+using System.Text;
+using RetroForge.Compiler.Compression;
+using RetroForge.Compiler.Events;
+using RetroForge.Compiler.Graphics;
+using RetroForge.Compiler.Text;
+using RetroForge.Core.Imaging;
+using RetroForge.Core.Project;
+
+namespace RetroForge.Compiler.Assets;
+
+/// <summary>A tileset as the engine sees it.</summary>
+public sealed class CompiledTileset
+{
+    public required int Index { get; init; }
+    public required string Key { get; init; }
+    public required Tileset Tileset { get; init; }
+    public required int MetatileCount { get; init; }
+    public required BgGraphics Graphics { get; init; }
+    /// <summary>256 entries × 4 tilemap words; entry 0 = empty cell, entry n + 1 = metatile n.</summary>
+    public required byte[] MetatileTable { get; init; }
+}
+
+/// <summary>A map as the engine sees it.</summary>
+public sealed class CompiledMap
+{
+    public required int Index { get; init; }
+    public required string Key { get; init; }
+    public required GameMap Map { get; init; }
+    public required CompiledTileset Tileset { get; init; }
+    public required byte[] Collision { get; init; }
+    /// <summary>Events and their scripts (set after all maps are known).</summary>
+    public CompiledMapEvents? Events { get; set; }
+}
+
+/// <summary>Everything the engine needs from the project, as binary blobs plus metadata.</summary>
+public sealed class CompiledAssets
+{
+    public required IReadOnlyList<CompiledMap> Maps { get; init; }
+    public required IReadOnlyList<CompiledTileset> Tilesets { get; init; }
+    public required CharsetGraphics Player { get; init; }
+    /// <summary>Charsets used by events, in the order of AssetCharsetTable.</summary>
+    public IReadOnlyList<string> EventCharsets { get; init; } = [];
+    public required CompiledFont Font { get; init; }
+    public required WindowSkin Window { get; init; }
+    public required int TextSpeed { get; init; }
+    public required CompiledMap StartMap { get; init; }
+    public required int StartX { get; init; }
+    public required int StartY { get; init; }
+    public required Facing StartFacing { get; init; }
+
+    public IReadOnlyList<AssetBlob> Blobs { get; init; } = [];
+
+    /// <summary>The sound driver and its data (set by the build pipeline).</summary>
+    public Audio.CompiledAudio? Audio { get; set; }
+
+    /// <summary>The blobs of <see cref="Audio"/>: the IPL stream and one per upload block.</summary>
+    public IEnumerable<AssetBlob> AudioBlobs() => Audio is null
+        ? []
+        : [new AssetBlob(RetroForge.Compiler.Audio.AudioCompiler.IplBlobName, Audio.IplStream),
+           .. Audio.Uploads.Select((u, i) => new AssetBlob(Invariant($"audio_up{i}"), u.Data))];
+
+    private static string Invariant(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>Uncompressed size of the compressed blobs, for the build log.</summary>
+    public int UnpackedBytes { get; init; }
+}
+
+/// <summary>
+/// Converts the project data into engine data:
+/// every map → compressed lower/upper layer and combined collision, every tileset in use →
+/// compressed CHR, palettes (BG palettes 1-7) and compressed metatile table,
+/// player charset → OBJ sheet and palette, plus the map and tileset tables.
+/// </summary>
+public static class AssetCompiler
+{
+    /// <summary>First BG palette for map graphics; palette 0 belongs to BG3 text.</summary>
+    public const int FirstMapPalette = 1;
+    public const int MaxMapPalettes = 7;
+    /// <summary>BG1/BG2 character area: 1024 tiles (32 KB) at VRAM $0000.</summary>
+    public const int MaxMapTiles = 1024;
+    /// <summary>Bytes per metatile in the table: 4 tilemap words (TL, TR, BL, BR).</summary>
+    public const int MetatileEntrySize = 8;
+    public const int MaxMaps = 256;
+    /// <summary>The visible area in cells; smaller maps would show garbage at the edges.</summary>
+    public const int MinMapWidth = 16;
+    public const int MinMapHeight = 14;
+    /// <summary>Events in the whole project (each has 4 self switches in WRAM).</summary>
+    public const int MaxEvents = 2048;
+
+    public static CompiledAssets? Compile(ProjectFolder folder, ICollection<string> errors)
+    {
+        var project = folder.Project;
+        var errorCount = errors.Count;
+        if (folder.Maps.Count == 0)
+        {
+            errors.Add("The project has no maps.");
+            return null;
+        }
+        if (folder.Maps.Count > MaxMaps)
+        {
+            errors.Add($"The project has {folder.Maps.Count} maps; at most {MaxMaps} are supported.");
+            return null;
+        }
+
+        // tilesets in use, in key order
+        var tilesets = new Dictionary<string, CompiledTileset>(StringComparer.Ordinal);
+        foreach (var key in folder.Maps.Values.Select(m => m.Tileset).Distinct().Order(StringComparer.Ordinal))
+        {
+            if (!folder.Tilesets.TryGetValue(key, out var tileset))
+            {
+                var users = string.Join(", ", folder.Maps.Where(m => m.Value.Tileset == key).Select(m => $"'{m.Key}'"));
+                errors.Add($"Map {users} uses tileset '{key}', which does not exist.");
+                continue;
+            }
+            if (CompileTileset(folder, key, tileset, tilesets.Count, errors) is { } compiled)
+            {
+                tilesets[key] = compiled;
+            }
+        }
+
+        var maps = new List<CompiledMap>();
+        foreach (var (key, map) in folder.Maps)
+        {
+            if (map.Width < MinMapWidth || map.Height < MinMapHeight)
+            {
+                errors.Add($"Map '{key}' is {map.Width}×{map.Height} cells; maps must be at least " +
+                           $"{MinMapWidth}×{MinMapHeight} cells, the size of the screen.");
+                continue;
+            }
+            if (!tilesets.TryGetValue(map.Tileset, out var tileset))
+            {
+                continue;                               // reported above
+            }
+            var collision = BuildCollision(map, tileset.Tileset, tileset.MetatileCount, key, errors);
+            if (collision is not null)
+            {
+                maps.Add(new CompiledMap { Index = maps.Count, Key = key, Map = map, Tileset = tileset, Collision = collision });
+            }
+        }
+
+        if (project.Player.Charset is not { Length: > 0 } charsetPath)
+        {
+            errors.Add("The project has no player charset (Player.Charset).");
+            return null;
+        }
+        var charsetImage = LoadImage(folder, charsetPath, "player charset", errors);
+        var player = charsetImage is null ? null : CharsetConverter.Convert(charsetImage, errors);
+
+        var text = project.Text;
+        var fontImage = LoadImage(folder, text.Font, "the message font", errors);
+        var font = fontImage is null ? null : CompiledFont.Convert(fontImage, errors);
+        var windowImage = LoadImage(folder, text.Window, "the window skin", errors);
+        var window = windowImage is null ? null : WindowSkin.Convert(windowImage, errors);
+        if (text.Speed is < 0 or > 15)
+        {
+            errors.Add($"Text speed {text.Speed} is out of range: use 0 (fastest) to 15 frames per character.");
+        }
+
+        var start = project.Start;
+        var startMap = maps.FirstOrDefault(m => m.Key == start.Map);
+        if (start.Map is not { Length: > 0 })
+        {
+            errors.Add("The project has no start map (Start.Map).");
+        }
+        else if (!folder.Maps.ContainsKey(start.Map))
+        {
+            errors.Add($"Start map '{start.Map}' not found in {ProjectFolder.MapFolder}.");
+        }
+        else if (startMap is not null)
+        {
+            if (!startMap.Map.Contains(start.X, start.Y))
+            {
+                errors.Add($"Start position ({start.X}, {start.Y}) is outside map '{start.Map}' " +
+                           $"({startMap.Map.Width}×{startMap.Map.Height}).");
+            }
+            else if (startMap.Collision[start.Y * startMap.Map.Width + start.X] == (byte)Walls.All)
+            {
+                errors.Add($"Start position ({start.X}, {start.Y}) on map '{start.Map}' is inside a wall.");
+            }
+        }
+
+        if (errors.Count > errorCount || player is null || startMap is null || font is null || window is null)
+        {
+            return null;
+        }
+
+        // events: compiled once all map indices are known (teleport targets)
+        var mapIndices = maps.ToDictionary(m => m.Key, m => m.Index, StringComparer.Ordinal);
+        var selfSlot = 0;
+        foreach (var map in maps)
+        {
+            map.Events = EventCompiler.Compile(folder, map.Key, map.Map, mapIndices, font, selfSlot, errors);
+            selfSlot += map.Events?.EventCount ?? 0;
+        }
+        if (selfSlot > MaxEvents)
+        {
+            errors.Add($"The project has {selfSlot} events; at most {MaxEvents} are supported.");
+        }
+        if (errors.Count > errorCount)
+        {
+            return null;
+        }
+
+        // event charsets: one project-wide list, frames in slot order (dynamic OBJ uploads)
+        var eventCharsets = maps.SelectMany(m => m.Events!.Charsets).Distinct(StringComparer.Ordinal).ToList();
+        var charsetBlobs = new List<AssetBlob>();
+        for (var i = 0; i < eventCharsets.Count; i++)
+        {
+            var image = LoadImage(folder, eventCharsets[i], $"event charset {eventCharsets[i]}", errors);
+            var graphics = image is null ? null : CharsetConverter.Convert(image, errors);
+            if (graphics is not null)
+            {
+                charsetBlobs.Add(new AssetBlob($"charset{i}_frames", CharsetConverter.SlotFrames(graphics)));
+                charsetBlobs.Add(new AssetBlob($"charset{i}_palette", PaletteBytes([graphics.Palette])));
+            }
+        }
+        if (errors.Count > errorCount)
+        {
+            return null;
+        }
+
+        var blobs = new List<AssetBlob>();
+        var unpacked = 0;
+        void Packed(string name, byte[] data)
+        {
+            blobs.Add(new AssetBlob(name, Rflz.Compress(data)));
+            unpacked += data.Length;
+        }
+        foreach (var tileset in tilesets.Values)
+        {
+            Packed($"tileset{tileset.Index}_chr", tileset.Graphics.Chr);
+            blobs.Add(new AssetBlob($"tileset{tileset.Index}_palettes", PaletteBytes(tileset.Graphics.Palettes)));
+            Packed($"tileset{tileset.Index}_metatiles", tileset.MetatileTable);
+        }
+        foreach (var map in maps)
+        {
+            Packed($"map{map.Index}_lower", map.Map.Lower);
+            Packed($"map{map.Index}_upper", map.Map.Upper);
+            Packed($"map{map.Index}_collision", map.Collision);
+            blobs.Add(new AssetBlob($"map{map.Index}_events", map.Events!.Blob));
+        }
+        blobs.AddRange(charsetBlobs);
+        blobs.Add(new AssetBlob("player_chr", player.Chr));
+        blobs.Add(new AssetBlob("player_palette", PaletteBytes([player.Palette])));
+        blobs.Add(new AssetBlob("text_glyphs", font.Glyphs));
+        blobs.Add(new AssetBlob("text_advances", font.Advances));
+        blobs.Add(new AssetBlob("window_tiles", window.Tiles));
+        blobs.Add(new AssetBlob("window_palette", PaletteBytes([window.Palette])));
+
+        return new CompiledAssets
+        {
+            Maps = maps,
+            Tilesets = [.. tilesets.Values],
+            Player = player,
+            EventCharsets = eventCharsets,
+            Font = font,
+            Window = window,
+            TextSpeed = text.Speed,
+            StartMap = startMap,
+            StartX = start.X,
+            StartY = start.Y,
+            StartFacing = start.Facing,
+            Blobs = blobs,
+            UnpackedBytes = unpacked,
+        };
+    }
+
+    private static CompiledTileset? CompileTileset(ProjectFolder folder, string key, Tileset tileset, int index,
+        ICollection<string> errors)
+    {
+        var image = LoadImage(folder, tileset.Image, $"tileset '{key}'", errors);
+        if (image is null)
+        {
+            return null;
+        }
+        if (image.Width % Tileset.MetatileSize != 0 || image.Height % Tileset.MetatileSize != 0)
+        {
+            errors.Add($"Tileset image {tileset.Image} must be a multiple of 16 pixels wide and high.");
+            return null;
+        }
+        var metatilesWide = image.Width / Tileset.MetatileSize;
+        var metatileCount = metatilesWide * (image.Height / Tileset.MetatileSize);
+        if (metatileCount > Tileset.MaxMetatiles)
+        {
+            errors.Add($"Tileset '{key}' has {metatileCount} metatiles; at most {Tileset.MaxMetatiles} are allowed.");
+            return null;
+        }
+        tileset.Resize(metatileCount);
+
+        var tileErrors = new List<string>();
+        var graphics = BgTileConverter.Convert(image, FirstMapPalette, MaxMapPalettes, MaxMapTiles, tileErrors);
+        foreach (var error in tileErrors)
+        {
+            errors.Add($"Tileset '{key}': {error}");
+        }
+        if (graphics is null)
+        {
+            return null;
+        }
+
+        var table = new byte[(Tileset.MaxMetatiles + 1) * MetatileEntrySize];
+        for (var n = 0; n < metatileCount; n++)
+        {
+            var mx = n % metatilesWide * 2;
+            var my = n / metatilesWide * 2;
+            var above = tileset.Above[n];
+            var words = new[]
+            {
+                graphics.Cell(mx, my), graphics.Cell(mx + 1, my),
+                graphics.Cell(mx, my + 1), graphics.Cell(mx + 1, my + 1),
+            };
+            for (var i = 0; i < 4; i++)
+            {
+                var word = (words[i] with { Priority = above }).Encode();
+                table[(n + 1) * MetatileEntrySize + i * 2] = (byte)word;
+                table[(n + 1) * MetatileEntrySize + i * 2 + 1] = (byte)(word >> 8);
+            }
+        }
+        return new CompiledTileset
+        {
+            Index = index,
+            Key = key,
+            Tileset = tileset,
+            MetatileCount = metatileCount,
+            Graphics = graphics,
+            MetatileTable = table,
+        };
+    }
+
+    /// <summary>
+    /// Collision byte per cell = blocked edges (Walls bits). Lower and upper layer
+    /// are combined; "above" metatiles never block.
+    /// </summary>
+    public static byte[]? BuildCollision(GameMap map, Tileset tileset, int metatileCount, string mapName,
+        ICollection<string> errors)
+    {
+        var collision = new byte[map.Width * map.Height];
+        var ok = true;
+        for (var i = 0; i < collision.Length; i++)
+        {
+            var walls = Walls.None;
+            foreach (var layer in new[] { map.Lower, map.Upper })
+            {
+                var value = layer[i];
+                if (value == 0)
+                {
+                    continue;
+                }
+                if (value > metatileCount)
+                {
+                    if (ok)
+                    {
+                        errors.Add($"Map '{mapName}' cell ({i % map.Width}, {i / map.Width}) uses metatile {value - 1}, " +
+                                   $"but the tileset has only {metatileCount}.");
+                    }
+                    ok = false;
+                    continue;
+                }
+                if (!tileset.Above[value - 1])
+                {
+                    walls |= tileset.Walls[value - 1];
+                }
+            }
+            collision[i] = (byte)walls;
+        }
+        return ok ? collision : null;
+    }
+
+    public static byte[] PaletteBytes(IEnumerable<ushort[]> palettes) =>
+        palettes.SelectMany(p => p.SelectMany(c => new[] { (byte)c, (byte)(c >> 8) })).ToArray();
+
+    /// <summary>
+    /// Writes the blobs and the generated assembly module (assets.s) that the
+    /// engine links against. Returns the path of assets.s.
+    /// </summary>
+    public static string WriteModule(CompiledAssets assets, IReadOnlyList<BlobPlacement> placements, string directory)
+    {
+        Directory.CreateDirectory(directory);
+        var sb = new StringBuilder();
+        void Line(string text) => sb.Append(text).Append('\n');
+        Line("; Generated by RetroForge Studio - do not edit.");
+        Line("; Asset data for the engine (see engine/include/assets.inc).");
+        Line("");
+        Line(".export AssetMapCount, AssetMapTable, AssetTilesetTable, AssetCharsetTable, AssetPlayerInfo, AssetStart, AssetText");
+        Line(".export AssetVmCost, AssetAudio, AssetAudioUploads");
+        foreach (var group in placements.GroupBy(p => p.Bank).OrderBy(g => g.Key))
+        {
+            Line("");
+            Line(Invariant($".segment \"BANK{group.Key}\""));
+            foreach (var placement in group.OrderBy(p => p.Offset))
+            {
+                var file = placement.Blob.Name + ".bin";
+                File.WriteAllBytes(Path.Combine(directory, file), placement.Blob.Data);
+                Line($"Blob_{placement.Blob.Name}:");
+                Line($"        .incbin \"{file}\"");
+            }
+        }
+
+        int Size(string name) => placements.Single(p => p.Blob.Name == name).Blob.Data.Length;
+        Line("");
+        Line(".segment \"RODATA\"");
+        Line(Invariant($"AssetMapCount:  .word {assets.Maps.Count}"));
+        Line("AssetMapTable:");
+        foreach (var map in assets.Maps)
+        {
+            Line(Invariant($"        .addr MapInfo{map.Index}"));
+        }
+        foreach (var map in assets.Maps)
+        {
+            var m = map.Map;
+            Line(Invariant($"MapInfo{map.Index}:                      ; {map.Key} \"{Comment(m.Name)}\""));
+            Line(Invariant($"        .word {m.Width}, {m.Height}, {m.Width * m.Height}, {map.Tileset.Index}"));
+            Line(Invariant($"        .faraddr Blob_map{map.Index}_lower, Blob_map{map.Index}_upper, Blob_map{map.Index}_collision"));
+            Line(Invariant($"        .faraddr Blob_map{map.Index}_events"));
+            Line(Invariant($"        .addr MapCharsets{map.Index}"));
+        }
+        foreach (var map in assets.Maps)
+        {
+            var indices = map.Events!.Charsets.Select(c => assets.EventCharsets.ToList().IndexOf(c));
+            Line(Invariant($"MapCharsets{map.Index}:"));
+            Line(Invariant($"        .word {map.Events.Charsets.Count}{string.Concat(indices.Select(i => $", {i}"))}"));
+        }
+        Line("AssetCharsetTable:");
+        for (var i = 0; i < assets.EventCharsets.Count; i++)
+        {
+            Line(Invariant($"        .addr CharsetInfo{i}"));
+        }
+        for (var i = 0; i < assets.EventCharsets.Count; i++)
+        {
+            Line(Invariant($"CharsetInfo{i}:                  ; {Comment(assets.EventCharsets[i])}"));
+            Line(Invariant($"        .faraddr Blob_charset{i}_frames, Blob_charset{i}_palette"));
+        }
+        Line("AssetTilesetTable:");
+        foreach (var tileset in assets.Tilesets)
+        {
+            Line(Invariant($"        .addr TilesetInfo{tileset.Index}"));
+        }
+        foreach (var tileset in assets.Tilesets)
+        {
+            Line(Invariant($"TilesetInfo{tileset.Index}:                  ; {tileset.Key}"));
+            Line(Invariant($"        .faraddr Blob_tileset{tileset.Index}_chr"));
+            Line(Invariant($"        .faraddr Blob_tileset{tileset.Index}_palettes"));
+            Line(Invariant($"        .word {Size($"tileset{tileset.Index}_palettes")}"));
+            Line(Invariant($"        .faraddr Blob_tileset{tileset.Index}_metatiles"));
+        }
+        Line("AssetPlayerInfo:");
+        Line("        .faraddr Blob_player_chr");
+        Line(Invariant($"        .word {Size("player_chr")}"));
+        Line("        .faraddr Blob_player_palette");
+        Line(Invariant($"        .word {Size("player_palette")}"));
+        Line("AssetText:");
+        Line("        .faraddr Blob_text_glyphs, Blob_text_advances, Blob_window_tiles");
+        Line(Invariant($"        .word {Size("window_tiles")}"));
+        Line("        .faraddr Blob_window_palette");
+        Line(Invariant($"        .word {assets.TextSpeed}"));
+        Line("AssetStart:");
+        Line(Invariant($"        .word {assets.StartMap.Index}, {assets.StartX}, {assets.StartY}, {(int)assets.StartFacing}"));
+        if (assets.Audio is { } audio)
+        {
+            Line("AssetAudio:                     ; sound driver in IPL ROM data blocks");
+            Line(Invariant($"        .faraddr Blob_{RetroForge.Compiler.Audio.AudioCompiler.IplBlobName}"));
+            Line("AssetAudioUploads:              ; count, then ARAM address, length, data");
+            Line(Invariant($"        .word {audio.Uploads.Count}"));
+            for (var i = 0; i < audio.Uploads.Count; i++)
+            {
+                var upload = audio.Uploads[i];
+                Line(Invariant($"        .word ${upload.Address:X4}, {upload.Data.Length}    ; {Comment(upload.Name)}"));
+                Line(Invariant($"        .faraddr Blob_audio_up{i}"));
+            }
+        }
+        else
+        {
+            Line("AssetAudio:                     ; no sound driver: start the IPL ROM itself (no answer)");
+            Line("        .faraddr NoAudio");
+            Line("AssetAudioUploads:");
+            Line("        .word 0");
+            Line("NoAudio:");
+            Line("        .word 0, $FFC0");
+        }
+        Line("AssetVmCost:                    ; VmCosts.EngineTable (units of 16 master clocks)");
+        var costs = VmCosts.EngineTable();
+        Line("        .word " + string.Join(", ", Enumerable.Range(0, costs.Length / 2)
+            .Select(i => (costs[i * 2] | costs[i * 2 + 1] << 8).ToString(CultureInfo.InvariantCulture))));
+
+        var path = Path.Combine(directory, "assets.s");
+        File.WriteAllText(path, sb.ToString());
+        return path;
+    }
+
+    private static string Invariant(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
+
+    private static string Comment(string text) =>
+        new(text.Select(c => c is < ' ' or '"' or > '~' ? '?' : c).ToArray());
+
+    private static RgbaImage? LoadImage(ProjectFolder folder, string relativePath, string what, ICollection<string> errors)
+    {
+        var path = folder.Resolve(relativePath);
+        if (!File.Exists(path))
+        {
+            errors.Add($"Image for {what} not found: {relativePath}");
+            return null;
+        }
+        try
+        {
+            return Png.Load(path);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or NotSupportedException)
+        {
+            errors.Add($"Image for {what} ({relativePath}) cannot be read: {ex.Message}");
+            return null;
+        }
+    }
+}

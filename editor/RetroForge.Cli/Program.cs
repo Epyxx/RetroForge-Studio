@@ -1,0 +1,165 @@
+// SPDX-FileCopyrightText: 2026 Epyx
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using RetroForge.Asm.Opcodes;
+using RetroForge.Compiler.Build;
+using RetroForge.Compiler.Emulation;
+using RetroForge.Compiler.Rom;
+using RetroForge.Core.Project;
+
+namespace RetroForge.Cli;
+
+/// <summary>
+/// Command-line front end for scripts and CI:
+///   retroforge new &lt;file.rfproj&gt; [--title TITLE] [--template NAME]
+///   retroforge build &lt;file.rfproj&gt; [--out DIR]
+///   retroforge run &lt;file.rfproj&gt; [--out DIR]
+///   retroforge info &lt;rom.sfc&gt; [--map lorom|hirom|exhirom|sa1]
+///   retroforge check-opcodes
+/// </summary>
+public static class Program
+{
+    public static int Main(string[] args)
+    {
+        if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
+        {
+            PrintUsage();
+            return args.Length == 0 ? 1 : 0;
+        }
+
+        try
+        {
+            return args[0] switch
+            {
+                "new" => New(args),
+                "build" => Build(args, launch: false),
+                "run" => Build(args, launch: true),
+                "info" => Info(args),
+                "check-opcodes" => CheckOpcodes(),
+                _ => Unknown(args[0]),
+            };
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or InvalidDataException
+                                       or UnauthorizedAccessException or ArgumentException)
+        {
+            Console.Error.WriteLine($"error: {ex.Message}");
+            return 1;
+        }
+    }
+
+    private static int New(string[] args)
+    {
+        var path = RequireArgument(args, "project file");
+        var templateName = Option(args, "--template") ?? "starter";
+        var root = Toolchain.FindRoot(AppContext.BaseDirectory) ?? Toolchain.FindRoot(Environment.CurrentDirectory)
+            ?? throw new InvalidOperationException("RetroForge folder with templates/ not found.");
+        var template = Directory.GetFiles(Path.Combine(root, "templates", templateName), "*" + ProjectSerializer.FileExtension)
+            .FirstOrDefault() ?? throw new IOException($"Template '{templateName}' not found.");
+
+        var folder = ProjectTemplate.Create(template, path, Path.GetFileNameWithoutExtension(path));
+        if (Option(args, "--title") is { } title)
+        {
+            folder.Project.Header.Title = title;
+            folder.Save();
+        }
+        Console.WriteLine($"Created {folder.ProjectFile} from the '{templateName}' template");
+        return 0;
+    }
+
+    private static int Build(string[] args, bool launch)
+    {
+        var path = RequireArgument(args, "project file");
+        var folder = ProjectFolder.Load(path);
+        var output = Option(args, "--out") ?? Path.Combine(folder.Root, "build");
+        var toolchain = Toolchain.Locate();
+
+        var result = new BuildPipeline(toolchain).Build(folder, output, Console.WriteLine);
+        if (!result.Success)
+        {
+            return 1;
+        }
+        if (launch)
+        {
+            new MesenRunner(toolchain).Launch(result.RomPath!);
+        }
+        return 0;
+    }
+
+    private static int Info(string[] args)
+    {
+        var path = RequireArgument(args, "ROM file");
+        var mapMode = (Option(args, "--map") ?? "lorom").ToLowerInvariant() switch
+        {
+            "lorom" => MapMode.LoRom,
+            "hirom" => MapMode.HiRom,
+            "exhirom" => MapMode.ExHiRom,
+            "sa1" => MapMode.Sa1,
+            var other => throw new ArgumentException($"Unknown map mode '{other}'."),
+        };
+        var rom = File.ReadAllBytes(path);
+        var header = RomHeader.Read(rom, mapMode);
+        Console.WriteLine($"Title          {header.Title}");
+        Console.WriteLine($"Maker / game   {header.MakerCode} / {header.GameCode}");
+        Console.WriteLine($"Map mode       ${header.MapModeByte:X2}");
+        Console.WriteLine($"Cartridge type ${header.CartridgeType:X2}");
+        Console.WriteLine($"ROM size       ${header.RomSizeCode:X2} (file {rom.Length / 1024} KiB)");
+        Console.WriteLine($"RAM size       ${header.RamSizeCode:X2}");
+        Console.WriteLine($"Destination    ${header.DestinationCode:X2}");
+        Console.WriteLine($"Version        {header.Version}");
+        Console.WriteLine($"Checksum       ${header.Checksum:X4} / complement ${header.Complement:X4} " +
+                          $"({(RomChecksum.Verify(rom, mapMode) ? "valid" : "INVALID")})");
+        foreach (var (name, address) in RomVectors.Read(rom, mapMode).All())
+        {
+            Console.WriteLine($"Vector {name,-18} ${address:X4}");
+        }
+        return 0;
+    }
+
+    private static int CheckOpcodes()
+    {
+        var toolchain = Toolchain.Locate();
+        var work = Path.Combine(toolchain.RootDirectory, "build", "opcode-check");
+        var mismatches = new Ca65CrossCheck(toolchain.Ca65Path, toolchain.Ld65Path)
+            .Run(OpcodeDatabase.Default, work);
+        foreach (var mismatch in mismatches)
+        {
+            Console.WriteLine(mismatch);
+        }
+        Console.WriteLine(mismatches.Count == 0
+            ? "Opcode database matches ca65 (256 opcodes, 8- and 16-bit immediates)."
+            : $"{mismatches.Count} mismatch(es).");
+        return mismatches.Count == 0 ? 0 : 1;
+    }
+
+    private static int Unknown(string command)
+    {
+        Console.Error.WriteLine($"Unknown command '{command}'.");
+        PrintUsage();
+        return 1;
+    }
+
+    private static string RequireArgument(string[] args, string what) =>
+        args.Length >= 2 && !args[1].StartsWith("--", StringComparison.Ordinal)
+            ? args[1]
+            : throw new ArgumentException($"Missing {what}.");
+
+    private static string? Option(string[] args, string name)
+    {
+        var index = Array.IndexOf(args, name);
+        return index >= 0 && index + 1 < args.Length ? args[index + 1] : null;
+    }
+
+    private static void PrintUsage() => Console.WriteLine(
+        """
+        RetroForge Studio command-line tool
+
+        Usage:
+          retroforge new <file.rfproj> [--title TITLE] [--template NAME]
+                                                         create a project from a template (default: starter)
+          retroforge build <file.rfproj> [--out DIR]     build the ROM
+          retroforge run <file.rfproj> [--out DIR]       build and open in Mesen 2
+          retroforge info <rom.sfc> [--map lorom|hirom|exhirom|sa1]
+                                                         show header, checksum and vectors
+          retroforge check-opcodes                       verify the opcode database against ca65
+        """);
+}

@@ -1,0 +1,40 @@
+<!-- SPDX-FileCopyrightText: 2026 Epyx -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:RetroForge.App.ViewModels"
+        x:Class="RetroForge.App.Views.CommandPickerWindow"
+        Title="Insert command"
+        SizeToContent="WidthAndHeight" CanResize="False" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="18" Spacing="8">
+    <ItemsControl x:Name="GroupList">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate>
+          <UniformGrid Columns="2" />
+        </ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:CommandGroup">
+          <StackPanel Margin="0,0,16,10" Width="300">
+            <TextBlock Classes="section" Text="{Binding Title}" Margin="0,0,0,4" />
+            <ItemsControl ItemsSource="{Binding Entries}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:CommandEntry">
+                  <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,2"
+                          Padding="10,5" Click="OnPick">
+                    <StackPanel>
+                      <TextBlock Text="{Binding Label}" FontWeight="SemiBold" />
+                      <TextBlock Text="{Binding Description}" FontSize="11" Opacity="0.65" />
+                    </StackPanel>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <Button Content="Cancel" MinWidth="96" IsCancel="True" HorizontalAlignment="Right" Click="OnCancel" />
+  </StackPanel>
+</Window>

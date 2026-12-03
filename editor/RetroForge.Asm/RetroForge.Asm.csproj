@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- SPDX-FileCopyrightText: 2026 Epyx -->
+  <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+  <PropertyGroup>
+    <RootNamespace>RetroForge.Asm</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\RetroForge.Core\RetroForge.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Data\opcodes65816.csv" LogicalName="RetroForge.Asm.opcodes65816.csv" />
+    <EmbeddedResource Include="Data\spc700.csv" LogicalName="RetroForge.Asm.spc700.csv" />
+  </ItemGroup>
+</Project>

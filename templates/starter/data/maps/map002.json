@@ -1,0 +1,213 @@
+{
+  "name": "Bram\u0027s house",
+  "tileset": "starter",
+  "width": 16,
+  "height": 14,
+  "lower": [
+    "07070707070707070707070707070707",
+    "07070707070707070707070707070707",
+    "07101010101010101010101010101007",
+    "07101010101010101010101010101007",
+    "07101010101010101010101010101007",
+    "07101010101010101010101010101007",
+    "07101010101010101010101010101007",
+    "07101010101010101010101010101007",
+    "07101010101010101010101010101007",
+    "07101010101010101010101010101007",
+    "07101010101010101010101010101007",
+    "07101010101010101010101010101007",
+    "07101010101010101010101010101007",
+    "070707070707070F0707070707070707"
+  ],
+  "upper": [
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000"
+  ],
+  "events": [
+    {
+      "id": 1,
+      "name": "Bram",
+      "x": 7,
+      "y": 4,
+      "pages": [
+        {
+          "conditions": {
+            "variableAtLeast": 0
+          },
+          "charset": "assets/graphics/elder.png",
+          "facing": "down",
+          "trigger": "action",
+          "priority": "same",
+          "movement": "fixed",
+          "commands": [
+            {
+              "op": "text",
+              "text": "Ah, a visitor! I\u0027m Bram. Long ago I lost my old crystal in the cave north of Mia\u0027s place."
+            },
+            {
+              "op": "text",
+              "text": "Will you go into the cave and bring it back?"
+            },
+            {
+              "op": "choices",
+              "options": [
+                {
+                  "text": "Yes, I\u0027ll go",
+                  "commands": [
+                    {
+                      "op": "text",
+                      "text": "Thank you! Here is the key to the cave gate."
+                    },
+                    {
+                      "op": "switch",
+                      "id": 2,
+                      "value": "on"
+                    }
+                  ]
+                },
+                {
+                  "text": "Not now",
+                  "commands": [
+                    {
+                      "op": "text",
+                      "text": "Come back when you are ready."
+                    }
+                  ]
+                }
+              ],
+              "cancel": 1
+            }
+          ]
+        },
+        {
+          "conditions": {
+            "switch": 2,
+            "variableAtLeast": 0
+          },
+          "charset": "assets/graphics/elder.png",
+          "facing": "down",
+          "trigger": "action",
+          "priority": "same",
+          "movement": "fixed",
+          "commands": [
+            {
+              "op": "text",
+              "text": "The cave is north of Mia\u0027s place. Be careful!"
+            }
+          ]
+        },
+        {
+          "conditions": {
+            "switch": 3,
+            "variableAtLeast": 0
+          },
+          "charset": "assets/graphics/elder.png",
+          "facing": "down",
+          "trigger": "action",
+          "priority": "same",
+          "movement": "fixed",
+          "commands": [
+            {
+              "op": "text",
+              "text": "My crystal! You did it. Thank you, hero!"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Chest",
+      "x": 12,
+      "y": 3,
+      "pages": [
+        {
+          "conditions": {
+            "variableAtLeast": 0
+          },
+          "charset": "assets/graphics/chest.png",
+          "facing": "down",
+          "trigger": "action",
+          "priority": "same",
+          "movement": "fixed",
+          "commands": [
+            {
+              "op": "text",
+              "text": "You found 10 coins!"
+            },
+            {
+              "op": "variable",
+              "id": 1,
+              "operation": "add",
+              "operand": {
+                "kind": "constant",
+                "value": 10,
+                "max": 0
+              }
+            },
+            {
+              "op": "selfSwitch",
+              "name": "A",
+              "on": true
+            }
+          ]
+        },
+        {
+          "conditions": {
+            "variableAtLeast": 0,
+            "selfSwitch": "A"
+          },
+          "charset": "assets/graphics/chest.png",
+          "facing": "up",
+          "trigger": "action",
+          "priority": "same",
+          "movement": "fixed",
+          "commands": [
+            {
+              "op": "text",
+              "text": "The chest is empty."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Exit",
+      "x": 7,
+      "y": 13,
+      "pages": [
+        {
+          "conditions": {
+            "variableAtLeast": 0
+          },
+          "facing": "down",
+          "trigger": "touch",
+          "priority": "below",
+          "movement": "fixed",
+          "commands": [
+            {
+              "op": "teleport",
+              "map": "map001",
+              "x": 30,
+              "y": 26,
+              "facing": "down"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

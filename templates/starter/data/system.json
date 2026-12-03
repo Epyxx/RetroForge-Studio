@@ -1,0 +1,11 @@
+{
+  "switches": [
+    "Talked to Mia",
+    "Has the cave key",
+    "Found the crystal"
+  ],
+  "variables": [
+    "Coins",
+    "Cave drips"
+  ]
+}

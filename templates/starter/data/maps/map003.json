@@ -1,0 +1,195 @@
+{
+  "name": "Cave",
+  "tileset": "starter",
+  "width": 20,
+  "height": 16,
+  "lower": [
+    "0707070707070707070707070707070707070707",
+    "0704040404040404040404040404040404040407",
+    "0704040404040404040404040404040404040407",
+    "0704040707040404040404040404040404040407",
+    "0704040404040404040404040404040707040407",
+    "0704040404040404040404040404040704040407",
+    "0704040404040404040404040404040404040407",
+    "0704040404040404040404040404040404040407",
+    "0704040404040404040404040404040404040407",
+    "0704040404040404040404040405050505050407",
+    "0704040404040404040404040405050505050407",
+    "0704040704040404040404040405050505050407",
+    "0704040404040404040404040405050505050407",
+    "0704040404040404040404040404040404040407",
+    "0704040404040404040404040404040404040407",
+    "0707070707070707070704070707070707070707"
+  ],
+  "upper": [
+    "0000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000"
+  ],
+  "events": [
+    {
+      "id": 1,
+      "name": "Crystal chest",
+      "x": 10,
+      "y": 3,
+      "pages": [
+        {
+          "conditions": {
+            "variableAtLeast": 0
+          },
+          "charset": "assets/graphics/chest.png",
+          "facing": "down",
+          "trigger": "action",
+          "priority": "same",
+          "movement": "fixed",
+          "commands": [
+            {
+              "op": "text",
+              "text": "You found the Ancient Crystal!"
+            },
+            {
+              "op": "switch",
+              "id": 3,
+              "value": "on"
+            },
+            {
+              "op": "selfSwitch",
+              "name": "A",
+              "on": true
+            }
+          ]
+        },
+        {
+          "conditions": {
+            "variableAtLeast": 0,
+            "selfSwitch": "A"
+          },
+          "charset": "assets/graphics/chest.png",
+          "facing": "up",
+          "trigger": "action",
+          "priority": "same",
+          "movement": "fixed",
+          "commands": [
+            {
+              "op": "text",
+              "text": "The chest is empty."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Miner",
+      "x": 6,
+      "y": 8,
+      "pages": [
+        {
+          "conditions": {
+            "variableAtLeast": 0
+          },
+          "charset": "assets/graphics/miner.png",
+          "facing": "left",
+          "trigger": "action",
+          "priority": "same",
+          "movement": "route",
+          "route": [
+            "left",
+            "left",
+            "wait",
+            "right",
+            "right",
+            "wait"
+          ],
+          "commands": [
+            {
+              "op": "text",
+              "text": "Careful, the floor is slippery down here."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Drips",
+      "x": 1,
+      "y": 1,
+      "pages": [
+        {
+          "conditions": {
+            "variableAtLeast": 0
+          },
+          "facing": "down",
+          "trigger": "parallel",
+          "priority": "below",
+          "movement": "fixed",
+          "commands": [
+            {
+              "op": "comment",
+              "text": "Counts water drips: a parallel event that waits most of the time."
+            },
+            {
+              "op": "loop",
+              "body": [
+                {
+                  "op": "wait",
+                  "frames": 60
+                },
+                {
+                  "op": "variable",
+                  "id": 2,
+                  "operation": "add",
+                  "operand": {
+                    "kind": "constant",
+                    "value": 1,
+                    "max": 0
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Exit",
+      "x": 10,
+      "y": 15,
+      "pages": [
+        {
+          "conditions": {
+            "variableAtLeast": 0
+          },
+          "facing": "down",
+          "trigger": "touch",
+          "priority": "below",
+          "movement": "fixed",
+          "commands": [
+            {
+              "op": "teleport",
+              "map": "map001",
+              "x": 30,
+              "y": 14,
+              "facing": "down"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
