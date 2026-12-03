@@ -245,6 +245,9 @@ public sealed class CommandDescriber(SystemData system, IReadOnlyDictionary<stri
         SetEventPosition position => Invariant($"Event position: {Target(position.Target)} to ({position.X}, {position.Y})"),
         EraseEvent => "Erase event",
         FadeScreen fade => Invariant($"Fade {(fade.Out ? "out" : "in")} over {fade.Frames} frames"),
+        PlayMusic music => music.Song is null ? "Stop the music" : $"Play music: {music.Song}",
+        FadeOutMusic fadeMusic => Invariant($"Fade out the music over {fadeMusic.Seconds:0.##} s"),
+        PlaySound sound => $"Play sound: {(sound.Sound.Length == 0 ? "(none)" : sound.Sound)}",
         _ => command.GetType().Name,
     };
 

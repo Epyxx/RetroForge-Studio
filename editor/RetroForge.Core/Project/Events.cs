@@ -117,6 +117,9 @@ public enum MoveStep
 [JsonDerivedType(typeof(SetEventPosition), "eventPosition")]
 [JsonDerivedType(typeof(EraseEvent), "erase")]
 [JsonDerivedType(typeof(FadeScreen), "fade")]
+[JsonDerivedType(typeof(PlayMusic), "music")]
+[JsonDerivedType(typeof(FadeOutMusic), "fadeMusic")]
+[JsonDerivedType(typeof(PlaySound), "sound")]
 [JsonDerivedType(typeof(Comment), "comment")]
 public abstract class EventCommand;
 
@@ -268,6 +271,29 @@ public sealed class FadeScreen : EventCommand
     /// <summary>True: fade to black; false: fade back in.</summary>
     public bool Out { get; set; } = true;
     public int Frames { get; set; } = 16;
+}
+
+/// <summary>Plays a song from its start (unless it already plays); no song stops the music.</summary>
+public sealed class PlayMusic : EventCommand
+{
+    /// <summary>Song key (data/songs/&lt;key&gt;.mml), or null to stop the music.</summary>
+    public string? Song { get; set; }
+}
+
+/// <summary>Fades the music out; it stops at the end.</summary>
+public sealed class FadeOutMusic : EventCommand
+{
+    public const double MinSeconds = 0.1;
+    public const double MaxSeconds = 30;
+
+    public double Seconds { get; set; } = 2;
+}
+
+/// <summary>Plays a sound effect on one of the two effect voices.</summary>
+public sealed class PlaySound : EventCommand
+{
+    /// <summary>Sound effect key (data/sfx/&lt;key&gt;.mml).</summary>
+    public string Sound { get; set; } = string.Empty;
 }
 
 /// <summary>A note in the command list; not compiled.</summary>

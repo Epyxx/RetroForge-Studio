@@ -9,7 +9,7 @@
         Width="460" SizeToContent="Height" CanResize="False" ShowInTaskbar="False"
         WindowStartupLocation="CenterOwner">
   <StackPanel Margin="20" Spacing="14">
-    <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
+    <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
       <TextBlock Classes="label" Grid.Row="0" Text="Name" />
       <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding Name}" x:Name="NameBox" />
 
@@ -30,6 +30,11 @@
       <TextBlock Classes="label" Grid.Row="4" Text="Tileset" />
       <ComboBox Grid.Row="4" Grid.Column="1" HorizontalAlignment="Stretch"
                 ItemsSource="{Binding Tilesets}" SelectedItem="{Binding SelectedTileset}" />
+
+      <TextBlock Classes="label" Grid.Row="5" Text="Music" />
+      <ComboBox Grid.Row="5" Grid.Column="1" HorizontalAlignment="Stretch"
+                ItemsSource="{Binding MusicChoices}" SelectedItem="{Binding SelectedMusic}"
+                ToolTip.Tip="What the music does when the player enters the map" />
     </Grid>
 
     <TextBlock Text="{Binding Problem}" IsVisible="{Binding !IsValid}" Foreground="#FFD27F" TextWrapping="Wrap" />

@@ -229,6 +229,38 @@
       </StackPanel>
     </DataTemplate>
 
+    <!-- Play music -->
+    <DataTemplate DataType="vm:PlayMusicEditorViewModel">
+      <Grid ColumnDefinitions="90,*" RowDefinitions="Auto,Auto" RowSpacing="8">
+        <TextBlock Classes="label" Text="Song" />
+        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Songs}" SelectedItem="{Binding Song}" />
+        <TextBlock Classes="hint" Grid.Row="1" Grid.ColumnSpan="2"
+                   Text="The song starts from its beginning. If it already plays, it goes on." />
+      </Grid>
+    </DataTemplate>
+
+    <!-- Fade out music -->
+    <DataTemplate DataType="vm:FadeMusicEditorViewModel">
+      <StackPanel Spacing="8">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <NumericUpDown Value="{Binding Seconds}" Minimum="{Binding MinSeconds}" Maximum="{Binding MaxSeconds}"
+                         Increment="0.5" FormatString="0.0" Width="140" />
+          <TextBlock Text="seconds" VerticalAlignment="Center" />
+        </StackPanel>
+        <TextBlock Classes="hint" Text="The music stops at the end of the fade. Sound effects are not affected." />
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- Play sound effect -->
+    <DataTemplate DataType="vm:PlaySoundEditorViewModel">
+      <Grid ColumnDefinitions="90,*" RowDefinitions="Auto,Auto" RowSpacing="8">
+        <TextBlock Classes="label" Text="Sound" />
+        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Sounds}" SelectedItem="{Binding Sound}" />
+        <TextBlock Classes="hint" Grid.Row="1" Grid.ColumnSpan="2"
+                   Text="Sound effects play on voices 6 and 7; a new one replaces one of no higher priority." />
+      </Grid>
+    </DataTemplate>
+
     <!-- Comment -->
     <DataTemplate DataType="vm:CommentEditorViewModel">
       <StackPanel Spacing="6">

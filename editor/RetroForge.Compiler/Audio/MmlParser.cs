@@ -35,9 +35,12 @@ public static class MmlParser
     private const int MaxErrors = 50;
 
     /// <param name="instrumentNames">The project's instruments in order; null skips the instrument check.</param>
-    public static MmlResult Parse(string text, string fileName, IReadOnlyList<string>? instrumentNames = null)
+    /// <param name="effect">
+    /// A sound effect: tracks #1 and #2 only, a #priority setting, no echo settings and no loop point.
+    /// </param>
+    public static MmlResult Parse(string text, string fileName, IReadOnlyList<string>? instrumentNames = null, bool effect = false)
     {
-        var parser = new Parser(fileName, instrumentNames);
+        var parser = new Parser(fileName, instrumentNames, effect);
         var lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         for (var i = 0; i < lines.Length && parser.Errors.Count < MaxErrors; i++)
         {
@@ -64,7 +67,7 @@ public static class MmlParser
         public (int Line, int Column)? LoopPointAt { get; set; }
     }
 
-    private sealed class Parser(string file, IReadOnlyList<string>? instruments)
+    private sealed class Parser(string file, IReadOnlyList<string>? instruments, bool effect)
     {
         private readonly Dictionary<int, TrackState> _tracks = [];
         private TrackState? _current;
@@ -97,9 +100,12 @@ public static class MmlParser
                 if (char.IsAsciiDigit(Peek()))
                 {
                     var trackNumber = ReadDigits();
-                    if (trackNumber is < 1 or > Song.MaxTracks)
+                    var maxTracks = effect ? Song.MaxEffectTracks : Song.MaxTracks;
+                    if (trackNumber < 1 || trackNumber > maxTracks)
                     {
-                        Error(start + 1, Invariant($"track #{trackNumber} does not exist: use #1 to #{Song.MaxTracks}."));
+                        Error(start + 1, effect
+                            ? Invariant($"track #{trackNumber} does not exist: sound effects have tracks #1 and #2.")
+                            : Invariant($"track #{trackNumber} does not exist: use #1 to #{Song.MaxTracks}."));
                         _current = null;
                         return;
                     }
@@ -172,6 +178,19 @@ public static class MmlParser
                         Error(argsColumn, Invariant($"#tempo needs a tempo from {MinTempo} to {MaxTempo} quarter notes per minute."));
                     }
                     break;
+                case "priority" when effect:
+                    if (int.TryParse(args, NumberStyles.None, CultureInfo.InvariantCulture, out var priority) && priority is >= 0 and <= 255)
+                    {
+                        Song.Priority = priority;
+                    }
+                    else
+                    {
+                        Error(argsColumn, "#priority needs a number from 0 to 255.");
+                    }
+                    break;
+                case "echo" or "fir" when effect:
+                    Error(start + 1, $"#{name} is a song setting; a sound effect uses the echo of the song (E1 turns it on).");
+                    break;
                 case "echo":
                     EchoDirective(args, argsColumn);
                     break;
@@ -188,9 +207,10 @@ public static class MmlParser
                     }
                     break;
                 default:
+                    var known = effect ? "#title, #tempo, #priority" : "#title, #tempo, #echo, #fir";
                     Error(start + 1, name.Length == 0
-                        ? "'#' starts a track (#1 to #6) or a setting (#title, #tempo, #echo, #fir)."
-                        : $"unknown setting #{name} (known: #title, #tempo, #echo, #fir).");
+                        ? $"'#' starts a track ({(effect ? "#1 or #2" : "#1 to #6")}) or a setting ({known})."
+                        : $"unknown setting #{name} (known: {known}).");
                     break;
             }
         }
@@ -349,6 +369,9 @@ public static class MmlParser
                     break;
                 case ']':
                     LoopEnd(state, column);
+                    break;
+                case '/' when effect:
+                    Error(column, "a sound effect cannot loop forever ('/'); use a loop [ ... ]n.");
                     break;
                 case '/':
                     if (state.LoopPointAt is not null)

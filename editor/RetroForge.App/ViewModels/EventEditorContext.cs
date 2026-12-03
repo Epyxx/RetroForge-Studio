@@ -193,6 +193,9 @@ public enum CommandKind
     EventPosition,
     Erase,
     Fade,
+    PlayMusic,
+    FadeMusic,
+    PlaySound,
 }
 
 public sealed record CommandEntry(CommandKind Kind, string Label, string Description);
@@ -233,6 +236,12 @@ public static class CommandCatalog
             new(CommandKind.Erase, "Erase event", "Remove this event until the map is loaded again"),
             new(CommandKind.Fade, "Fade screen", "Fade to black or back in"),
         ]),
+        new("Sound",
+        [
+            new(CommandKind.PlayMusic, "Play music", "Start a song, or stop the music"),
+            new(CommandKind.FadeMusic, "Fade out music", "Let the music fade away"),
+            new(CommandKind.PlaySound, "Play sound effect", "A short sound on one of the two effect voices"),
+        ]),
     ];
 
     public static EventCommand Create(CommandKind kind, EventEditorContext context)
@@ -261,6 +270,9 @@ public static class CommandCatalog
             CommandKind.EventPosition => new SetEventPosition { X = self?.X ?? 0, Y = self?.Y ?? 0 },
             CommandKind.Erase => new EraseEvent(),
             CommandKind.Fade => new FadeScreen(),
+            CommandKind.PlayMusic => new PlayMusic { Song = context.Folder.Songs.Keys.FirstOrDefault() },
+            CommandKind.FadeMusic => new FadeOutMusic(),
+            CommandKind.PlaySound => new PlaySound { Sound = context.Folder.SoundEffects.Keys.FirstOrDefault() ?? string.Empty },
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
     }

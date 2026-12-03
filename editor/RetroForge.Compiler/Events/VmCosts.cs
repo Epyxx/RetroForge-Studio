@@ -29,10 +29,10 @@ public static class VmCosts
     public const int BudgetClocks = BudgetUnits * ClocksPerUnit;
 
     // Offsets of the extra charges in the engine table (after the opcodes, see assets.inc).
-    public const int ExtraMultiplyOffset = 0x1E;
-    public const int ExtraDivideOffset = 0x20;
-    public const int ExtraRandomOffset = 0x22;
-    public const int TableBytes = 0x24;
+    public const int ExtraMultiplyOffset = 0x24;
+    public const int ExtraDivideOffset = 0x26;
+    public const int ExtraRandomOffset = 0x28;
+    public const int TableBytes = 0x2A;
 
     /// <summary>
     /// Base cost per opcode in master clocks, measured in Mesen 2.1.1 (worst case of 40 clocks
@@ -56,7 +56,13 @@ public static class VmCosts
         [Op.EventPosition] = 996,
         [Op.Erase] = 1000,
         [Op.Fade] = 5406,
+        [Op.PlayMusic] = 1136,        // a new song: the upload starts in Sound_Update
+        [Op.FadeMusic] = 1696,
+        [Op.PlaySound] = 1504,
     };
+
+    /// <summary>"Stop music" queues a driver command instead of starting an upload.</summary>
+    public const int StopMusicDeltaClocks = 352;
 
     public const int TextClocksPerByte = 86;
     public const int ExtraMultiplyClocks = 2184;
@@ -140,6 +146,9 @@ public static class VmCosts
                 break;
             case Op.Variable:
                 clocks += OperationDelta[blob[pc + 3]] + OperandDelta[blob[pc + 4]];
+                break;
+            case Op.PlayMusic when blob[pc + 1] == Op.StopMusic:
+                clocks += StopMusicDeltaClocks;
                 break;
             case Op.JumpIfNot:
                 var condition = blob[pc + 1];

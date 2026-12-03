@@ -91,6 +91,9 @@ public sealed class GameMap
     /// <summary>Events on this map (Phase 2).</summary>
     public List<MapEvent> Events { get; set; } = [];
 
+    /// <summary>What the music does when the player enters the map.</summary>
+    public MapMusic Music { get; set; } = new();
+
     public byte[] Layer(int layer) => layer == 0 ? Lower : Upper;
 
     /// <summary>
@@ -100,7 +103,7 @@ public sealed class GameMap
     /// </summary>
     public GameMap Resized(int width, int height, int anchorX, int anchorY, byte fill = 0)
     {
-        var result = new GameMap(Name, Tileset, width, height);
+        var result = new GameMap(Name, Tileset, width, height) { Music = Music.Copy() };
         Array.Fill(result.Lower, fill);
         var offsetX = ResizeOffset(Width, width, anchorX);
         var offsetY = ResizeOffset(Height, height, anchorY);
@@ -136,7 +139,7 @@ public sealed class GameMap
     /// <summary>Copy with the same size and cells.</summary>
     public GameMap Clone(string? name = null, string? tileset = null)
     {
-        var result = new GameMap(name ?? Name, tileset ?? Tileset, Width, Height);
+        var result = new GameMap(name ?? Name, tileset ?? Tileset, Width, Height) { Music = Music.Copy() };
         Lower.CopyTo(result.Lower, 0);
         Upper.CopyTo(result.Upper, 0);
         result.Events = ProjectJson.Clone(Events);
@@ -148,4 +151,23 @@ public sealed class GameMap
     public byte Get(int layer, int x, int y) => Layer(layer)[y * Width + x];
 
     public void Set(int layer, int x, int y, byte value) => Layer(layer)[y * Width + x] = value;
+}
+
+public enum MapMusicMode
+{
+    /// <summary>The music that plays goes on.</summary>
+    Keep,
+    /// <summary>Play <see cref="MapMusic.Song"/> (from its start unless it already plays).</summary>
+    Play,
+    Stop,
+}
+
+public sealed class MapMusic
+{
+    public MapMusicMode Mode { get; set; } = MapMusicMode.Keep;
+
+    /// <summary>Song key (data/songs/&lt;key&gt;.mml) for <see cref="MapMusicMode.Play"/>.</summary>
+    public string? Song { get; set; }
+
+    public MapMusic Copy() => new() { Mode = Mode, Song = Song };
 }

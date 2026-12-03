@@ -14,6 +14,22 @@ public sealed class AudioData
 
     /// <summary>Instruments; the number in songs is the position in this list.</summary>
     public List<Instrument> Instruments { get; set; } = [];
+
+    /// <summary>Sound effects the engine plays by itself.</summary>
+    public SystemSounds SystemSounds { get; set; } = new();
+}
+
+/// <summary>Sound effect keys (data/sfx/&lt;key&gt;.mml) for the engine's own actions; null = silent.</summary>
+public sealed class SystemSounds
+{
+    /// <summary>The choice cursor moves.</summary>
+    public string? Cursor { get; set; }
+
+    /// <summary>A choice is picked.</summary>
+    public string? Confirm { get; set; }
+
+    /// <summary>A choice is cancelled with B.</summary>
+    public string? Cancel { get; set; }
 }
 
 /// <summary>

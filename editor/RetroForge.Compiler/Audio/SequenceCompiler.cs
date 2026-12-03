@@ -68,6 +68,55 @@ public static class SequenceCompiler
     public static int TempoValue(double bpm) =>
         (int)Math.Clamp(Math.Round(bpm * Song.TicksPerQuarter / 60.0 / TimerHz * 65536), 1, 65535);
 
+    public const int EffectHeaderSize = 7;
+
+    /// <summary>
+    /// A sound effect: priority, tempo value (word), then the addresses of track 1 and 2
+    /// (0 = none), then the track streams.
+    /// </summary>
+    public static CompiledSong CompileEffect(Song effect)
+    {
+        var data = new List<byte>(64) { (byte)effect.Priority };
+        var fixups = new List<int>();
+        AddWord(data, TempoValue(effect.Tempo));
+        data.AddRange(new byte[Song.MaxEffectTracks * 2]);
+        foreach (var track in effect.Tracks)
+        {
+            var at = 3 + (track.Number - 1) * 2;
+            data[at] = (byte)data.Count;
+            data[at + 1] = (byte)(data.Count >> 8);
+            fixups.Add(at);
+            CompileTrack(track, data, fixups);
+        }
+        return new CompiledSong { Data = [.. data], Fixups = fixups };
+    }
+
+    /// <summary>
+    /// All sound effects for the driver: count, one address per effect, then the effects.
+    /// </summary>
+    public static CompiledSong EffectTable(IReadOnlyList<CompiledSong> effects)
+    {
+        var data = new List<byte> { (byte)effects.Count };
+        var fixups = new List<int>();
+        data.AddRange(new byte[effects.Count * 2]);
+        for (var i = 0; i < effects.Count; i++)
+        {
+            var start = data.Count;
+            data[1 + i * 2] = (byte)start;
+            data[2 + i * 2] = (byte)(start >> 8);
+            fixups.Add(1 + i * 2);
+            data.AddRange(effects[i].Data);
+            foreach (var offset in effects[i].Fixups)       // the effect's addresses move with it
+            {
+                var value = (data[start + offset] | data[start + offset + 1] << 8) + start;
+                data[start + offset] = (byte)value;
+                data[start + offset + 1] = (byte)(value >> 8);
+                fixups.Add(start + offset);
+            }
+        }
+        return new CompiledSong { Data = [.. data], Fixups = fixups };
+    }
+
     public static CompiledSong Compile(Song song)
     {
         var data = new List<byte>(256);

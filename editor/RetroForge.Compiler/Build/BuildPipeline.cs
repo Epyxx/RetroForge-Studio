@@ -60,6 +60,7 @@ public sealed class BuildPipeline
         var instrumentWarnings = new List<string>();
         var instruments = InstrumentCompiler.Compile(folder, assetErrors, instrumentWarnings);
         var songs = SongBuilder.Compile(folder, assetErrors);
+        var effects = SongBuilder.CompileEffects(folder, assetErrors);
         var bootSong = BootSong is null ? null : songs.FirstOrDefault(s => s.Key == BootSong);
         if (BootSong is not null && bootSong is null && !folder.Songs.ContainsKey(BootSong))
         {
@@ -77,7 +78,8 @@ public sealed class BuildPipeline
                     Samples = Samples ?? (instruments.Samples.Count > 0 ? instruments.Samples : null),
                     InstrumentTable = instruments.Table(),
                     EchoDelay = folder.Audio.EchoDelay,
-                    SongBytes = songs.Count == 0 ? 0 : songs.Max(song => song.Compiled.Size),
+                    Songs = [.. songs.Select(song => song.Compiled)],
+                    Effects = [.. effects.Select(effect => effect.Compiled)],
                     BootSong = bootSong?.Compiled,
                 });
         }
@@ -108,6 +110,10 @@ public sealed class BuildPipeline
             if (songs.Count > 0)
             {
                 log.Info($"Songs: {string.Join(", ", songs.Select(song => $"{song.Key} {song.Duration} ({song.Compiled.Size} bytes)"))}.");
+            }
+            if (effects.Count > 0)
+            {
+                log.Info($"Sound effects: {string.Join(", ", effects.Select(e => $"{e.Key} ({e.Compiled.Size} bytes)"))}.");
             }
             foreach (var warning in plan.Warnings)
             {

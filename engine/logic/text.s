@@ -31,6 +31,7 @@
 .include "core_api.inc"
 .include "assets.inc"
 
+.import Sound_PlaySfx
 .export Text_Init, Text_Show, Text_Choices, Text_Update
 .exportzp text_state, text_choice
 .export text_tiles
@@ -413,20 +414,27 @@ RowTile:        .repeat TEXT_TILE_ROWS, i
         jsr EraseCursor
         inc text_choice
 @moved:
+        lda AssetSystemSounds + SYSSND_CURSOR
+        jsr Sound_PlaySfx
         lda text_choice
         jsr DrawCursor
         jmp UploadDirty
 @keys:
         lda joy1_pressed
         bit #PAD_A
-        bne @close
+        bne @confirm
         bit #PAD_B
         beq @done
         lda text_ccancel
         cmp #$FF
         beq @done
         sta text_choice
-@close:
+        lda AssetSystemSounds + SYSSND_CANCEL
+        jsr Sound_PlaySfx
+        jmp CloseWindow
+@confirm:
+        lda AssetSystemSounds + SYSSND_CONFIRM
+        jsr Sound_PlaySfx
         jmp CloseWindow
 @done:
         rts

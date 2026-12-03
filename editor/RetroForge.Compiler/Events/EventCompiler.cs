@@ -440,6 +440,36 @@ public static class EventCompiler
                     Byte(fade.Out ? 1 : 0);
                     Byte(fade.Frames);
                     break;
+                case PlayMusic music:
+                {
+                    var song = Assets.AssetCompiler.SongNumber(context.Folder, music.Song);
+                    if (music.Song is not null && song < 0)
+                    {
+                        context.Error($"play music: the song '{music.Song}' does not exist");
+                    }
+                    Byte(Op.PlayMusic);
+                    Byte(music.Song is null ? Op.StopMusic : Math.Max(0, song));
+                    break;
+                }
+                case FadeOutMusic fadeMusic:
+                    if (fadeMusic.Seconds is < FadeOutMusic.MinSeconds or > FadeOutMusic.MaxSeconds || double.IsNaN(fadeMusic.Seconds))
+                    {
+                        context.Error(FormattableString.Invariant($"fade out music: {fadeMusic.Seconds} s is outside {FadeOutMusic.MinSeconds}-{FadeOutMusic.MaxSeconds} s"));
+                    }
+                    Byte(Op.FadeMusic);
+                    Word(Audio.DriverModel.FadeSpeed(Math.Clamp(fadeMusic.Seconds, FadeOutMusic.MinSeconds, FadeOutMusic.MaxSeconds)));
+                    break;
+                case PlaySound sound:
+                {
+                    var effect = Assets.AssetCompiler.EffectNumber(context.Folder, sound.Sound);
+                    if (effect < 0)
+                    {
+                        context.Error($"play sound: the sound effect '{sound.Sound}' does not exist");
+                    }
+                    Byte(Op.PlaySound);
+                    Byte(Math.Max(0, effect));
+                    break;
+                }
                 default:
                     context.Error($"unknown command {command.GetType().Name}");
                     break;

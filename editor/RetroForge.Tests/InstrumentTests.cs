@@ -236,12 +236,12 @@ public sealed class InstrumentTests
 
         var first = plan.DirectoryAddress + 8 + 16;                 // behind the directory and the instrument table
         var second = first + 36;
-        Assert.Equal(["sample directory", "instrument table", "sample 0", "sample 1"], audio.Uploads.Select(u => u.Name));
+        Assert.Equal(["sample directory", "instrument table", "sample 0", "sample 1", "sound effects"], audio.Uploads.Select(u => u.Name));
         Assert.Equal(
             new byte[] { (byte)first, (byte)(first >> 8), (byte)first, (byte)(first >> 8),
                          (byte)second, (byte)(second >> 8), (byte)(second + 18), (byte)((second + 18) >> 8) },
             audio.Uploads[0].Data);
-        Assert.Equal([first, second], audio.Uploads.Skip(2).Select(u => u.Address));
+        Assert.Equal([first, second], audio.Uploads.Skip(2).Take(2).Select(u => u.Address));
         Assert.Contains(audio.Plan.SampleAddresses, a => a == first);
 
         Assert.Null(AudioCompiler.Compile(driverSource, errors, new AudioInput { Samples = [Blocks(7200)] }));

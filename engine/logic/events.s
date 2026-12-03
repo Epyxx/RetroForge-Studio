@@ -39,6 +39,7 @@
 .importzp map_info, map_index, pl_x, pl_y, pl_facing, mt_mx, mt_my
 .importzp req_map, req_x, req_y, req_facing, text_state, text_choice
 .import Text_Show, Text_Choices
+.import Sound_PlaySong, Sound_FadeSong, Sound_PlaySfx
 .import shadow_inidisp
 .import Chars_PageChanged, Chars_SetRoute, Chars_RouteActive, Chars_AnyRoute, Chars_FacePlayer
 .importzp ch_route_bank
@@ -168,7 +169,7 @@ FacingDx:       .word 0, .loword(-1), 1, 0
 FacingDy:       .word 1, 0, 0, .loword(-1)
 OpTable:        .addr OpEnd, OpText, OpChoices, OpJump, OpJumpIfNot, OpWait, OpSwitch
                 .addr OpVariable, OpSelfSwitch, OpTeleport, OpMove, OpWaitMoves, OpEventPosition
-                .addr OpErase, OpFade
+                .addr OpErase, OpFade, OpPlayMusic, OpFadeMusic, OpPlaySound
 OP_LIMIT        = * - OpTable
 
 .segment "CODE"
@@ -1288,6 +1289,38 @@ VarOps:         .addr VarSet, VarAdd, VarSub, VarMul, VarDiv, VarMod
         lda #1
         sta a:ev_refresh
 :       ADVANCE 1
+        jmp Next
+.endproc
+
+.proc OpPlayMusic
+        .a16
+        .i16
+        ldy #1
+        lda [CTX_PC], y                 ; song ($FF = stop)
+        and #$00FF
+        CALL_CORE Sound_PlaySong
+        ADVANCE 2
+        jmp Next
+.endproc
+
+.proc OpFadeMusic
+        .a16
+        .i16
+        ldy #1
+        lda [CTX_PC], y                 ; driver fade speed
+        CALL_CORE Sound_FadeSong
+        ADVANCE 3
+        jmp Next
+.endproc
+
+.proc OpPlaySound
+        .a16
+        .i16
+        ldy #1
+        lda [CTX_PC], y                 ; sound effect
+        and #$00FF
+        CALL_CORE Sound_PlaySfx
+        ADVANCE 2
         jmp Next
 .endproc
 

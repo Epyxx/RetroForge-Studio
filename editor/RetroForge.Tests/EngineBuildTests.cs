@@ -564,6 +564,101 @@ public sealed partial class EngineBuildTests
         Assert.Equal(["2", (result.Audio.Plan.EchoAddress >> 8).ToString(CultureInfo.InvariantCulture), "40", "30", "236", "1", "100,20,246,0,0,0,0,10"], echo[2..]);
     }
 
+    /// <summary>
+    /// Phase 3: music and sound effects in the game. The start map's song is uploaded in
+    /// pieces and plays; an autorun event plays a sound effect, changes the song, fades the
+    /// music out and shows a choice (cursor and confirm system sounds); then sound effects
+    /// sent straight to the driver show the priorities of the two effect voices.
+    /// </summary>
+    [Fact]
+    public void Music_and_sound_effects_play_in_mesen()
+    {
+        var toolchain = TestPaths.TryToolchain();
+        if (toolchain?.MesenPath is null)
+        {
+            Assert.Skip("Mesen 2 not installed (run tools/setup-tools.ps1).");
+        }
+        var folder = InstrumentTests.ProjectWithInstruments(TestPaths.NewWorkDirectory("engine-sound-project"));
+        folder.Songs["meadow"] = "#tempo 140\n#1 @Tone l8 / c d e f g4 e4";
+        folder.Songs["cave"] = "#tempo 90\n#1 @Bell o4 l4 / c g e g\n#2 @Tone o3 l2 / c g";
+        folder.SoundEffects["blip"] = "#priority 5\n#1 @Bell o5 l8 c e";
+        folder.SoundEffects["chord"] = "#priority 10\n#1 @Tone o4 c1\n#2 @Tone o4 e1";
+        folder.SoundEffects["low"] = "#priority 1\n#1 @Tone o3 c4";
+        folder.Audio.SystemSounds = new SystemSounds { Cursor = "low", Confirm = "blip" };
+        var map = folder.Maps[folder.Project.Start.Map!];
+        map.Music = new MapMusic { Mode = MapMusicMode.Play, Song = "meadow" };
+        map.Events =
+        [
+            new MapEvent
+            {
+                Id = 90, Name = "Sound", X = 1, Y = 1,
+                Pages =
+                [
+                    new EventPage
+                    {
+                        Trigger = EventTrigger.Autorun,
+                        Commands =
+                        [
+                            new WaitCommand { Frames = 60 },
+                            new PlaySound { Sound = "blip" },
+                            new WaitCommand { Frames = 60 },
+                            new PlayMusic { Song = "cave" },
+                            new WaitCommand { Frames = 90 },
+                            new FadeOutMusic { Seconds = 0.5 },
+                            new WaitCommand { Frames = 60 },
+                            new ShowChoices { Options = [new ChoiceOption { Text = "Yes" }, new ChoiceOption { Text = "No" }] },
+                            new EraseEvent(),
+                        ],
+                    },
+                ],
+            },
+        ];
+        folder.Save();
+        folder = ProjectFolder.Load(folder.ProjectFile);
+        var result = new BuildPipeline(toolchain).Build(folder, TestPaths.NewWorkDirectory("engine-sound"));
+        Assert.True(result.Success, string.Join("\n", result.Messages));
+        var audio = result.Audio!;
+        var symbols = audio.Driver.Symbols;
+        static string Bytes(byte[] data) => "{ " + string.Join(", ", data.Select(b => b.ToString(CultureInfo.InvariantCulture))) + " }";
+        int Song(string key) => folder.Songs.Keys.ToList().IndexOf(key);
+        int Effect(string key) => folder.SoundEffects.Keys.ToList().IndexOf(key);
+        var prefix = string.Create(CultureInfo.InvariantCulture,
+            $"EXPECTED = {{ kon = {symbols["kon"]}, playing = {symbols["playing"]}, fading = {symbols["fading"]}, prio = {symbols["E_PRIO"]}, " +
+            $"effectDone = {symbols["EffectDone"]}, songAt = {audio.Plan.SongAddress}, " +
+            $"meadow = {Bytes(audio.SongImages[Song("meadow")])}, cave = {Bytes(audio.SongImages[Song("cave")])}, " +
+            $"meadowNumber = {Song("meadow")}, caveNumber = {Song("cave")}, " +
+            $"blip = {Effect("blip")}, chord = {Effect("chord")}, low = {Effect("low")} }}\n");
+
+        var run = RunScript(toolchain, result, "sound_test.lua", prefix);
+
+        Assert.True(run.ExitCode == 0, $"Mesen exit code {run.ExitCode}:\n{run.Output}");
+        var lines = run.Output.Split('\n').Select(l => l.Trim().Split(' ')).Where(p => p.Length > 1).ToList();
+        int At(string name) => int.Parse(lines.Single(p => p[0] == name)[1], CultureInfo.InvariantCulture);
+        var effects = lines.Where(p => p[0] == "SFX").Select(p => p[1..].Select(v => int.Parse(v, CultureInfo.InvariantCulture)).ToArray()).ToList();
+        var (meadow, cave, fading, faded, direct) = (At("MEADOW"), At("CAVE"), At("FADING"), At("FADED"), At("DIRECT"));
+        var (toneSample, bellSample) = (0, 1);
+
+        Assert.True(meadow < 60, $"the start map's song plays at frame {meadow}");
+        // a voice gets a new attack at every note of an effect; the first one of each effect counts
+        var blip = effects.First(e => e[0] > meadow);
+        Assert.Equal((0x40, bellSample), (blip[1], blip[2]));                          // voice 6, the bell
+        Assert.True(cave > blip[0] && cave - blip[0] < 90, $"the song changes at frame {cave} (blip at {blip[0]})");
+        Assert.InRange(faded - fading, 25, 40);                                        // 0.5 s fade
+        var system = effects.Where(e => e[0] > faded && e[0] < direct).ToList();
+        Assert.Equal((0x40, toneSample), (system[0][1], system[0][2]));                // cursor: "low"
+        Assert.Contains(system, e => e[0] > system[0][0] + 10 && (e[1] & 0x80) != 0 && e[3] == bellSample);   // confirm: "blip" on the other voice
+        var sent = effects.Where(e => e[0] >= direct).ToList();
+        Assert.Equal(0x40, sent.First(e => e[0] < direct + 5)[1] & 0x40);             // blip: a free voice
+        Assert.Contains(sent, e => e[0] >= direct + 5 && e[0] < direct + 10 && e[1] == 0x80 && e[3] == toneSample);   // low: the other free voice
+        // chord: both voices, keyed on one after the other (at least 2 Ts apart) in the same frame
+        Assert.Contains(sent, e => e[0] >= direct + 10 && e[0] < direct + 15 && (e[1] & 0x40) != 0 && e[2] == toneSample);
+        Assert.Contains(sent, e => e[0] >= direct + 10 && e[0] < direct + 15 && (e[1] & 0x80) != 0 && e[3] == toneSample);
+        Assert.DoesNotContain(sent, e => e[0] >= direct + 15);                        // low again: both voices play something more important
+        Assert.Equal(["10", "10"], lines.Single(p => p[0] == "PRIO")[1..]);
+        Assert.All(lines.Single(p => p[0] == "ENV")[1..], v => Assert.True(int.Parse(v, CultureInfo.InvariantCulture) > 0x200, "both chord voices sound"));
+        Assert.Contains("RESULT OK (0 command errors)", run.Output, StringComparison.Ordinal);
+    }
+
     /// <summary>Runs apu_test.lua with the driver bytes, the uploads and the plan of the build.</summary>
     private static void RunApuTest(Toolchain toolchain, BuildResult result)
     {
@@ -753,6 +848,8 @@ public sealed partial class EngineBuildTests
         var folder = ProjectTemplate.Create(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"),
             Path.Combine(root, "Costs", "Costs.rfproj"), "Costs");
         var map = folder.Maps["map001"];
+        folder.Songs["quiet"] = "#1 r1";
+        folder.SoundEffects["blip"] = "#1 r8";
         Operand Const(int value) => new() { Value = value };
         SetVariable Var(int id, VariableOperation operation, Operand operand) => new() { Id = id, Operation = operation, Operand = operand };
         IfCommand If(EventCondition condition) => new() { Condition = condition };
@@ -799,6 +896,10 @@ public sealed partial class EngineBuildTests
                                     new SetSelfSwitch { Name = "A", On = false },
                                     new SetEventPosition { X = 20, Y = 18 },
                                     new MoveRoute { Target = 2, Steps = [MoveStep.TurnDown], Wait = false },
+                                    new PlayMusic { Song = "quiet" },
+                                    new PlayMusic(),
+                                    new PlaySound { Sound = "blip" },
+                                    new FadeOutMusic { Seconds = 1 },
                                 ],
                             },
                         ],

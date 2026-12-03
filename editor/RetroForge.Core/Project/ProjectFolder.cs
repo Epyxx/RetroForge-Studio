@@ -9,7 +9,7 @@ namespace RetroForge.Core.Project;
 
 /// <summary>
 /// A project on disk: the .rfproj file plus data/tilesets/*.json, data/maps/*.json,
-/// data/system.json, data/audio.json and data/songs/*.mml. Loads and saves
+/// data/system.json, data/audio.json, data/songs/*.mml and data/sfx/*.mml. Loads and saves
 /// everything together.
 /// </summary>
 public sealed class ProjectFolder
@@ -19,6 +19,7 @@ public sealed class ProjectFolder
     public const string SystemFile = "data/system.json";
     public const string AudioFile = "data/audio.json";
     public const string SongFolder = "data/songs";
+    public const string SoundEffectFolder = "data/sfx";
     public const string SongExtension = ".mml";
 
     private static JsonSerializerOptions Options => ProjectJson.Options;
@@ -43,6 +44,9 @@ public sealed class ProjectFolder
 
     /// <summary>Songs as MML text (data/songs/&lt;key&gt;.mml).</summary>
     public SortedDictionary<string, string> Songs { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Sound effects as MML text with up to two tracks (data/sfx/&lt;key&gt;.mml).</summary>
+    public SortedDictionary<string, string> SoundEffects { get; } = new(StringComparer.Ordinal);
 
     /// <summary>Absolute path of a project-relative path.</summary>
     public string Resolve(string relativePath) =>
@@ -72,14 +76,8 @@ public sealed class ProjectFolder
         {
             folder.Audio = JsonSerializer.Deserialize<AudioData>(File.ReadAllText(audio), Options) ?? new AudioData();
         }
-        var songs = Path.Combine(folder.Root, SongFolder);
-        if (Directory.Exists(songs))
-        {
-            foreach (var file in Directory.GetFiles(songs, "*" + SongExtension).Order(StringComparer.Ordinal))
-            {
-                folder.Songs[Path.GetFileNameWithoutExtension(file)] = File.ReadAllText(file);
-            }
-        }
+        LoadTexts(Path.Combine(folder.Root, SongFolder), folder.Songs);
+        LoadTexts(Path.Combine(folder.Root, SoundEffectFolder), folder.SoundEffects);
         return folder;
     }
 
@@ -104,20 +102,38 @@ public sealed class ProjectFolder
         {
             File.WriteAllText(Path.Combine(Root, AudioFile), JsonSerializer.Serialize(Audio, Options) + "\n");
         }
-        var songs = Path.Combine(Root, SongFolder);
-        if (Songs.Count > 0 || Directory.Exists(songs))
+        SaveTexts(Path.Combine(Root, SongFolder), Songs);
+        SaveTexts(Path.Combine(Root, SoundEffectFolder), SoundEffects);
+    }
+
+    private static void LoadTexts(string directory, SortedDictionary<string, string> texts)
+    {
+        if (Directory.Exists(directory))
         {
-            Directory.CreateDirectory(songs);
-            foreach (var (key, text) in Songs)
+            foreach (var file in Directory.GetFiles(directory, "*" + SongExtension).Order(StringComparer.Ordinal))
             {
-                File.WriteAllText(Path.Combine(songs, key + SongExtension), text.EndsWith('\n') ? text : text + "\n");
+                texts[Path.GetFileNameWithoutExtension(file)] = File.ReadAllText(file);
             }
-            foreach (var stale in Directory.GetFiles(songs, "*" + SongExtension))
+        }
+    }
+
+    /// <summary>Writes one .mml file per entry and deletes .mml files of removed entries.</summary>
+    private static void SaveTexts(string directory, SortedDictionary<string, string> texts)
+    {
+        if (texts.Count == 0 && !Directory.Exists(directory))
+        {
+            return;
+        }
+        Directory.CreateDirectory(directory);
+        foreach (var (key, text) in texts)
+        {
+            File.WriteAllText(Path.Combine(directory, key + SongExtension), text.EndsWith('\n') ? text : text + "\n");
+        }
+        foreach (var stale in Directory.GetFiles(directory, "*" + SongExtension))
+        {
+            if (!texts.ContainsKey(Path.GetFileNameWithoutExtension(stale)))
             {
-                if (!Songs.ContainsKey(Path.GetFileNameWithoutExtension(stale)))
-                {
-                    File.Delete(stale);
-                }
+                File.Delete(stale);
             }
         }
     }
@@ -236,6 +252,7 @@ public sealed class ProjectFolder
             Lower = ToRows(map, map.Lower),
             Upper = ToRows(map, map.Upper),
             Events = map.Events.Count > 0 ? map.Events : null,
+            Music = map.Music.Mode == MapMusicMode.Keep ? null : map.Music,
         };
         return JsonSerializer.Serialize(dto, Options) + "\n";
     }
@@ -248,6 +265,7 @@ public sealed class ProjectFolder
         FromRows(dto.Lower, map, map.Lower, source);
         FromRows(dto.Upper, map, map.Upper, source);
         map.Events = dto.Events ?? [];
+        map.Music = dto.Music ?? new MapMusic();
         return map;
     }
 
@@ -309,5 +327,6 @@ public sealed class ProjectFolder
         public List<string>? Lower { get; set; }
         public List<string>? Upper { get; set; }
         public List<MapEvent>? Events { get; set; }
+        public MapMusic? Music { get; set; }
     }
 }

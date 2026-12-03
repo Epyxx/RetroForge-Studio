@@ -57,6 +57,16 @@ public static class DriverModel
     /// <summary>Ticks a note sounds before its key-off: duration · gate / 8, at least 1.</summary>
     public static int GateTicks(int duration, int gate) => Math.Max(1, duration * gate >> 3);
 
+    /// <summary>
+    /// Fade speed for APU_FADE: the music level falls from $FF00 by this much every 2 ms, so
+    /// the fade takes <paramref name="seconds"/>; voice volumes are scaled by level / 256.
+    /// </summary>
+    public static int FadeSpeed(double seconds) =>
+        (int)Math.Clamp(Math.Round(0xFF00 / (seconds * 500)), 1, 0xFFFF);
+
+    /// <summary>A volume while the music fades (level = high byte of the fade level).</summary>
+    public static int Faded(int volume, int level) => volume * level >> 8;
+
     /// <summary>Timer 0 steps (2 ms) the driver waits after setting EDL before echo writes start.</summary>
     public static int EchoWaitSteps(int delay) => delay == 0 ? 0 : delay * 8 + 1;
 }

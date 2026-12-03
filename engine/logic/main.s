@@ -25,7 +25,7 @@
 .import Chars_Load, Chars_Update, Chars_Draw
 .importzp pl_x, pl_y, map_index
 .import Text_Init, Text_Show, Text_Update
-.import Sound_Init, Sound_Update
+.import Sound_Init, Sound_Update, Sound_MapMusic
 .importzp text_state, pl_moving
 .import Events_Init, Events_Load, Events_Update, Events_Busy
 .exportzp req_map, req_x, req_y, req_facing, req_text, req_text_bank
@@ -120,6 +120,8 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         ; --- start map and player ---
         lda AssetStart + START_MAP
         jsr Map_Load
+        lda AssetStart + START_MAP
+        jsr Sound_MapMusic              ; uploads in the first frames
         jsr Events_Load
         jsr Chars_Load
         jsr Player_Init
@@ -252,6 +254,8 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
 
         lda req_map
         jsr Map_Load
+        lda req_map
+        jsr Sound_MapMusic
         jsr Events_Load
         jsr Chars_Load
         ldx req_x

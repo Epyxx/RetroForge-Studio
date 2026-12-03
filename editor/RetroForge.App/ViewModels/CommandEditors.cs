@@ -58,6 +58,9 @@ public static class CommandEditors
         MoveRoute c => new MoveRouteEditorViewModel(context, c.Steps, c),
         SetEventPosition c => new EventPositionEditorViewModel(context, c),
         FadeScreen c => new FadeEditorViewModel(context, c),
+        PlayMusic c => new PlayMusicEditorViewModel(context, c),
+        FadeOutMusic c => new FadeMusicEditorViewModel(context, c),
+        PlaySound c => new PlaySoundEditorViewModel(context, c),
         Comment c => new CommentEditorViewModel(context, c),
         _ => null,
     };
@@ -720,6 +723,82 @@ public sealed class FadeEditorViewModel(EventEditorContext context, FadeScreen c
     public decimal Frames { get; set; } = command.Frames;
 
     public override EventCommand Build() => new FadeScreen { Out = _out, Frames = (int)Frames };
+}
+
+// --- Sound ---------------------------------------------------------------------------------------
+
+public sealed class PlayMusicEditorViewModel : CommandEditorViewModel
+{
+    private string? _song;
+
+    public PlayMusicEditorViewModel(EventEditorContext context, PlayMusic command) : base(context, "Play music")
+    {
+        _song = command.Song;
+        Songs = [new Choice<string?>(null, "(stop the music)"), .. context.Folder.Songs.Keys.Select(k => new Choice<string?>(k, k))];
+    }
+
+    public IReadOnlyList<Choice<string?>> Songs { get; }
+
+    public Choice<string?>? Song
+    {
+        get => Find(Songs, _song);
+        set
+        {
+            if (value is not null)
+            {
+                _song = value.Value;
+                Validate();
+            }
+        }
+    }
+
+    public override string? Problem => _song is not null && !Context.Folder.Songs.ContainsKey(_song)
+        ? $"The song '{_song}' does not exist (data/songs)."
+        : null;
+
+    public override EventCommand Build() => new PlayMusic { Song = _song };
+}
+
+public sealed class FadeMusicEditorViewModel(EventEditorContext context, FadeOutMusic command) : CommandEditorViewModel(context, "Fade out music")
+{
+    public decimal Seconds { get; set; } = (decimal)Math.Clamp(command.Seconds, FadeOutMusic.MinSeconds, FadeOutMusic.MaxSeconds);
+
+    public decimal MinSeconds => (decimal)FadeOutMusic.MinSeconds;
+    public decimal MaxSeconds => (decimal)FadeOutMusic.MaxSeconds;
+
+    public override EventCommand Build() => new FadeOutMusic { Seconds = (double)Seconds };
+}
+
+public sealed class PlaySoundEditorViewModel : CommandEditorViewModel
+{
+    private string _sound;
+
+    public PlaySoundEditorViewModel(EventEditorContext context, PlaySound command) : base(context, "Play sound effect")
+    {
+        _sound = command.Sound;
+        Sounds = [.. context.Folder.SoundEffects.Keys.Select(k => new Choice<string>(k, k))];
+    }
+
+    public IReadOnlyList<Choice<string>> Sounds { get; }
+
+    public Choice<string>? Sound
+    {
+        get => Find(Sounds, _sound);
+        set
+        {
+            if (value is not null)
+            {
+                _sound = value.Value;
+                Validate();
+            }
+        }
+    }
+
+    public override string? Problem => Sounds.Count == 0
+        ? "The project has no sound effects yet (data/sfx)."
+        : Context.Folder.SoundEffects.ContainsKey(_sound) ? null : "Choose a sound effect.";
+
+    public override EventCommand Build() => new PlaySound { Sound = _sound };
 }
 
 public sealed class CommentEditorViewModel(EventEditorContext context, Comment command) : CommandEditorViewModel(context, "Comment")

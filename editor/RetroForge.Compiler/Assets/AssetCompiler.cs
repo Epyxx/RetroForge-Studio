@@ -34,6 +34,9 @@ public sealed class CompiledMap
     public required byte[] Collision { get; init; }
     /// <summary>Events and their scripts (set after all maps are known).</summary>
     public CompiledMapEvents? Events { get; set; }
+
+    /// <summary>Music when the map is entered: a song number, <see cref="AssetCompiler.MusicKeep"/> or <see cref="AssetCompiler.MusicStop"/>.</summary>
+    public int Music { get; init; } = AssetCompiler.MusicKeep;
 }
 
 /// <summary>Everything the engine needs from the project, as binary blobs plus metadata.</summary>
@@ -54,6 +57,9 @@ public sealed class CompiledAssets
 
     public IReadOnlyList<AssetBlob> Blobs { get; init; } = [];
 
+    /// <summary>Sound effect numbers for cursor, confirm and cancel (<see cref="AssetCompiler.NoSound"/> = silent).</summary>
+    public IReadOnlyList<int> SystemSounds { get; init; } = [AssetCompiler.NoSound, AssetCompiler.NoSound, AssetCompiler.NoSound];
+
     /// <summary>The sound driver and its data (set by the build pipeline).</summary>
     public Audio.CompiledAudio? Audio { get; set; }
 
@@ -61,7 +67,8 @@ public sealed class CompiledAssets
     public IEnumerable<AssetBlob> AudioBlobs() => Audio is null
         ? []
         : [new AssetBlob(RetroForge.Compiler.Audio.AudioCompiler.IplBlobName, Audio.IplStream),
-           .. Audio.Uploads.Select((u, i) => new AssetBlob(Invariant($"audio_up{i}"), u.Data))];
+           .. Audio.Uploads.Select((u, i) => new AssetBlob(Invariant($"audio_up{i}"), u.Data)),
+           .. Audio.SongImages.Select((s, i) => new AssetBlob(Invariant($"song{i}"), s))];
 
     private static string Invariant(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
 
@@ -95,6 +102,12 @@ public static class AssetCompiler
     {
         var project = folder.Project;
         var errorCount = errors.Count;
+        int[] systemSounds =
+        [
+            SoundNumber(folder, folder.Audio.SystemSounds.Cursor, "The cursor sound", errors),
+            SoundNumber(folder, folder.Audio.SystemSounds.Confirm, "The confirm sound", errors),
+            SoundNumber(folder, folder.Audio.SystemSounds.Cancel, "The cancel sound", errors),
+        ];
         if (folder.Maps.Count == 0)
         {
             errors.Add("The project has no maps.");
@@ -138,7 +151,11 @@ public static class AssetCompiler
             var collision = BuildCollision(map, tileset.Tileset, tileset.MetatileCount, key, errors);
             if (collision is not null)
             {
-                maps.Add(new CompiledMap { Index = maps.Count, Key = key, Map = map, Tileset = tileset, Collision = collision });
+                maps.Add(new CompiledMap
+                {
+                    Index = maps.Count, Key = key, Map = map, Tileset = tileset, Collision = collision,
+                    Music = MusicCode(folder, key, map.Music, errors),
+                });
             }
         }
 
@@ -266,7 +283,51 @@ public static class AssetCompiler
             StartFacing = start.Facing,
             Blobs = blobs,
             UnpackedBytes = unpacked,
+            SystemSounds = systemSounds,
         };
+    }
+
+    public const int MusicKeep = 0xFFFF;
+    public const int MusicStop = 0xFFFE;
+    public const int NoSound = 0xFF;
+
+    /// <summary>Song number of a key (position among the project's songs), or -1.</summary>
+    public static int SongNumber(ProjectFolder folder, string? key) =>
+        key is null ? -1 : folder.Songs.Keys.ToList().IndexOf(key);
+
+    /// <summary>Sound effect number of a key (position among the project's sound effects), or -1.</summary>
+    public static int EffectNumber(ProjectFolder folder, string? key) =>
+        key is null ? -1 : folder.SoundEffects.Keys.ToList().IndexOf(key);
+
+    private static int MusicCode(ProjectFolder folder, string mapKey, MapMusic music, ICollection<string> errors)
+    {
+        switch (music.Mode)
+        {
+            case MapMusicMode.Stop:
+                return MusicStop;
+            case MapMusicMode.Play when SongNumber(folder, music.Song) is var number and >= 0:
+                return number;
+            case MapMusicMode.Play:
+                errors.Add($"Map {mapKey}: the music '{music.Song}' does not exist in {ProjectFolder.SongFolder}.");
+                return MusicKeep;
+            default:
+                return MusicKeep;
+        }
+    }
+
+    private static int SoundNumber(ProjectFolder folder, string? key, string what, ICollection<string> errors)
+    {
+        if (key is null)
+        {
+            return NoSound;
+        }
+        var number = EffectNumber(folder, key);
+        if (number < 0)
+        {
+            errors.Add($"{what} '{key}' does not exist in {ProjectFolder.SoundEffectFolder}.");
+            return NoSound;
+        }
+        return number;
     }
 
     private static CompiledTileset? CompileTileset(ProjectFolder folder, string key, Tileset tileset, int index,
@@ -386,7 +447,7 @@ public static class AssetCompiler
         Line("; Asset data for the engine (see engine/include/assets.inc).");
         Line("");
         Line(".export AssetMapCount, AssetMapTable, AssetTilesetTable, AssetCharsetTable, AssetPlayerInfo, AssetStart, AssetText");
-        Line(".export AssetVmCost, AssetAudio, AssetAudioUploads");
+        Line(".export AssetVmCost, AssetAudio, AssetAudioUploads, AssetSongs, AssetSongAddress, AssetSystemSounds");
         foreach (var group in placements.GroupBy(p => p.Bank).OrderBy(g => g.Key))
         {
             Line("");
@@ -417,6 +478,7 @@ public static class AssetCompiler
             Line(Invariant($"        .faraddr Blob_map{map.Index}_lower, Blob_map{map.Index}_upper, Blob_map{map.Index}_collision"));
             Line(Invariant($"        .faraddr Blob_map{map.Index}_events"));
             Line(Invariant($"        .addr MapCharsets{map.Index}"));
+            Line(Invariant($"        .word ${map.Music:X4}                   ; music"));
         }
         foreach (var map in assets.Maps)
         {
@@ -481,6 +543,17 @@ public static class AssetCompiler
             Line("NoAudio:");
             Line("        .word 0, $FFC0");
         }
+        var songImages = assets.Audio?.SongImages ?? [];
+        Line(Invariant($"AssetSongAddress: .word ${assets.Audio?.Plan.SongAddress ?? 0:X4}   ; ARAM address of the song being played"));
+        Line("AssetSongs:                     ; count, then far address and size per song");
+        Line(Invariant($"        .word {songImages.Count}"));
+        for (var i = 0; i < songImages.Count; i++)
+        {
+            Line(Invariant($"        .faraddr Blob_song{i}"));
+            Line(Invariant($"        .word {songImages[i].Length}"));
+        }
+        Line("AssetSystemSounds:              ; cursor, confirm, cancel ($FF = none)");
+        Line("        .byte " + string.Join(", ", assets.SystemSounds.Select(n => Invariant($"${n:X2}"))));
         Line("AssetVmCost:                    ; VmCosts.EngineTable (units of 16 master clocks)");
         var costs = VmCosts.EngineTable();
         Line("        .word " + string.Join(", ", Enumerable.Range(0, costs.Length / 2)

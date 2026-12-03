@@ -21,13 +21,19 @@
 ; commands up to the next note or rest (format: SequenceCompiler.cs). Key-offs
 ; of a tick are written first, then key-ons, 2 Ts apart (sound cautions). The
 ; arithmetic is mirrored in DriverModel.cs.
+;
+; Sound effects play on voices 6 and 7 (tracks 6 and 7), each with its own tempo
+; counter. A new effect takes a free effect voice, else the one with the lower
+; priority if that is not higher than its own. Music fades by scaling the volumes
+; of voices 0-5.
 
         .include "spc.inc"
         .include "../include/apu_protocol.inc"
 
-DRIVER_VERSION  = 3
+DRIVER_VERSION  = 4
 SONG_VERSION    = 1
-TRACKS          = 6
+TRACKS          = 6             ; music tracks (voices 0-5)
+ALL_TRACKS      = 8             ; plus the two effect tracks (voices 6-7)
 TIMER_DIVIDER   = 16            ; 8 kHz / 16 = 500 Hz
 FL_ACTIVE       = $01           ; track flags
 FL_SLUR         = $02           ; the next note is held into the one after it
@@ -58,21 +64,33 @@ instbase        = $21           ; instrument table (word)
 key             = $23           ; MIDI note of the note
 evoll           = $24           ; echo volume after the echo wait
 evolr           = $25
-; per-track values, TRACKS bytes each, indexed by X = track
+; per-track values, ALL_TRACKS bytes each, indexed by X = track
 T_PTRL          = $30           ; read position
-T_PTRH          = $36
-T_WAITL         = $3C           ; ticks until the next command
-T_WAITH         = $42
-T_OFFL          = $48           ; ticks until key-off (0 = none)
-T_OFFH          = $4E
-T_DURL          = $54           ; current length
-T_DURH          = $5A
-T_INST          = $60
-T_VOL           = $66
-T_PAN           = $6C
-T_GATE          = $72
-T_FLAGS         = $78
-T_LSP           = $7E           ; loop depth 0-4
+T_PTRH          = $38
+T_WAITL         = $40           ; ticks until the next command
+T_WAITH         = $48
+T_OFFL          = $50           ; ticks until key-off (0 = none)
+T_OFFH          = $58
+T_DURL          = $60           ; current length
+T_DURH          = $68
+T_INST          = $70
+T_VOL           = $78
+T_PAN           = $80
+T_GATE          = $88
+T_FLAGS         = $90
+T_LSP           = $98           ; loop depth 0-4
+T_VL            = $A0           ; volume of the last attack (left, right), for fades
+T_VR            = $A8
+; effect voices 6 and 7 (index = track - 6)
+E_PRIO          = $B0           ; priority of the playing effect
+E_TEMPOL        = $B2           ; tempo value
+E_TEMPOH        = $B4
+E_ACCL          = $B6           ; tempo counter
+E_ACCH          = $B8
+fade            = $BA           ; music volume while fading, high byte = factor (word)
+fadespeed       = $BC           ; subtracted every 2 ms (word)
+fading          = $BE           ; non-zero while the music fades out
+eprio           = $BF           ; priority of the effect being started
 
         .org $0200
 Start:
@@ -118,6 +136,7 @@ Ack:
 
 Commands:
         .word Ack, CmdPing, CmdTone, CmdKeyOff, CmdAddress, CmdUpload, CmdIpl, CmdPlay, CmdStop
+        .word CmdSfx, CmdFade
 
 CmdPing:
         mov CPUIO1, #DRIVER_VERSION
@@ -253,6 +272,20 @@ CmdPlay:
         mov a, #FL_ACTIVE
 @unused:
         mov T_FLAGS+x, a
+        call ResetTrack
+        inc x
+        cmp x, #TRACKS
+        bne @track
+        mov tacc, #0
+        mov tacc+1, #0
+        mov tick, #0
+        mov tick+1, #0
+        mov playing, #1
+        call Tick
+        jmp !Ack
+
+; Defaults of track X before its first command (keeps the read position and the flags).
+ResetTrack:
         mov a, #1
         mov T_WAITL+x, a
         mov a, #48
@@ -270,23 +303,136 @@ CmdPlay:
         mov T_PAN+x, a
         mov a, #8
         mov T_GATE+x, a
-        inc x
-        cmp x, #TRACKS
-        bne @track
-        mov tacc, #0
-        mov tacc+1, #0
-        mov tick, #0
-        mov tick+1, #0
-        mov playing, #1
-        call Tick
-        jmp !Ack
+        ret
 
 CmdStop:
         call StopSong
         jmp !Ack
 
+; CPUIO1/2 = fade speed: the music volume falls by this much (of $FF00) every 2 ms,
+; then the song stops.
+CmdFade:
+        mov a, playing
+        beq @done
+        mov fadespeed, CPUIO1
+        mov fadespeed+1, CPUIO2
+        mov a, fading
+        bne @done
+        mov fade, #$00
+        mov fade+1, #$FF
+        mov fading, #1
+@done:  jmp !Ack
+
+; CPUIO1 = effect number. LayoutEffects: count, then one address per effect; an effect
+; starts with priority, tempo value (word) and the addresses of its 1 or 2 tracks.
+CmdSfx:
+        mov a, !LayoutEffects
+        mov rp, a
+        mov a, !LayoutEffects+1
+        mov rp+1, a
+        mov a, CPUIO1
+        mov tmp, a
+        mov y, #0
+        cmp a, [rp]+y
+        bcc @known
+        jmp !Ack                ; no such effect
+@known: asl a
+        inc a
+        mov y, a
+        mov a, [rp]+y
+        mov tmp+2, a
+        inc y
+        mov a, [rp]+y
+        mov rp+1, a
+        mov rp, tmp+2           ; rp = the effect
+        mov y, #0
+        mov a, [rp]+y
+        mov eprio, a
+        mov y, #5
+        mov a, [rp]+y
+        inc y
+        or a, [rp]+y
+        beq @one
+        ; two tracks: both effect voices must be free or play nothing more important
+        mov x, #6
+        call Available
+        bcs @done
+        mov x, #7
+        call Available
+        bcs @done
+        mov x, #6
+        mov y, #3
+        call StartEffect
+        mov x, #7
+        mov y, #5
+        call StartEffect
+        jmp !Ack
+@one:   mov x, #6
+        mov a, T_FLAGS+6
+        and a, #FL_ACTIVE
+        beq @start
+        mov x, #7
+        mov a, T_FLAGS+7
+        and a, #FL_ACTIVE
+        beq @start
+        mov x, #6               ; both busy: the one with the lower priority
+        mov a, E_PRIO
+        cmp a, E_PRIO+1
+        bcc @lower
+        beq @lower
+        mov x, #7
+@lower: call Available
+        bcs @done
+@start: mov y, #3
+        call StartEffect
+@done:  jmp !Ack
+
+; Carry clear if effect voice X is free or plays nothing more important than eprio.
+Available:
+        mov a, T_FLAGS+x
+        and a, #FL_ACTIVE
+        beq @yes
+        mov a, eprio
+        cmp a, E_PRIO-6+x       ; carry set: new priority >= playing one
+        bcc @no
+@yes:   clrc
+        ret
+@no:    setc
+        ret
+
+; Start the effect track whose address is at rp+Y on voice X (6 or 7) and play its first tick.
+StartEffect:
+        mov a, [rp]+y
+        mov T_PTRL+x, a
+        inc y
+        mov a, [rp]+y
+        mov T_PTRH+x, a
+        mov a, #FL_ACTIVE
+        mov T_FLAGS+x, a
+        call ResetTrack
+        mov a, eprio
+        mov E_PRIO-6+x, a
+        mov y, #1
+        mov a, [rp]+y
+        mov E_TEMPOL-6+x, a
+        inc y
+        mov a, [rp]+y
+        mov E_TEMPOH-6+x, a
+        mov a, #0
+        mov E_ACCL-6+x, a
+        mov E_ACCH-6+x, a
+        movw ya, rp             ; EffectTick reads with rp
+        push a
+        push y
+        call EffectTick
+        pop y
+        pop a
+        movw rp, ya
+        ret
+
 StopSong:
         mov playing, #0
+        mov fading, #0
         mov x, #0
         mov a, #0
 @tracks:
@@ -380,8 +526,22 @@ TimerStep:
         decw echowait
         bne @tempo
         call EchoStart
-@tempo: mov a, playing
-        beq @done
+@tempo: mov a, fading
+        beq @music
+        setc
+        mov a, fade
+        sbc a, fadespeed
+        mov fade, a
+        mov a, fade+1
+        sbc a, fadespeed+1
+        mov fade+1, a
+        bcc @faded
+        bne @scale
+@faded: call StopSong           ; faded out
+        bra @effects
+@scale: call FadeVolumes
+@music: mov a, playing
+        beq @effects
         clrc
         mov a, tacc
         adc a, tempo
@@ -389,9 +549,70 @@ TimerStep:
         mov a, tacc+1
         adc a, tempo+1
         mov tacc+1, a
-        bcc @done
+        bcc @effects
         call Tick
+@effects:
+        mov x, #6
+        call EffectStep
+        mov x, #7
+        ; fall through
+
+; Tempo counter of effect track X; plays a tick on each carry.
+EffectStep:
+        mov a, T_FLAGS+x
+        and a, #FL_ACTIVE
+        beq @done
+        clrc
+        mov a, E_ACCL-6+x
+        adc a, E_TEMPOL-6+x
+        mov E_ACCL-6+x, a
+        mov a, E_ACCH-6+x
+        adc a, E_TEMPOH-6+x
+        mov E_ACCH-6+x, a
+        bcc @done
+        call EffectTick
 @done:  ret
+
+; One tick of effect track X (6 or 7).
+EffectTick:
+        mov kon, #0
+        mov kof, #0
+        mov track, x
+        mov a, x
+        xcn a
+        mov vbase, a
+        mov a, #$40
+        cmp x, #7
+        bne @bit
+        mov a, #$80
+@bit:   mov bit, a
+        call TrackTick
+        call WriteKeys
+EffectDone:                     ; tests watch this point (kon, voices 6 and 7)
+        ret
+
+; Music volumes of voices 0-5 scaled by the fade factor.
+FadeVolumes:
+        mov x, #0
+@voice: mov a, T_FLAGS+x
+        and a, #FL_ACTIVE
+        beq @next
+        mov a, x
+        xcn a
+        mov DSPADDR, a          ; DSP_VOLL of the voice
+        mov a, T_VL+x
+        mov y, fade+1
+        mul ya
+        mov DSPDATA, y
+        inc DSPADDR             ; DSP_VOLR
+        mov a, T_VR+x
+        mov y, fade+1
+        mul ya
+        mov DSPDATA, y
+@next:  inc x
+        cmp x, #TRACKS
+        bne @voice
+        ret
 
 Tick:
         mov kon, #0
@@ -408,6 +629,13 @@ Tick:
         inc x
         cmp x, #TRACKS
         bne @track
+        call WriteKeys
+TickDone:                       ; tests watch this point (tick, kon, kof, DSP registers)
+        incw tick
+        ret
+
+; Key-offs of the tick, then its key-ons, 2 Ts apart (sound cautions).
+WriteKeys:
         mov a, kof
         beq @on
         mov DSPADDR, #DSP_KOFF
@@ -416,13 +644,11 @@ Tick:
         mov DSPADDR, #DSP_KOFF
         mov DSPDATA, #0
 @on:    mov a, kon
-        beq TickDone
+        beq @done
         call Wait2Ts
         mov DSPADDR, #DSP_KON
         mov DSPDATA, kon
-TickDone:                       ; tests watch this point (tick, kon, kof, DSP registers)
-        incw tick
-        ret
+@done:  ret
 
 ; One tick of track X (= track).
 TrackTick:
@@ -536,10 +762,19 @@ SeqSlur:
         jmp !NextCommand
 
 SeqTempo:
+        mov x, track
+        cmp x, #TRACKS
+        bcs @effect
         call Fetch
         mov tempo, a
         call Fetch
         mov tempo+1, a
+        jmp !NextCommand
+@effect:
+        call Fetch              ; an effect's own tempo
+        mov E_TEMPOL-6+x, a
+        call Fetch
+        mov E_TEMPOH-6+x, a
         jmp !NextCommand
 
 ; Loop stacks: LoopAddrL/H and LoopCount at track * 4 + depth.
@@ -631,7 +866,10 @@ TrackEnd:
         mov a, #0
         mov T_FLAGS+x, a
         or kof, bit             ; a held note ends with the track
-        ret
+        cmp x, #TRACKS
+        bcc @done
+        mov E_PRIO-6+x, a       ; an effect voice is free again
+@done:  ret
 
 RestEvent:
         mov x, track
@@ -865,7 +1103,22 @@ CalcVolume:
         mov a, y
         rol a
         mov tmp+1, a
-        ret
+        mov T_VR+x, a
+        mov a, tmp
+        mov T_VL+x, a
+        cmp x, #TRACKS          ; music while fading: scaled by the fade factor
+        bcs @done
+        mov a, fading
+        beq @done
+        mov a, tmp
+        mov y, fade+1
+        mul ya
+        mov tmp, y
+        mov a, tmp+1
+        mov y, fade+1
+        mul ya
+        mov tmp+1, y
+@done:  ret
 
 ; 16384 * 2^(i/12) and the step to the next semitone (DriverModel.SemitoneTable).
 PitchTable:
@@ -928,8 +1181,8 @@ LayoutSongs:            .word 0         ; song data
 LayoutEffects:          .word 0         ; sound effect data
 
 ; Loop stacks: 4 levels per track (address after the loop start, passes left).
-LoopAddrL:              .res TRACKS * 4
-LoopAddrH:              .res TRACKS * 4
-LoopCount:              .res TRACKS * 4
+LoopAddrL:              .res ALL_TRACKS * 4
+LoopAddrH:              .res ALL_TRACKS * 4
+LoopCount:              .res ALL_TRACKS * 4
 
 DriverEnd:

@@ -29,7 +29,12 @@ public sealed record AnchorChoice(int X, int Y, string Title)
     public override string ToString() => Title;
 }
 
-/// <summary>Name, size (with resize anchor) and tileset of a new or existing map.</summary>
+public sealed record MusicChoice(MapMusicMode Mode, string? Song, string Title)
+{
+    public override string ToString() => Title;
+}
+
+/// <summary>Name, size (with resize anchor), tileset and music of a new or existing map.</summary>
 public sealed class MapPropertiesViewModel : ViewModelBase
 {
     private string _name;
@@ -37,10 +42,23 @@ public sealed class MapPropertiesViewModel : ViewModelBase
     private decimal _height;
     private TilesetChoice? _tileset;
     private AnchorChoice _anchor;
+    private MusicChoice _music;
 
     public MapPropertiesViewModel(string dialogTitle, string name, int width, int height,
-        IReadOnlyList<TilesetChoice> tilesets, string? tilesetKey, bool isNewMap)
+        IReadOnlyList<TilesetChoice> tilesets, string? tilesetKey, bool isNewMap,
+        MapMusic? music = null, IEnumerable<string>? songs = null)
     {
+        MusicChoices =
+        [
+            new(MapMusicMode.Keep, null, "(keep the music that plays)"),
+            new(MapMusicMode.Stop, null, "(stop the music)"),
+            .. (songs ?? []).Select(song => new MusicChoice(MapMusicMode.Play, song, song)),
+        ];
+        music ??= new MapMusic();
+        _music = MusicChoices.FirstOrDefault(c => c.Mode == music.Mode && (c.Mode != MapMusicMode.Play || c.Song == music.Song))
+                 ?? (music.Mode == MapMusicMode.Play
+                     ? new MusicChoice(MapMusicMode.Play, music.Song, $"{music.Song} (missing)")
+                     : MusicChoices[0]);
         DialogTitle = dialogTitle;
         _name = name;
         _width = width;
@@ -67,6 +85,17 @@ public sealed class MapPropertiesViewModel : ViewModelBase
     public IReadOnlyList<TilesetChoice> Tilesets { get; }
 
     public IReadOnlyList<AnchorChoice> AnchorChoices => Anchors;
+
+    public IReadOnlyList<MusicChoice> MusicChoices { get; }
+
+    public MusicChoice SelectedMusic
+    {
+        get => _music;
+        set => SetField(ref _music, value ?? _music);
+    }
+
+    /// <summary>The music setting the dialog ends with.</summary>
+    public MapMusic Music => new() { Mode = _music.Mode, Song = _music.Mode == MapMusicMode.Play ? _music.Song : null };
 
     public string Name
     {

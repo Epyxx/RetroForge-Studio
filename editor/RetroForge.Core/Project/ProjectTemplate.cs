@@ -46,6 +46,10 @@ public static class ProjectTemplate
         {
             created.Songs[key] = song;
         }
+        foreach (var (key, effect) in folder.SoundEffects)
+        {
+            created.SoundEffects[key] = effect;
+        }
         created.Project.Name = name;
         created.Project.Header.Title = RomTitle(name);
         created.Save();

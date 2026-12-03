@@ -25,4 +25,6 @@ APU_UPLOAD      = $05   ; ports 1-2 = byte count, then the data steps
 APU_IPL         = $06   ; the driver jumps back to the IPL ROM (complete reload)
 APU_PLAY        = $07   ; play the song at the driver's song address from its start
 APU_STOP        = $08   ; stop the song (voices 0-5 off, echo off)
-APU_COMMANDS    = $09
+APU_SFX         = $09   ; port 1 = sound effect number (voices 6-7)
+APU_FADE        = $0A   ; ports 1-2 = fade speed: the music fades out, then stops
+APU_COMMANDS    = $0B

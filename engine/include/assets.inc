@@ -11,7 +11,7 @@ RF_ASSETS_INC = 1
 
 .global AssetMapCount, AssetMapTable, AssetTilesetTable, AssetCharsetTable, AssetPlayerInfo, AssetStart, AssetText
 .global AssetVmCost
-.global AssetAudio, AssetAudioUploads
+.global AssetAudio, AssetAudioUploads, AssetSongs, AssetSongAddress, AssetSystemSounds
 
 ; AssetAudio: far address of the sound driver in IPL ROM data blocks (length, address, data).
 ; AssetAudioUploads (bank $80): word count, then per block:
@@ -20,11 +20,22 @@ AUDIO_UP_LENGTH     = 2     ; word
 AUDIO_UP_DATA       = 4     ; far address
 AUDIO_UP_SIZE       = 7
 
+; AssetSongAddress: word, ARAM address the engine uploads a song to before it plays it.
+; AssetSongs (bank $80): word count, then per song (already placed for that address):
+SONG_DATA           = 0     ; far address
+SONG_SIZE           = 3     ; word
+SONG_ENTRY_SIZE     = 5
+; AssetSystemSounds (bank $80): sound effect numbers, $FF = none
+SYSSND_CURSOR       = 0
+SYSSND_CONFIRM      = 1
+SYSSND_CANCEL       = 2
+SOUND_NONE          = $FF
+
 ; AssetVmCost (bank $80): event VM costs in units of 16 master clocks (VmCosts.cs).
 ; Words indexed by opcode, then the extra charges of expensive variants.
-VMCOST_MULTIPLY     = $1E
-VMCOST_DIVIDE       = $20
-VMCOST_RANDOM       = $22
+VMCOST_MULTIPLY     = $24
+VMCOST_DIVIDE       = $26
+VMCOST_RANDOM       = $28
 
 ; AssetMapCount: word. AssetMapTable: one word address per map index,
 ; pointing to a map descriptor:
@@ -37,6 +48,9 @@ MAPINFO_UPPER       = 11    ; far address, RFLZ
 MAPINFO_COLLISION   = 14    ; far address, RFLZ: blocked edges per cell (up 1, right 2, down 4, left 8)
 MAPINFO_EVENTS      = 17    ; far address: event blob (EventLayout in Compiler/Events/Bytecode.cs), not compressed
 MAPINFO_CHARSETS    = 20    ; word address (bank $80): word count, then per map-local charset its index in AssetCharsetTable
+MAPINFO_MUSIC       = 22    ; word: song number, MUSIC_KEEP or MUSIC_STOP
+MUSIC_KEEP          = $FFFF
+MUSIC_STOP          = $FFFE
 
 ; AssetCharsetTable: one word address per event charset, pointing to:
 CSINFO_FRAMES       = 0     ; far address: 12 frames (direction × 3 + frame) × 256 bytes, 4 rows of 2 tiles each

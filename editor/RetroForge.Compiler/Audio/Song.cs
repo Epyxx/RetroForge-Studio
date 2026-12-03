@@ -13,6 +13,7 @@ public sealed class Song
     public const int TicksPerQuarter = 48;
     public const int TicksPerWhole = TicksPerQuarter * 4;
     public const int MaxTracks = 6;
+    public const int MaxEffectTracks = 2;
 
     /// <summary>Lowest and highest note the sequence format holds (C0 and B7 as MIDI notes).</summary>
     public const int LowestNote = 12;
@@ -24,6 +25,9 @@ public sealed class Song
     public double Tempo { get; set; } = 120;
 
     public SongEcho Echo { get; set; } = new();
+
+    /// <summary>Sound effects only: a new effect replaces a playing one of no higher priority (0-255).</summary>
+    public int Priority { get; set; }
 
     /// <summary>The tracks that occur in the MML, ordered by number (1-6).</summary>
     public List<SongTrack> Tracks { get; } = [];

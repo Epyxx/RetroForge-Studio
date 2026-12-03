@@ -29,6 +29,9 @@ public sealed class CompiledAudio
     public required IReadOnlyList<AramBlock> Uploads { get; init; }
 
     public required AramPlan Plan { get; init; }
+
+    /// <summary>The songs for ROM, each relocated to the song address (the engine uploads one at a time).</summary>
+    public IReadOnlyList<byte[]> SongImages { get; init; } = [];
 }
 
 /// <summary>Sound data for <see cref="AudioCompiler.Compile"/>.</summary>
@@ -43,11 +46,14 @@ public sealed record AudioInput
     /// <summary>Echo delay reserved in ARAM (EDL).</summary>
     public int EchoDelay { get; init; }
 
-    /// <summary>Room for the song being played: the size of the largest song.</summary>
-    public int SongBytes { get; init; }
-
-    /// <summary>A song uploaded at boot to the song address (tests; songs per map follow later).</summary>
+    /// <summary>A song uploaded at boot to the song address (tests).</summary>
     public CompiledSong? BootSong { get; init; }
+
+    /// <summary>The songs the engine can play (number = position).</summary>
+    public IReadOnlyList<CompiledSong> Songs { get; init; } = [];
+
+    /// <summary>The sound effects (number = position); they stay in ARAM.</summary>
+    public IReadOnlyList<CompiledSong> Effects { get; init; } = [];
 }
 
 /// <summary>
@@ -99,12 +105,14 @@ public static class AudioCompiler
         var main = blocks.FirstOrDefault(b => b.Address <= start && start < b.End) ?? blocks[0];
         var driverEnd = driver.Symbols.TryGetValue("DriverEnd", out var end) ? end : main.End;
         var samples = input.Samples ?? [TestTone()];
+        var effects = SequenceCompiler.EffectTable(input.Effects);
         var plan = AramPlanner.Plan(blocks, driverEnd, new AramContent
         {
             Samples = samples,
             InstrumentCount = input.InstrumentTable.Length / InstrumentCompiler.EntrySize,
             EchoDelay = input.EchoDelay,
-            SongBytes = Math.Max(input.SongBytes, input.BootSong?.Size ?? 0),
+            SongBytes = Math.Max(input.Songs.Select(s => s.Size).DefaultIfEmpty(0).Max(), input.BootSong?.Size ?? 0),
+            SoundEffectBytes = effects.Size,
         });
         foreach (var error in plan.Errors)
         {
@@ -152,6 +160,7 @@ public static class AudioCompiler
             uploads.Add(new AramBlock("instrument table", plan.InstrumentAddress, input.InstrumentTable));
         }
         uploads.AddRange(samples.Select((sample, i) => new AramBlock($"sample {i}", plan.SampleAddresses[i], sample.Data)));
+        uploads.Add(new AramBlock("sound effects", plan.SoundEffectAddress, effects.Relocate(plan.SoundEffectAddress)));
         if (input.BootSong is { } song)
         {
             uploads.Add(new AramBlock("song", plan.SongAddress, song.Relocate(plan.SongAddress)));
@@ -164,6 +173,7 @@ public static class AudioCompiler
             IplStream = IplStream(blocks, start),
             Uploads = uploads,
             Plan = plan,
+            SongImages = [.. input.Songs.Select(s => s.Relocate(plan.SongAddress))],
         };
     }
 

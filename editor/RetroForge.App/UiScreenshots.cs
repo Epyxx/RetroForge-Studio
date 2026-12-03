@@ -52,6 +52,9 @@ internal static class UiScreenshots
         await Show(new CommandEditorWindow { DataContext = route }, eventWindow, folder, "page_route");
         await Show(new CommandPickerWindow(), eventWindow, folder, "command_picker");
         await Show(new NamesWindow { DataContext = new NamesViewModel(dialog.Context.System) }, main, folder, "names");
+        var properties = new MapPropertiesViewModel("Map properties", map.Name, map.Width, map.Height,
+            [new TilesetChoice(map.Tileset, map.Tileset)], map.Tileset, isNewMap: false, map.Music, dialog.Context.Folder.Songs.Keys);
+        await Show(new MapPropertiesWindow { DataContext = properties }, main, folder, "map_properties");
         eventWindow.Close();
         return true;
     }
@@ -149,6 +152,9 @@ internal static class UiScreenshots
         new MoveRoute { Target = EventTarget.Player, Steps = [MoveStep.Up, MoveStep.Up, MoveStep.TurnLeft], Skippable = true },
         new SetEventPosition { X = 4, Y = 6 },
         new FadeScreen(),
+        new PlayMusic { Song = context.Folder.Songs.Keys.FirstOrDefault() },
+        new FadeOutMusic { Seconds = 1.5 },
+        new PlaySound { Sound = context.Folder.SoundEffects.Keys.FirstOrDefault() ?? string.Empty },
         new Comment { Text = "A note for the developer." },
     ];
 

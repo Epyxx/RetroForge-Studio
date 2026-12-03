@@ -41,6 +41,12 @@ public static class Op
     public const byte Erase = 0x1A;
     /// <summary>out8 (1 = to black), frames8.</summary>
     public const byte Fade = 0x1C;
+    /// <summary>song8 (<see cref="StopMusic"/> = stop the music).</summary>
+    public const byte PlayMusic = 0x1E;
+    /// <summary>speed16 (driver fade speed, see DriverModel.FadeSpeed).</summary>
+    public const byte FadeMusic = 0x20;
+    /// <summary>effect8.</summary>
+    public const byte PlaySound = 0x22;
 
     public const byte TargetPlayer = 0xFF;
     public const byte TargetThis = 0xFE;
@@ -49,6 +55,7 @@ public static class Op
     public const byte MoveWait = 0x04;
     public const byte KeepFacing = 0xFF;
     public const byte NoCancel = 0xFF;
+    public const byte StopMusic = 0xFF;
 }
 
 /// <summary>Condition types after <see cref="Op.JumpIfNot"/>.</summary>
@@ -253,6 +260,19 @@ public static class EventDisassembler
                 text = Inv($"fade {(fadeOut ? "out" : "in")} {blob[pc++]}");
                 break;
             }
+            case Op.PlayMusic:
+            {
+                var song = blob[pc++];
+                text = song == Op.StopMusic ? "music stop" : Inv($"music {song}");
+                break;
+            }
+            case Op.FadeMusic:
+                text = Inv($"fade music {blob[pc] | blob[pc + 1] << 8}");
+                pc += 2;
+                break;
+            case Op.PlaySound:
+                text = Inv($"sound {blob[pc++]}");
+                break;
             default:
                 throw new InvalidDataException($"Unknown opcode ${op:X2} at {at:X4}.");
         }
