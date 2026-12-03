@@ -45,6 +45,9 @@ public sealed record AudioInput
 
     /// <summary>Room for the song being played: the size of the largest song.</summary>
     public int SongBytes { get; init; }
+
+    /// <summary>A song uploaded at boot to the song address (tests; songs per map follow later).</summary>
+    public CompiledSong? BootSong { get; init; }
 }
 
 /// <summary>
@@ -101,7 +104,7 @@ public static class AudioCompiler
             Samples = samples,
             InstrumentCount = input.InstrumentTable.Length / InstrumentCompiler.EntrySize,
             EchoDelay = input.EchoDelay,
-            SongBytes = input.SongBytes,
+            SongBytes = Math.Max(input.SongBytes, input.BootSong?.Size ?? 0),
         });
         foreach (var error in plan.Errors)
         {
@@ -149,6 +152,10 @@ public static class AudioCompiler
             uploads.Add(new AramBlock("instrument table", plan.InstrumentAddress, input.InstrumentTable));
         }
         uploads.AddRange(samples.Select((sample, i) => new AramBlock($"sample {i}", plan.SampleAddresses[i], sample.Data)));
+        if (input.BootSong is { } song)
+        {
+            uploads.Add(new AramBlock("song", plan.SongAddress, song.Relocate(plan.SongAddress)));
+        }
         return new CompiledAudio
         {
             Driver = driver,

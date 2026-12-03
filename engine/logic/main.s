@@ -168,6 +168,13 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         lda #$FFFF                      ; BG3 V = -1 (see Camera_Compute)
         sta shadow_bg_scroll + 10
         A8
+        ; Start the first frame at the beginning of a vblank, so it gets a whole frame
+        ; (an earlier NMI would find it unfinished and count a lag frame).
+:       lda HVBJOY                      ; bit 7: in vblank
+        bmi :-
+:       lda HVBJOY
+        bpl :-
+        lda RDNMI                       ; clear the vblank flag: the first NMI comes a frame later
         lda #$81                        ; NMI + auto-joypad read
         sta NMITIMEN
         A16

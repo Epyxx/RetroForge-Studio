@@ -14,16 +14,65 @@
 ; DSP start (sound cautions): soft reset + mute first, all voices
 ; keyed off, echo off (FLG echo writes disabled AND echo volume 0), then reset
 ; and mute are released.
+;
+; Sequencer: timer 0 counts every 2 ms; each step adds the song's tempo value to
+; a 16-bit counter and every carry plays one tick. Per tick each of the six
+; tracks (voices 0-5) counts down its key-off and its wait and then reads
+; commands up to the next note or rest (format: SequenceCompiler.cs). Key-offs
+; of a tick are written first, then key-ons, 2 Ts apart (sound cautions). The
+; arithmetic is mirrored in DriverModel.cs.
 
         .include "spc.inc"
         .include "../include/apu_protocol.inc"
 
-DRIVER_VERSION  = 2
+DRIVER_VERSION  = 3
+SONG_VERSION    = 1
+TRACKS          = 6
+TIMER_DIVIDER   = 16            ; 8 kHz / 16 = 500 Hz
+FL_ACTIVE       = $01           ; track flags
+FL_SLUR         = $02           ; the next note is held into the one after it
+FL_LEGATO       = $04           ; the current note continues the previous one
 
 ; --- direct page ---------------------------------------------------------------
 last            = $00           ; port 0 value handled last
 ptr             = $02           ; upload address (word)
 count           = $04           ; upload bytes left (word)
+rp              = $06           ; sequence read pointer (word)
+tmp             = $08           ; scratch, 4 bytes
+playing         = $0C           ; non-zero while a song plays
+tempo           = $0D           ; tempo value (word)
+tacc            = $0F           ; tempo counter (word)
+tick            = $11           ; ticks since the song started (word)
+kon             = $13           ; voices to key on in this tick
+kof             = $14           ; voices to key off in this tick
+eon             = $15           ; echo voices
+flg             = $16           ; copy of the FLG register
+echowait        = $17           ; timer steps until echo writes start (word)
+steps           = $19           ; timer steps still to handle
+track           = $1A           ; current track 0-5
+bit             = $1B           ; its voice bit
+vbase           = $1C           ; its voice register base (track * $10)
+inst            = $1D           ; instrument table entry of the note (word)
+pitch           = $1F           ; pitch of the note (word)
+instbase        = $21           ; instrument table (word)
+key             = $23           ; MIDI note of the note
+evoll           = $24           ; echo volume after the echo wait
+evolr           = $25
+; per-track values, TRACKS bytes each, indexed by X = track
+T_PTRL          = $30           ; read position
+T_PTRH          = $36
+T_WAITL         = $3C           ; ticks until the next command
+T_WAITH         = $42
+T_OFFL          = $48           ; ticks until key-off (0 = none)
+T_OFFH          = $4E
+T_DURL          = $54           ; current length
+T_DURH          = $5A
+T_INST          = $60
+T_VOL           = $66
+T_PAN           = $6C
+T_GATE          = $72
+T_FLAGS         = $78
+T_LSP           = $7E           ; loop depth 0-4
 
         .org $0200
 Start:
@@ -37,12 +86,21 @@ Start:
         bne @clear
         mov CONTROL, #$B0       ; IPL ROM stays readable, timers off, input ports cleared
         call DspInit
+        mov flg, #$20
+        mov T0TARGET, #TIMER_DIVIDER
+        mov CONTROL, #$81       ; timer 0 on (the ports stay as they are)
         mov CPUIO2, #0
         mov CPUIO3, #0
         mov CPUIO1, #APU_READY1
         mov CPUIO0, #APU_READY0
 
 Main:
+        mov a, T0OUT            ; timer 0 steps since the last read (reading clears it)
+        beq @commands
+        mov steps, a
+@step:  call TimerStep
+        dbnz steps, @step
+@commands:
         mov a, CPUIO0
         cmp a, last
         beq Main
@@ -56,14 +114,14 @@ Main:
 
 Ack:
         mov CPUIO0, last
-        bra Main
+        jmp !Main
 
 Commands:
-        .word Ack, CmdPing, CmdTone, CmdKeyOff, CmdAddress, CmdUpload, CmdIpl
+        .word Ack, CmdPing, CmdTone, CmdKeyOff, CmdAddress, CmdUpload, CmdIpl, CmdPlay, CmdStop
 
 CmdPing:
         mov CPUIO1, #DRIVER_VERSION
-        bra Ack
+        jmp !Ack
 
 ; Voice 0: pitch CPUIO1/CPUIO2, sample CPUIO3, volume $7F, ADSR attack at once.
 CmdTone:
@@ -87,17 +145,17 @@ CmdTone:
 @wait:  dbnz y, @wait
         mov DSPADDR, #DSP_KON
         mov DSPDATA, #$01
-        bra Ack
+        jmp !Ack
 
 CmdKeyOff:
         mov DSPADDR, #DSP_KOFF
         mov DSPDATA, #$01
-        bra Ack
+        jmp !Ack
 
 CmdAddress:
         mov ptr, CPUIO1
         mov ptr+1, CPUIO2
-        bra Ack
+        jmp !Ack
 
 ; CPUIO1/2 = byte count; then 3 bytes per step until the count is reached.
 ; Y runs through the page at ptr; ptr+1 advances when it wraps.
@@ -157,6 +215,666 @@ CmdIpl:
         mov CPUIO0, last
         jmp !IPL_ROM
 
+; --- song start and stop ----------------------------------------------------------
+
+; Start the song at LayoutSongs (uploaded before). Its first tick plays at once.
+CmdPlay:
+        call StopSong
+        mov a, !LayoutSongs
+        mov rp, a
+        mov a, !LayoutSongs+1
+        mov rp+1, a
+        mov y, #0
+        mov a, [rp]+y
+        cmp a, #SONG_VERSION
+        beq @ok
+        jmp !Ack                ; not a song of this format: stay silent
+@ok:    mov a, !LayoutInstruments
+        mov instbase, a
+        mov a, !LayoutInstruments+1
+        mov instbase+1, a
+        mov y, #1
+        mov a, [rp]+y
+        mov tempo, a
+        inc y
+        mov a, [rp]+y
+        mov tempo+1, a
+        call EchoSetup
+        mov x, #0
+        mov y, #15              ; track addresses in the header
+@track: mov a, [rp]+y
+        mov T_PTRL+x, a
+        inc y
+        mov a, [rp]+y
+        mov T_PTRH+x, a
+        inc y
+        or a, T_PTRL+x
+        beq @unused
+        mov a, #FL_ACTIVE
+@unused:
+        mov T_FLAGS+x, a
+        mov a, #1
+        mov T_WAITL+x, a
+        mov a, #48
+        mov T_DURL+x, a
+        mov a, #0
+        mov T_WAITH+x, a
+        mov T_OFFL+x, a
+        mov T_OFFH+x, a
+        mov T_DURH+x, a
+        mov T_INST+x, a
+        mov T_LSP+x, a
+        mov a, #100             ; DriverModel.DefaultVolume
+        mov T_VOL+x, a
+        mov a, #64
+        mov T_PAN+x, a
+        mov a, #8
+        mov T_GATE+x, a
+        inc x
+        cmp x, #TRACKS
+        bne @track
+        mov tacc, #0
+        mov tacc+1, #0
+        mov tick, #0
+        mov tick+1, #0
+        mov playing, #1
+        call Tick
+        jmp !Ack
+
+CmdStop:
+        call StopSong
+        jmp !Ack
+
+StopSong:
+        mov playing, #0
+        mov x, #0
+        mov a, #0
+@tracks:
+        mov T_FLAGS+x, a
+        inc x
+        cmp x, #TRACKS
+        bne @tracks
+        mov DSPADDR, #DSP_KOFF
+        mov DSPDATA, #$3F       ; voices 6 and 7 are kept for sound effects
+        call Wait2Ts
+        mov DSPADDR, #DSP_KOFF
+        mov DSPDATA, #0
+        mov echowait, #0
+        mov echowait+1, #0
+        ; echo off: writes off and echo volume 0
+        or flg, #$20
+        mov DSPADDR, #DSP_FLG
+        mov DSPDATA, flg
+        mov DSPADDR, #DSP_EVOLL
+        mov DSPDATA, #0
+        mov DSPADDR, #DSP_EVOLR
+        mov DSPDATA, #0
+        mov eon, #0
+        mov DSPADDR, #DSP_EON
+        mov DSPDATA, #0
+        ret
+
+; Echo registers from the song header at rp. After EDL and ESA the driver waits
+; EDL * 16 ms before echo writes start, and sets the echo volume last (sound cautions).
+EchoSetup:
+        mov y, #3
+        mov a, [rp]+y
+        mov DSPADDR, #DSP_EDL
+        mov DSPDATA, a
+        mov tmp, a
+        mov a, !LayoutEcho
+        mov DSPADDR, #DSP_ESA
+        mov DSPDATA, a
+        inc y
+        mov a, [rp]+y
+        mov DSPADDR, #DSP_EFB
+        mov DSPDATA, a
+        inc y
+        mov a, [rp]+y
+        mov evoll, a
+        inc y
+        mov a, [rp]+y
+        mov evolr, a
+        inc y
+        mov x, #DSP_FIR
+@fir:   mov a, [rp]+y
+        mov DSPADDR, x
+        mov DSPDATA, a
+        inc y
+        mov a, x
+        clrc
+        adc a, #$10
+        mov x, a
+        cmp x, #DSP_FIR + $80
+        bne @fir
+        mov a, tmp
+        beq @done               ; no echo: writes stay off
+        mov y, #8               ; 2 ms steps
+        mul ya
+        movw echowait, ya
+        incw echowait           ; the first step may come at once
+@done:  ret
+
+EchoStart:
+        and flg, #$DF           ; echo writes on
+        mov DSPADDR, #DSP_FLG
+        mov DSPDATA, flg
+        mov DSPADDR, #DSP_EVOLL
+        mov DSPDATA, evoll
+        mov DSPADDR, #DSP_EVOLR
+        mov DSPDATA, evolr
+        ret
+
+; At least 2 Ts (64 SPC700 cycles) between key-off and key-on writes.
+Wait2Ts:
+        mov y, #16
+@w:     dbnz y, @w
+        ret
+
+; --- timer and ticks ---------------------------------------------------------------
+
+TimerStep:
+        mov a, echowait
+        or a, echowait+1
+        beq @tempo
+        decw echowait
+        bne @tempo
+        call EchoStart
+@tempo: mov a, playing
+        beq @done
+        clrc
+        mov a, tacc
+        adc a, tempo
+        mov tacc, a
+        mov a, tacc+1
+        adc a, tempo+1
+        mov tacc+1, a
+        bcc @done
+        call Tick
+@done:  ret
+
+Tick:
+        mov kon, #0
+        mov kof, #0
+        mov x, #0
+        mov bit, #1
+@track: mov track, x
+        mov a, x
+        xcn a
+        mov vbase, a
+        call TrackTick
+        mov x, track
+        asl bit
+        inc x
+        cmp x, #TRACKS
+        bne @track
+        mov a, kof
+        beq @on
+        mov DSPADDR, #DSP_KOFF
+        mov DSPDATA, a
+        call Wait2Ts
+        mov DSPADDR, #DSP_KOFF
+        mov DSPDATA, #0
+@on:    mov a, kon
+        beq TickDone
+        call Wait2Ts
+        mov DSPADDR, #DSP_KON
+        mov DSPDATA, kon
+TickDone:                       ; tests watch this point (tick, kon, kof, DSP registers)
+        incw tick
+        ret
+
+; One tick of track X (= track).
+TrackTick:
+        mov a, T_FLAGS+x
+        and a, #FL_ACTIVE
+        bne @active
+        ret
+@active:
+        mov a, T_OFFL+x         ; key-off countdown, 0 = none
+        or a, T_OFFH+x
+        beq @wait
+        mov a, T_OFFL+x
+        bne @offlo
+        dec T_OFFH+x
+@offlo: dec T_OFFL+x
+        mov a, T_OFFL+x
+        or a, T_OFFH+x
+        bne @wait
+        or kof, bit
+@wait:  mov a, T_WAITL+x
+        bne @waitlo
+        dec T_WAITH+x
+@waitlo:
+        dec T_WAITL+x
+        mov a, T_WAITL+x
+        or a, T_WAITH+x
+        beq @read
+        ret
+@read:  mov a, T_PTRL+x
+        mov rp, a
+        mov a, T_PTRH+x
+        mov rp+1, a
+        ; fall through
+
+; Read commands up to the next note or rest.
+NextCommand:
+        call Fetch
+        bne @notend
+        jmp !TrackEnd
+@notend:
+        bmi @high
+        mov x, track            ; $01-$7F: length
+        mov T_DURL+x, a
+        mov a, #0
+        mov T_DURH+x, a
+        bra NextCommand
+@high:  cmp a, #$E0
+        bcs @command
+        jmp !NoteEvent
+@command:
+        bne @notrest
+        jmp !RestEvent
+@notrest:
+        sbc a, #$E1             ; carry is set: A >= $E1
+        cmp a, #(SeqCommandsEnd - SeqCommands) / 2
+        bcc @known
+        jmp !TrackEnd           ; unknown byte: stop the track
+@known: asl a
+        mov x, a
+        jmp [!SeqCommands+x]
+
+SeqCommands:
+        .word SeqLength, SeqInstrument, SeqVolume, SeqPan, SeqGate, SeqSlur, SeqTempo
+        .word SeqLoop, SeqLoopEnd, SeqLoopBreak, SeqEchoOn, SeqEchoOff, SeqJump
+SeqCommandsEnd:
+
+; A = next byte at rp, rp advances; N and Z follow the byte. X is kept.
+Fetch:  mov y, #0
+        mov a, [rp]+y
+        incw rp
+        mov y, a
+        ret
+
+SeqLength:
+        mov x, track
+        call Fetch
+        mov T_DURL+x, a
+        call Fetch
+        mov T_DURH+x, a
+        jmp !NextCommand
+
+SeqInstrument:
+        mov x, track
+        call Fetch
+        mov T_INST+x, a
+        jmp !NextCommand
+
+SeqVolume:
+        mov x, track
+        call Fetch
+        mov T_VOL+x, a
+        jmp !NextCommand
+
+SeqPan:
+        mov x, track
+        call Fetch
+        mov T_PAN+x, a
+        jmp !NextCommand
+
+SeqGate:
+        mov x, track
+        call Fetch
+        mov T_GATE+x, a
+        jmp !NextCommand
+
+SeqSlur:
+        mov x, track
+        mov a, T_FLAGS+x
+        or a, #FL_SLUR
+        mov T_FLAGS+x, a
+        jmp !NextCommand
+
+SeqTempo:
+        call Fetch
+        mov tempo, a
+        call Fetch
+        mov tempo+1, a
+        jmp !NextCommand
+
+; Loop stacks: LoopAddrL/H and LoopCount at track * 4 + depth.
+LoopIndex:                      ; Y = track * 4 + depth (X = track)
+        mov a, track
+        asl a
+        asl a
+        clrc
+        adc a, T_LSP+x
+        mov y, a
+        ret
+
+SeqLoop:
+        mov x, track
+        call Fetch              ; passes
+        mov tmp, a
+        mov a, T_LSP+x
+        cmp a, #4
+        bcc @room
+        jmp !TrackEnd           ; nested too deep (the compiler prevents this)
+@room:  call LoopIndex
+        mov a, tmp
+        mov !LoopCount+y, a
+        mov a, rp
+        mov !LoopAddrL+y, a
+        mov a, rp+1
+        mov !LoopAddrH+y, a
+        inc T_LSP+x
+        jmp !NextCommand
+
+SeqLoopEnd:
+        mov x, track
+        dec T_LSP+x
+        call LoopIndex          ; the innermost loop
+        mov a, !LoopCount+y
+        dec a
+        beq @done
+        mov !LoopCount+y, a
+        mov a, !LoopAddrL+y
+        mov rp, a
+        mov a, !LoopAddrH+y
+        mov rp+1, a
+        inc T_LSP+x             ; still open
+@done:  jmp !NextCommand
+
+SeqLoopBreak:
+        mov x, track
+        call Fetch
+        mov tmp, a
+        call Fetch
+        mov tmp+1, a
+        dec T_LSP+x
+        call LoopIndex
+        mov a, !LoopCount+y
+        cmp a, #1
+        beq @leave
+        inc T_LSP+x             ; not the last pass: go on in the loop
+        jmp !NextCommand
+@leave: mov a, tmp
+        mov rp, a
+        mov a, tmp+1
+        mov rp+1, a
+        jmp !NextCommand
+
+SeqEchoOn:
+        or eon, bit
+        bra WriteEon
+
+SeqEchoOff:
+        mov a, bit
+        eor a, #$FF
+        and a, eon
+        mov eon, a
+WriteEon:
+        mov DSPADDR, #DSP_EON
+        mov DSPDATA, eon
+        jmp !NextCommand
+
+SeqJump:
+        call Fetch
+        mov tmp, a
+        call Fetch
+        mov rp+1, a
+        mov rp, tmp
+        jmp !NextCommand
+
+TrackEnd:
+        mov x, track
+        mov a, #0
+        mov T_FLAGS+x, a
+        or kof, bit             ; a held note ends with the track
+        ret
+
+RestEvent:
+        mov x, track
+        mov a, T_FLAGS+x
+        and a, #FL_ACTIVE       ; a rest ends a slur
+        mov T_FLAGS+x, a
+        jmp !Wait
+
+; A = note byte ($80-$DF).
+NoteEvent:
+        setc
+        sbc a, #$74             ; MIDI note = byte - $80 + 12
+        mov key, a
+        mov x, track
+        mov a, T_INST+x
+        mov y, #8
+        mul ya
+        addw ya, instbase
+        movw inst, ya
+        call CalcPitch
+        mov a, #DSP_PITCHL
+        mov y, pitch
+        call SetVoiceReg
+        mov a, #DSP_PITCHH
+        mov y, pitch+1
+        call SetVoiceReg
+        mov x, track
+        mov a, T_FLAGS+x
+        mov tmp+3, a            ; flags before this note
+        and a, #FL_LEGATO
+        bne @flags              ; slurred from the previous note: no new attack
+        mov y, #0
+        mov a, [inst]+y
+        mov y, a
+        mov a, #DSP_SRCN
+        call SetVoiceReg
+        mov y, #1
+        mov a, [inst]+y
+        mov y, a
+        mov a, #DSP_ADSR1
+        call SetVoiceReg
+        mov y, #2
+        mov a, [inst]+y
+        mov y, a
+        mov a, #DSP_ADSR2
+        call SetVoiceReg
+        mov y, #3
+        mov a, [inst]+y
+        mov y, a
+        mov a, #DSP_GAIN
+        call SetVoiceReg
+        call CalcVolume
+        mov a, #DSP_VOLL
+        mov y, tmp
+        call SetVoiceReg
+        mov a, #DSP_VOLR
+        mov y, tmp+1
+        call SetVoiceReg
+        or kon, bit
+@flags: mov x, track
+        mov a, tmp+3
+        and a, #FL_SLUR
+        beq @gate
+        mov a, #FL_ACTIVE | FL_LEGATO   ; held into the next note: no key-off
+        mov T_FLAGS+x, a
+        mov a, #0
+        mov T_OFFL+x, a
+        mov T_OFFH+x, a
+        bra Wait
+@gate:  mov a, #FL_ACTIVE
+        mov T_FLAGS+x, a
+        call GateTicks
+Wait:   mov x, track            ; wait for the length, keep the read position
+        mov a, T_DURL+x
+        mov T_WAITL+x, a
+        mov a, T_DURH+x
+        mov T_WAITH+x, a
+        mov a, rp
+        mov T_PTRL+x, a
+        mov a, rp+1
+        mov T_PTRH+x, a
+        ret
+
+; A = voice register, Y = value, for the voice of the current track.
+SetVoiceReg:
+        or a, vbase
+        mov DSPADDR, a
+        mov DSPDATA, y
+        ret
+
+; T_OFF = max(1, length * gate / 8) for track X (DriverModel.GateTicks).
+GateTicks:
+        mov a, T_GATE+x
+        mov tmp+3, a
+        mov a, T_DURL+x
+        mov y, tmp+3
+        mul ya
+        mov tmp, a
+        mov tmp+1, y
+        mov a, T_DURH+x
+        mov y, tmp+3
+        mul ya
+        clrc
+        adc a, tmp+1
+        mov tmp+1, a
+        mov a, y
+        adc a, #0
+        mov tmp+2, a
+        mov y, #3
+@shift: lsr tmp+2
+        ror tmp+1
+        ror tmp
+        dbnz y, @shift
+        mov a, tmp
+        or a, tmp+1
+        bne @set
+        inc tmp
+@set:   mov a, tmp
+        mov T_OFFL+x, a
+        mov a, tmp+1
+        mov T_OFFH+x, a
+        ret
+
+; pitch = the pitch register for key with the instrument at inst (DriverModel.Pitch).
+CalcPitch:
+        mov y, #4
+        mov a, [inst]+y         ; transpose, signed
+        mov tmp+1, #0
+        cmp a, #$80
+        bcc @positive
+        mov tmp+1, #$FF
+@positive:
+        clrc
+        adc a, key
+        mov tmp+2, a
+        mov a, tmp+1
+        adc a, #0
+        mov tmp+3, a            ; note + transpose
+        clrc
+        mov a, tmp+2
+        adc a, #132
+        mov tmp+2, a
+        mov a, tmp+3
+        adc a, #0
+        bmi @zero
+        mov y, a                ; YA = u
+        mov a, tmp+2
+        mov x, #12
+        div ya, x               ; A = octave, Y = semitone
+        mov tmp+3, a
+        mov a, y
+        asl a
+        mov x, a
+        mov a, !PitchTable+x
+        mov pitch, a
+        mov a, !PitchTable+1+x
+        mov pitch+1, a
+        mov y, #5
+        mov a, [inst]+y         ; fine tuning
+        mov tmp, a
+        mov a, !PitchStep+x
+        mov y, tmp
+        mul ya
+        mov tmp+2, y            ; (step low * fine) >> 8
+        mov a, !PitchStep+1+x
+        mov y, tmp
+        mul ya                  ; step high * fine
+        clrc
+        adc a, tmp+2
+        bcc @sum
+        inc y
+@sum:   addw ya, pitch
+        movw pitch, ya
+        mov a, #18
+        setc
+        sbc a, tmp+3            ; shift = 18 - octave
+        bcc @max
+        beq @max
+        cmp a, #16
+        bcs @zero
+        mov x, a
+@shift: lsr pitch+1
+        ror pitch
+        dec x
+        bne @shift
+        ret
+@max:   mov pitch, #$FF
+        mov pitch+1, #$3F
+        ret
+@zero:  mov pitch, #0
+        mov pitch+1, #0
+        ret
+
+; tmp = left, tmp+1 = right volume for track X with the instrument at inst (DriverModel.Volume).
+CalcVolume:
+        mov x, track
+        mov y, #6
+        mov a, [inst]+y
+        mov y, a
+        mov a, T_VOL+x
+        mul ya
+        asl a
+        mov a, y
+        rol a                   ; (volume * instrument volume) >> 7
+        mov tmp+2, a
+        mov a, #127
+        setc
+        sbc a, T_PAN+x
+        asl a
+        bcs @leftmax
+        cmp a, #127
+        bcc @left
+@leftmax:
+        mov a, #127
+@left:  mov y, tmp+2
+        mul ya
+        asl a
+        mov a, y
+        rol a
+        mov tmp, a
+        mov a, T_PAN+x
+        asl a
+        bcs @rightmax
+        cmp a, #127
+        bcc @right
+@rightmax:
+        mov a, #127
+@right: mov y, tmp+2
+        mul ya
+        asl a
+        mov a, y
+        rol a
+        mov tmp+1, a
+        ret
+
+; 16384 * 2^(i/12) and the step to the next semitone (DriverModel.SemitoneTable).
+PitchTable:
+        .word 16384, 17358, 18390, 19484, 20643, 21870, 23170, 24548, 26008, 27554, 29193, 30929, 32768
+PitchStep:
+        .word 17358-16384, 18390-17358, 19484-18390, 20643-19484, 21870-20643, 23170-21870
+        .word 24548-23170, 26008-24548, 27554-26008, 29193-27554, 30929-29193, 32768-30929
+
+
 DspInit:
         mov DSPADDR, #DSP_FLG
         mov DSPDATA, #$E0       ; soft reset, mute, echo writes off
@@ -208,5 +926,10 @@ LayoutEchoDelay:        .byte 0         ; echo delay reserved for it (EDL)
 LayoutInstruments:      .word 0         ; instrument table, 8 bytes per instrument
 LayoutSongs:            .word 0         ; song data
 LayoutEffects:          .word 0         ; sound effect data
+
+; Loop stacks: 4 levels per track (address after the loop start, passes left).
+LoopAddrL:              .res TRACKS * 4
+LoopAddrH:              .res TRACKS * 4
+LoopCount:              .res TRACKS * 4
 
 DriverEnd:

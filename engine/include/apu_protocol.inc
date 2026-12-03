@@ -23,4 +23,6 @@ APU_KEYOFF      = $03   ; voice 0
 APU_ADDRESS     = $04   ; ports 1-2 = ARAM address for APU_UPLOAD
 APU_UPLOAD      = $05   ; ports 1-2 = byte count, then the data steps
 APU_IPL         = $06   ; the driver jumps back to the IPL ROM (complete reload)
-APU_COMMANDS    = $07
+APU_PLAY        = $07   ; play the song at the driver's song address from its start
+APU_STOP        = $08   ; stop the song (voices 0-5 off, echo off)
+APU_COMMANDS    = $09

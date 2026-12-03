@@ -35,6 +35,9 @@ public sealed class BuildPipeline
     /// <summary>BRR samples instead of those of the project's instruments (tests).</summary>
     public IReadOnlyList<BrrSample>? Samples { get; init; }
 
+    /// <summary>Key of a song the build uploads to ARAM at boot (tests; songs per map follow later).</summary>
+    public string? BootSong { get; init; }
+
     public BuildResult Build(ProjectFolder folder, string outputDirectory, Action<BuildMessage>? listener = null)
     {
         var project = folder.Project;
@@ -57,6 +60,11 @@ public sealed class BuildPipeline
         var instrumentWarnings = new List<string>();
         var instruments = InstrumentCompiler.Compile(folder, assetErrors, instrumentWarnings);
         var songs = SongBuilder.Compile(folder, assetErrors);
+        var bootSong = BootSong is null ? null : songs.FirstOrDefault(s => s.Key == BootSong);
+        if (BootSong is not null && bootSong is null && !folder.Songs.ContainsKey(BootSong))
+        {
+            assetErrors.Add($"The song '{BootSong}' does not exist.");
+        }
         foreach (var warning in instrumentWarnings)
         {
             log.Warning(warning);
@@ -70,6 +78,7 @@ public sealed class BuildPipeline
                     InstrumentTable = instruments.Table(),
                     EchoDelay = folder.Audio.EchoDelay,
                     SongBytes = songs.Count == 0 ? 0 : songs.Max(song => song.Compiled.Size),
+                    BootSong = bootSong?.Compiled,
                 });
         }
         var bankCount = project.Cartridge.RomSizeKb * 1024 / BankAllocator.LoRomBankSize;

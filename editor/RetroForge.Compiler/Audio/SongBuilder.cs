@@ -38,6 +38,11 @@ public static class SongBuilder
                 errors.Add(new MmlError(file, song.Echo.Line, 1,
                     Invariant($"#echo delay={song.Echo.Delay} needs more echo memory than the project reserves (echo delay {folder.Audio.EchoDelay} in the audio settings).")).ToString());
             }
+            if (instruments.Count == 0 && song.Tracks.SelectMany(t => t.Commands).OfType<NoteCommand>().FirstOrDefault() is { } note)
+            {
+                ok = false;
+                errors.Add(new MmlError(file, note.Line, note.Column, "the song plays notes, but the project has no instruments yet.").ToString());
+            }
             if (song.Tracks.Count == 0)
             {
                 ok = false;

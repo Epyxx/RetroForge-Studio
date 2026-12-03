@@ -149,6 +149,10 @@ public static class SongPlayer
         return (ticks, seconds);
     }
 
+    /// <summary>The tick at which each track without a loop point ends (number → tick).</summary>
+    public static Dictionary<int, long> TrackEnds(Song song) =>
+        song.Tracks.Where(t => t.LoopPoint is null).ToDictionary(t => t.Number, t => Play(t, long.MaxValue, _ => { }, _ => { }));
+
     /// <summary>Runs one track; returns the tick where it stopped (or where its loop came round once).</summary>
     private static long Play(SongTrack track, long untilTick, Action<PlayedNote> note, Action<(long, double)> tempo, bool onePass = false)
     {

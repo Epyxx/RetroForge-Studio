@@ -453,6 +453,117 @@ public sealed partial class EngineBuildTests
         RunApuTest(toolchain, result);
     }
 
+    /// <summary>
+    /// Phase 3: the driver's sequencer. A song with six tracks (loops with breaks, nested
+    /// loops, a song loop, slurs, gates, long notes, transposition, a tempo change, echo, pitch
+    /// clamping, fine tuning) plays in Mesen 2; at every tick the key-ons, key-offs, pitches,
+    /// samples, volumes and envelopes must match SongPlayer and DriverModel exactly, the tick
+    /// rate must match the tempo, and echo starts only after the EDL wait.
+    /// </summary>
+    [Fact]
+    public void Sequencer_plays_songs_like_the_song_player_in_mesen()
+    {
+        var toolchain = TestPaths.TryToolchain();
+        if (toolchain?.MesenPath is null)
+        {
+            Assert.Skip("Mesen 2 not installed (run tools/setup-tools.ps1).");
+        }
+        var folder = InstrumentTests.ProjectWithInstruments(TestPaths.NewWorkDirectory("engine-sequencer-project"));
+        folder.Audio.Instruments[1].FineTune = 37;
+        folder.Songs["seqtest"] = """
+            #tempo 150
+            #echo delay=2 feedback=40 left=30 right=-20
+            #fir 100 20 -10 0 0 0 0 10
+            #1 @Tone v120 p30 q6 l8 E1 o4 c d e f [g a | b]3 > c4 < q8 c8&d8&e8 r8 / [c16 e16]2 g4
+            #2 @Bell p100 o3 l4 c%30 g%200 r8 c2
+            #3 @"Soft tone" k-12 v70 o5 l16 [[c d]2 e]2 t120 f8. a8
+            #4 @1 q3 o2 c1 / d2 e2
+            #5 @2 q1 v127 p127 o6 c32 d32 e32 f32 r4 g%5
+            #6 @0 p0 o1 a4 o7 b4 o0 c4
+            """;
+        folder.Save();
+        folder = ProjectFolder.Load(folder.ProjectFile);
+        var result = new BuildPipeline(toolchain) { BootSong = "seqtest" }.Build(folder, TestPaths.NewWorkDirectory("engine-sequencer"));
+        Assert.True(result.Success, string.Join("\n", result.Messages));
+        var symbols = result.Audio!.Driver.Symbols;
+        var song = MmlParser.Parse(folder.Songs["seqtest"], "seqtest", ["Tone", "Soft tone", "Bell"]).Song;
+        var entries = InstrumentCompiler.Compile(folder, [], []).Instruments.Select(i => i.Entry).ToList();
+        const int ticks = 700;
+
+        var run = RunScript(toolchain, result, "sequencer_test.lua", string.Create(CultureInfo.InvariantCulture,
+            $"EXPECTED = {{ tickDone = {symbols["TickDone"]}, tick = {symbols["tick"]}, kon = {symbols["kon"]}, kof = {symbols["kof"]}, ticks = {ticks}, frames = 600 }}\n"));
+
+        Assert.True(run.ExitCode == 0, $"Mesen exit code {run.ExitCode}:\n{run.Output}");
+        var lines = run.Output.Split('\n').Where(l => l.StartsWith("TICK ", StringComparison.Ordinal))
+            .Select(l => l.Trim().Split(' ')).ToList();
+        var actual = lines.Select(p => (
+            Tick: int.Parse(p[1], CultureInfo.InvariantCulture),
+            Kon: int.Parse(p[2], CultureInfo.InvariantCulture),
+            Kof: int.Parse(p[3], CultureInfo.InvariantCulture),
+            Clock: long.Parse(p[4], CultureInfo.InvariantCulture),
+            Flg: int.Parse(p[5], CultureInfo.InvariantCulture),
+            Voices: p[6..12].Select(v => v.Split(',').Select(x => int.Parse(x, CultureInfo.InvariantCulture)).ToArray()).ToArray()))
+            .Where(l => l.Tick < ticks).ToDictionary(l => l.Tick);
+
+        // expected key-ons, key-offs and registers from the song model
+        var kon = new Dictionary<int, int>();
+        var kof = new Dictionary<int, int>();
+        var expectedNotes = new List<(int Tick, int Voice, PlayedNote Note, bool Attack)>();
+        foreach (var group in SongPlayer.Notes(song, ticks).GroupBy(n => n.Track))
+        {
+            var held = false;
+            foreach (var note in group)
+            {
+                var bit = 1 << (note.Track - 1);
+                if (!held)
+                {
+                    kon[(int)note.Tick] = kon.GetValueOrDefault((int)note.Tick) | bit;
+                }
+                var off = (int)note.Tick + DriverModel.GateTicks(note.Ticks, note.Gate);
+                if (!note.Slur && off < ticks)
+                {
+                    kof[off] = kof.GetValueOrDefault(off) | bit;
+                }
+                expectedNotes.Add(((int)note.Tick, note.Track - 1, note, !held));
+                held = note.Slur;
+            }
+        }
+        foreach (var (track, end) in SongPlayer.TrackEnds(song).Where(e => e.Value < ticks))
+        {
+            kof[(int)end] = kof.GetValueOrDefault((int)end) | 1 << (track - 1);
+        }
+
+        Assert.Equal(kon.OrderBy(k => k.Key), actual.Values.Where(a => a.Kon != 0).Select(a => KeyValuePair.Create(a.Tick, a.Kon)));
+        Assert.Equal(kof.OrderBy(k => k.Key), actual.Values.Where(a => a.Kof != 0).Select(a => KeyValuePair.Create(a.Tick, a.Kof)));
+        foreach (var (tick, voice, note, attack) in expectedNotes)
+        {
+            var regs = actual[tick].Voices[voice];
+            var entry = entries[note.Instrument];
+            Assert.True(DriverModel.Pitch(entry, note.Key) == regs[0], $"tick {tick} voice {voice}: pitch {regs[0]}, expected {DriverModel.Pitch(entry, note.Key)} (note {note.Key})");
+            if (attack)
+            {
+                var (left, right) = DriverModel.Volume(note.Volume, entry[6], note.Pan);
+                Assert.Equal((entry[0], left, right, entry[1], entry[2], entry[3]), (regs[1], regs[2], regs[3], regs[4], regs[5], regs[6]));
+            }
+        }
+        Assert.Contains(actual.Values, a => a.Voices[5][0] == InstrumentCompiler.MaxPitch);   // o7 b on a low-tuned instrument is clamped
+
+        // tick rate: 150 BPM up to tick 120 (the t120 in track 3), then 120 BPM
+        double Rate(int from, int to)
+        {
+            var a = actual.Values.Where(l => l.Tick >= from && l.Tick < to).ToList();
+            return (a[^1].Tick - a[0].Tick) / ((a[^1].Clock - a[0].Clock) / 2048000.0);   // spc.cycle runs at 2.048 MHz
+        }
+        Assert.InRange(Rate(1, 120), 120 * 0.99, 120 * 1.01);
+        Assert.InRange(Rate(120, ticks), 96 * 0.99, 96 * 1.01);
+
+        // echo: off at the start, on after the EDL wait with the song's settings
+        Assert.NotEqual(0, actual[0].Flg & 0x20);
+        var echo = run.Output.Split('\n').Single(l => l.StartsWith("ECHO ", StringComparison.Ordinal)).Trim().Split(' ');
+        Assert.Equal(0, int.Parse(echo[1], CultureInfo.InvariantCulture) & 0x20);
+        Assert.Equal(["2", (result.Audio.Plan.EchoAddress >> 8).ToString(CultureInfo.InvariantCulture), "40", "30", "236", "1", "100,20,246,0,0,0,0,10"], echo[2..]);
+    }
+
     /// <summary>Runs apu_test.lua with the driver bytes, the uploads and the plan of the build.</summary>
     private static void RunApuTest(Toolchain toolchain, BuildResult result)
     {
