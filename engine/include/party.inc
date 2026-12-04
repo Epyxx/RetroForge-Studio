@@ -7,9 +7,11 @@
 RF_PARTY_INC = 1
 
 .global game_gold: far, game_party: far, game_party_size: far, game_items: far, game_actors: far, game_flags: far
+.global game_time: far
 .global pt_amount, pt_steps
 
 FLAG_NO_MENU    = 1                     ; game_flags: X does not open the main menu
+FLAG_NO_SAVE    = 2                     ; game_flags: the main menu cannot save
 MAX_ACTORS      = 32
 MAX_PARTY       = 4
 

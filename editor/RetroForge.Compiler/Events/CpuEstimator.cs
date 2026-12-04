@@ -70,7 +70,7 @@ public sealed record CpuEstimate(
 public static class CpuEstimator
 {
     // Frame parts (master clocks), measured in Mesen 2.1.1 (CpuBudgetTests.Estimates_match_mesen_within_5_percent).
-    public const int BaseClocks = 1306 * VmCosts.ClocksPerUnit;
+    public const int BaseClocks = 1381 * VmCosts.ClocksPerUnit;
     public const int WalkClocks = 2215 * VmCosts.ClocksPerUnit;
     public const int FixedCharacterClocks = 388 * VmCosts.ClocksPerUnit;
     public const int MovingCharacterClocks = 729 * VmCosts.ClocksPerUnit;

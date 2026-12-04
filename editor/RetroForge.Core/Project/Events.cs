@@ -133,6 +133,8 @@ public enum MoveStep
 [JsonDerivedType(typeof(MenuAccess), "menuAccess")]
 [JsonDerivedType(typeof(Shop), "shop")]
 [JsonDerivedType(typeof(Inn), "inn")]
+[JsonDerivedType(typeof(OpenSaveMenu), "saveMenu")]
+[JsonDerivedType(typeof(SaveAccess), "saveAccess")]
 [JsonDerivedType(typeof(Comment), "comment")]
 public abstract class EventCommand;
 
@@ -455,6 +457,15 @@ public sealed class Inn : EventCommand
 
     /// <summary>Commands after not staying (no or not enough gold); null: no branches.</summary>
     public List<EventCommand>? NotStayed { get; set; }
+}
+
+/// <summary>Opens the save screen (a save point); the event goes on when the player leaves it.</summary>
+public sealed class OpenSaveMenu : EventCommand;
+
+/// <summary>Allows or forbids saving from the main menu (allowed at the start of a game).</summary>
+public sealed class SaveAccess : EventCommand
+{
+    public bool Allowed { get; set; } = true;
 }
 
 /// <summary>The command lists inside commands (branches, loop bodies, options).</summary>

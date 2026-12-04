@@ -14,7 +14,7 @@
 .exportzp core_arg_bank, core_arg_mode
 .exportzp core_perf_last, core_perf_max, core_perf_frame, core_perf_start, core_perf_tmp
 .exportzp joy1_held, joy1_pressed, joy2_held, joy2_pressed
-.export shadow_inidisp, shadow_tm, shadow_bg_scroll
+.export shadow_inidisp, shadow_tm, shadow_bg_scroll, core_time
 .export oam_buffer
 .export Core_InitState
 
@@ -46,6 +46,7 @@ core_perf_start:    .res 2      ; beam position when the logic started
 core_perf_tmp:      .res 6
 
 .segment "BSS"
+core_time:          .res 4      ; 32-bit, increments every NMI (play time)
 shadow_inidisp:     .res 1      ; INIDISP, applied every V-blank
 shadow_tm:          .res 1      ; TM, applied every V-blank
 shadow_bg_scroll:   .res 16     ; BG1H, BG1V, BG2H, BG2V, BG3H, BG3V, BG4H, BG4V

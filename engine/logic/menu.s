@@ -21,7 +21,7 @@
 ;   Menu_Test also knows $06 list x y w rows count strip16 (rows show the
 ;   strips from strip16 on).
 ; - Long drawing (a new screen) waits for the next frame when the current one
-;   is nearly over (Yield, at every marked row), so it never makes a lag frame;
+;   is nearly over (Menu_Yield, at every marked row), so it never makes a lag frame;
 ;   the picture stays as it is until Menu_Update or Menu_Swap uploads the rows.
 ; - Lists: rows of ls_step cell rows from (ls_x, ls_y); the cursor row is
 ;   highlighted from ls_x - 1 over ls_w cells. ls_draw draws item A at
@@ -41,7 +41,7 @@
 .export Menu_Enter, Menu_Show, Menu_Leave, Menu_Update, Menu_Draw, Menu_ClearCanvas, Menu_Swap
 .export Menu_Window, Menu_Clear, Menu_Strip, Menu_Number, Menu_Palette, Menu_Char
 .export Menu_ListDraw, Menu_ListInput, Menu_ListCursor, Menu_ListUncursor, Menu_ListPush, Menu_ListPop
-.export Menu_Test, Menu_PlaySound, Menu_Close, Menu_Frame
+.export Menu_Test, Menu_PlaySound, Menu_Close, Menu_Frame, Menu_Yield
 .export mn_x, mn_y, mn_w, mn_h, mn_pal, mn_value
 .export ls_x, ls_y, ls_w, ls_rows, ls_count, ls_top, ls_cursor, ls_draw, ls_step, ls_pal
 
@@ -188,7 +188,7 @@ POWERS          = 8
         .i16
         ldy #.loword(menu_tiles)        ; all cells transparent, 4 rows at a time
 @tiles:
-        jsr Yield
+        jsr Menu_Yield
         phy
         lda #4 * ROW_BYTES
         ldx #.loword(Zero)
@@ -960,7 +960,7 @@ Run:                                    ; mn_cell cells, half mn_tmp of each gly
         sta mn_tmp + 2
         stz mn_row
 @row:
-        jsr Yield
+        jsr Menu_Yield
         lda mn_y
         clc
         adc mn_row
@@ -1036,12 +1036,12 @@ Paint:
         rts
 .endproc
 
-; Mark cell row A for upload (after a Yield).
+; Mark cell row A for upload (after a Menu_Yield).
 .proc MarkRow
         .a16
         .i16
         pha
-        jsr Yield
+        jsr Menu_Yield
         plx
         A8
         lda #1
@@ -1053,7 +1053,7 @@ Paint:
 ; Wait for the next frame if this one is past YIELD_LINE (but not yet in the
 ; V-blank that follows the NMI). Nothing is queued, so the old picture stays.
 ; Keeps X and Y.
-.proc Yield
+.proc Menu_Yield
         .a16
         .i16
         A8

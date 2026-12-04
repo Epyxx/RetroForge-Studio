@@ -29,13 +29,13 @@ public static class VmCosts
     public const int BudgetClocks = BudgetUnits * ClocksPerUnit;
 
     // Offsets of the extra charges in the engine table (after the opcodes, see assets.inc).
-    public const int ExtraMultiplyOffset = 0x3C;
-    public const int ExtraDivideOffset = 0x3E;
-    public const int ExtraRandomOffset = 0x40;
-    public const int ExtraLevelOffset = 0x42;
+    public const int ExtraMultiplyOffset = 0x40;
+    public const int ExtraDivideOffset = 0x42;
+    public const int ExtraRandomOffset = 0x44;
+    public const int ExtraLevelOffset = 0x46;
     /// <summary>Extra for a command on the whole party: a word each for EXP, level, HP, MP and recovery.</summary>
-    public const int ExtraPartyOffset = 0x44;
-    public const int TableBytes = 0x4E;
+    public const int ExtraPartyOffset = 0x48;
+    public const int TableBytes = 0x52;
 
     /// <summary>Party size the model assumes for commands on the whole party (the largest).</summary>
     public const int ModelPartySize = 4;
@@ -43,7 +43,7 @@ public static class VmCosts
     /// <summary>
     /// Base cost per opcode in master clocks, measured in Mesen 2.1.1 (worst case of 40 clocks
     /// DRAM refresh included). Variable: "set" with a constant; JumpIfNot: switch ON.
-    /// Teleport, Erase and Shop are estimates (they end the frame's turn anyway).
+    /// Teleport, Erase, Shop and SaveMenu are estimates (they end the frame's turn anyway).
     /// </summary>
     private static readonly Dictionary<byte, int> BaseClocks = new()
     {
@@ -77,6 +77,8 @@ public static class VmCosts
         [Op.Name] = 1844,             // + NameClocksPerChar per character (and the strip)
         [Op.MenuAccess] = 708,
         [Op.Shop] = 1000,             // the shop screen runs in the main loop
+        [Op.SaveMenu] = 600,          // the save screen runs in the main loop
+        [Op.SaveAccess] = 708,
     };
 
     /// <summary>

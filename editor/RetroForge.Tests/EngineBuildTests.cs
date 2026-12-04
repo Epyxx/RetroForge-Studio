@@ -1083,6 +1083,8 @@ public sealed partial class EngineBuildTests
                                     new ChangeName { Actor = 1, Name = "Al" },
                                     new MenuAccess { Allowed = false },
                                     new MenuAccess { Allowed = true },
+                                    new SaveAccess { Allowed = false },
+                                    new SaveAccess { Allowed = true },
                                     If(new GoldCondition { Amount = 100 }),
                                     If(new GoldCondition { AtLeast = false, Amount = 100 }),
                                     If(new ItemCondition { Item = 1 }),

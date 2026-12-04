@@ -30,8 +30,10 @@ public sealed class CompiledMenu
     public required IReadOnlyList<int> ItemNameStrips { get; init; }
     /// <summary>Strip of each item's description, or <see cref="NoStrip"/>.</summary>
     public required IReadOnlyList<int> ItemDescriptionStrips { get; init; }
+    /// <summary>Strip of each map's name (map index order), or <see cref="NoStrip"/>.</summary>
+    public required IReadOnlyList<int> MapNameStrips { get; init; }
 
-    /// <summary>Layout scripts of the menu screens: main, items, equipment, status, shop (<see cref="MenuLayouts"/>).</summary>
+    /// <summary>Layout scripts of the menu screens: main, items, equipment, status, shop, save (<see cref="MenuLayouts"/>).</summary>
     public IReadOnlyList<byte[]> Layouts { get; set; } = [];
 
     public int StripIndex(string text) => Strips.ToList().FindIndex(s => s.Text == text);
@@ -106,6 +108,10 @@ public static class MenuCompiler
         {
             Add(db.Items[i].Description, FormattableString.Invariant($"Database, item {i + 1} ({db.Items[i].Name}), description"));
         }
+        foreach (var (key, map) in folder.Maps)
+        {
+            Add(map.Name, $"Map '{key}', name");
+        }
         return texts;
     }
 
@@ -152,12 +158,13 @@ public static class MenuCompiler
             ActorNameStrips = [.. db.Actors.Select(a => Strip(a.Name))],
             ItemNameStrips = [.. db.Items.Select(i => Strip(i.Name))],
             ItemDescriptionStrips = [.. db.Items.Select(i => Strip(i.Description))],
+            MapNameStrips = [.. folder.Maps.Values.Select(m => Strip(m.Name))],
         };
         menu.Layouts =
         [
             MenuLayouts.MainScript(menu, db.Terms), MenuLayouts.ItemsScript(menu),
             MenuLayouts.EquipScript(menu, db.Terms), MenuLayouts.StatusScript(menu, db.Terms),
-            MenuLayouts.ShopScript(menu, db.Terms),
+            MenuLayouts.ShopScript(menu, db.Terms), MenuLayouts.SaveScript(menu),
         ];
         return menu;
     }

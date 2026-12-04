@@ -71,6 +71,7 @@ public static class CommandEditors
         MenuAccess c => new MenuAccessEditorViewModel(context, c),
         Shop c => new ShopEditorViewModel(context, c),
         Inn c => new InnEditorViewModel(context, c),
+        SaveAccess c => new SaveAccessEditorViewModel(context, c),
         Comment c => new CommentEditorViewModel(context, c),
         _ => null,
     };
@@ -1501,6 +1502,20 @@ public sealed class InnEditorViewModel(EventEditorContext context, Inn command) 
         Stayed = _branches ? command.Stayed ?? [] : null,
         NotStayed = _branches ? command.NotStayed ?? [] : null,
     };
+}
+
+public sealed class SaveAccessEditorViewModel(EventEditorContext context, SaveAccess command) : CommandEditorViewModel(context, "Save access")
+{
+    public static IReadOnlyList<Choice<bool>> Choices { get; } =
+        [new(true, "Allowed: the main menu can save"), new(false, "Forbidden: the save command is dimmed")];
+
+    private bool _allowed = command.Allowed;
+
+    public IReadOnlyList<Choice<bool>> AccessChoices => Choices;
+
+    public Choice<bool>? Access { get => Find(Choices, _allowed); set => _allowed = value?.Value ?? _allowed; }
+
+    public override EventCommand Build() => new SaveAccess { Allowed = _allowed };
 }
 
 public sealed class MenuAccessEditorViewModel(EventEditorContext context, MenuAccess command) : CommandEditorViewModel(context, "Menu access")

@@ -71,6 +71,10 @@ public static class Op
     public const byte MenuAccess = 0x38;
     /// <summary>kind8 (0 buy and sell, 1 buy only, 2 sell only), count8, count × item8: the shop screen.</summary>
     public const byte Shop = 0x3A;
+    /// <summary>The save screen.</summary>
+    public const byte SaveMenu = 0x3C;
+    /// <summary>allowed8 (1 = the main menu's save command is available).</summary>
+    public const byte SaveAccess = 0x3E;
 
     public const byte TargetPlayer = 0xFF;
     public const byte TargetThis = 0xFE;
@@ -373,6 +377,12 @@ public static class EventDisassembler
             }
             case Op.MenuAccess:
                 text = blob[pc++] != 0 ? "menu allowed" : "menu forbidden";
+                break;
+            case Op.SaveMenu:
+                text = "save screen";
+                break;
+            case Op.SaveAccess:
+                text = blob[pc++] != 0 ? "saving allowed" : "saving forbidden";
                 break;
             case Op.Shop:
             {

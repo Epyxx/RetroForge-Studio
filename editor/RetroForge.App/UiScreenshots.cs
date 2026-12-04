@@ -283,6 +283,7 @@ internal static class UiScreenshots
         new MenuAccess { Allowed = false },
         new Shop { Goods = [1, 3, 2] },
         new Inn { Price = 30, Stayed = [], NotStayed = [] },
+        new SaveAccess { Allowed = false },
         new Comment { Text = "A note for the developer." },
     ];
 

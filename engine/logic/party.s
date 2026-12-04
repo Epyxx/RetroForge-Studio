@@ -66,7 +66,8 @@ game_party:     .res MAX_PARTY
 game_party_size: .res 2
 game_items:     .res 256
 game_actors:    .res MAX_ACTORS * ACTOR_SIZE
-game_flags:     .res 2                  ; FLAG_NO_MENU
+game_flags:     .res 2                  ; FLAG_NO_MENU, FLAG_NO_SAVE
+game_time:      .res 4                  ; play time in frames (save.s keeps it up to date)
 
 ; Run routine one for actor A, or for every party member if A = 0 (pt_id set).
 .macro EACH_TARGET one

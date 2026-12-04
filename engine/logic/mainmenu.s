@@ -5,8 +5,8 @@
 ; save, quit), gold and the party (charset, name, level, HP, MP); the items
 ; screen (description, list, use on one member or the whole party), the
 ; equipment screen (parameters with a preview, slots, fitting items) and the
-; status screen. Save and quit are shown as not available until saving and
-; the title screen exist.
+; status screen; the save screen (save.s). Quit is shown as not available
+; until the title screen exists.
 ;
 ; The fixed parts of every screen are layout scripts from the build (AssetMenu
 ; MENU_LAYOUTS); the places below are the same constants as in
@@ -36,6 +36,7 @@
 .import ls_x, ls_y, ls_w, ls_rows, ls_count, ls_top, ls_cursor, ls_draw, ls_step, ls_pal
 .import Main_FadeIn, Chars_LoadPalettes, Chars_Draw, Events_SwitchOn
 .import Party_Parameter, Party_UseItem, Party_ItemRecord, Party_Equip, Party_ActorOffset, Party_ExpToNext
+.import Save_Available, SaveScreen_Draw, SaveScreen_Loop
 .importzp pt_rec
 .import oam_buffer
 
@@ -160,7 +161,7 @@ mm_all:         .res 2                  ; non-zero: the medicine is for the whol
 mm_ids:         .res 256                ; item list of the screen
 
 .segment "RODATA"
-Actions:        .addr ItemsCommand, EquipCommand, StatusCommand, Unavailable, Unavailable
+Actions:        .addr ItemsCommand, EquipCommand, StatusCommand, SaveCommand, Unavailable
 .segment "CODE"
 
 ; Run the main menu until it is closed. Called from the map loop.
@@ -221,16 +222,44 @@ Actions:        .addr ItemsCommand, EquipCommand, StatusCommand, Unavailable, Un
         rts
 .endproc
 
-; Palette of command A: save and quit are not available yet.
+; Palette of command A: saving needs SRAM and may be forbidden; quit is not
+; available yet.
 .proc CommandPalette
         .a16
         .i16
         cmp #CMD_SAVE
-        bcs :+
+        bcc @yes
+        bne @no
+        jsr Save_Available
+        beq @no
+        lda f:game_flags
+        and #FLAG_NO_SAVE
+        bne @no
+@yes:
         lda #PAL_WINDOW
         rts
-:       lda #PAL_DISABLED
+@no:
+        lda #PAL_DISABLED
         rts
+.endproc
+
+; The save screen; B goes back to the main screen.
+.proc SaveCommand
+        .a16
+        .i16
+        lda #CMD_SAVE
+        jsr CommandPalette
+        cmp #PAL_WINDOW
+        beq :+
+        jmp Buzzer
+:       jsr Confirm
+        jsr Menu_ListPush
+        jsr HideSprites
+        jsr SaveScreen_Draw
+        jsr Menu_Swap
+        jsr SaveScreen_Loop
+        jsr Menu_ListPop
+        jmp ReturnMain
 .endproc
 
 .proc Unavailable

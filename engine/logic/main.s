@@ -30,6 +30,7 @@
 .importzp text_state, pl_moving
 .import Events_Init, Events_Load, Events_Update, Events_Busy
 .import Party_NewGame, MainMenu_Run, Shop_Run, req_shop_bank
+.import Save_Init, Save_Load, SaveScreen_Run, req_save, req_load
 .exportzp req_map, req_x, req_y, req_facing, req_text, req_text_bank
 .export Main_FadeOut, Main_FadeIn, req_menu, req_menu_bank
 .import Menu_Test
@@ -80,6 +81,7 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         jsr Map_Init
         jsr Events_Init
         jsr Party_NewGame               ; party, items and gold of a new game
+        jsr Save_Init                   ; play time 0
 
         ; --- player graphics ---
         A8
@@ -204,6 +206,14 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         lda req_shop_bank
         beq :+
         jsr Shop_Run                    ; (requested by the event VM)
+:       lda req_save
+        beq :+
+        jsr SaveScreen_Run              ; (requested by the event VM)
+:       lda req_load                    ; (test hook: load file req_load - 1)
+        beq :+
+        dec a
+        stz req_load
+        jsr Save_Load
 :       lda req_map
         inc a
         beq :+                          ; $FFFF: no request
@@ -236,8 +246,9 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         jsl Core_WaitFrame
 
         lda core_soft_reset
-        beq @frame
-        jml Core_SoftReset
+        bne :+
+        jmp @frame
+:       jml Core_SoftReset
 .endproc
 
 ; Fade out, load map req_map with the player at (req_x, req_y) facing

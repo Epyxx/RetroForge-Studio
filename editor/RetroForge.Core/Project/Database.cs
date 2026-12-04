@@ -418,6 +418,12 @@ public sealed class Terms
     public string ShopHowMany { get; set; } = "How many?";
     public string ShopThanks { get; set; } = "Thank you!";
 
+    public string File { get; set; } = "File";
+    public string Empty { get; set; } = "(empty)";
+    public string SaveWhich { get; set; } = "Save to which file?";
+    public string LoadWhich { get; set; } = "Load which file?";
+    public string Saved { get; set; } = "Saved.";
+
     /// <summary>The inn's message; {price} stands for the price and the currency.</summary>
     public string InnPrompt { get; set; } = "A night's rest costs {price}. Will you stay?";
     public string InnStay { get; set; } = "Stay";
@@ -468,6 +474,11 @@ public sealed class Terms
         new("Inn", "Stay", t => t.InnStay, (t, v) => t.InnStay = v, TermKind.Option),
         new("Inn", "Leave", t => t.InnLeave, (t, v) => t.InnLeave = v, TermKind.Option),
         new("Inn", "Not enough gold", t => t.InnNoMoney, (t, v) => t.InnNoMoney = v, TermKind.Message),
+        new("Save", "File", t => t.File, (t, v) => t.File = v),
+        new("Save", "Empty file", t => t.Empty, (t, v) => t.Empty = v),
+        new("Save", "Save which file", t => t.SaveWhich, (t, v) => t.SaveWhich = v, TermKind.Line),
+        new("Save", "Load which file", t => t.LoadWhich, (t, v) => t.LoadWhich = v, TermKind.Line),
+        new("Save", "Saved", t => t.Saved, (t, v) => t.Saved = v, TermKind.Line),
     ];
 
     public string this[Parameter parameter] => parameter switch

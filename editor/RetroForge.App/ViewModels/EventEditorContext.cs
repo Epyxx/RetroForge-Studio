@@ -255,6 +255,8 @@ public enum CommandKind
     MenuAccess,
     Shop,
     Inn,
+    SaveMenu,
+    SaveAccess,
 }
 
 public sealed record CommandEntry(CommandKind Kind, string Label, string Description);
@@ -286,6 +288,8 @@ public static partial class CommandCatalog
             new(CommandKind.Variable, "Control variable", "Set or calculate a variable"),
             new(CommandKind.SelfSwitch, "Control self switch", "Switch A-D of this event"),
             new(CommandKind.MenuAccess, "Menu access", "Allow or forbid opening the main menu"),
+            new(CommandKind.SaveMenu, "Open save screen", "Let the player save (a save point)"),
+            new(CommandKind.SaveAccess, "Save access", "Allow or forbid saving from the main menu"),
         ]),
         new("Map and characters",
         [
@@ -363,6 +367,8 @@ public static partial class CommandCatalog
             CommandKind.MenuAccess => new MenuAccess { Allowed = false },
             CommandKind.Shop => new Shop { Goods = context.Folder.Database.Items.Count > 0 ? [1] : [] },
             CommandKind.Inn => new Inn(),
+            CommandKind.SaveMenu => new OpenSaveMenu(),
+            CommandKind.SaveAccess => new SaveAccess { Allowed = false },
             CommandKind.Name => new ChangeName { Name = context.Folder.Database.Actor(1)?.Name ?? string.Empty },
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };

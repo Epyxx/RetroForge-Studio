@@ -46,7 +46,7 @@
 .import Party_Gold, Party_Items, Party_Join, Party_Leave, Party_InParty
 .import Party_ChangeExp, Party_ChangeLevel, Party_ChangeHp, Party_ChangeMp, Party_Recover
 .import Party_Equip, Party_SetName
-.import req_shop, req_shop_bank
+.import req_shop, req_shop_bank, req_save
 .importzp ch_route_bank
 
 MAX_EVENTS      = 64
@@ -83,6 +83,7 @@ ST_FADE         = 12
 ST_MOVE         = 14                    ; wait for the route of CTX_T0
 ST_MOVES        = 16                    ; wait for all routes
 ST_SHOP         = 18                    ; wait until the shop is left
+ST_SAVE         = 20                    ; wait until the save screen is left
 CHAR_PLAYER     = MAX_EVENTS * 2        ; the player in chars.s route arrays
 MOVE_WAIT       = 4
 
@@ -177,8 +178,10 @@ OpTable:        .addr OpEnd, OpText, OpChoices, OpJump, OpJumpIfNot, OpWait, OpS
                 .addr OpVariable, OpSelfSwitch, OpTeleport, OpMove, OpWaitMoves, OpEventPosition
                 .addr OpErase, OpFade, OpPlayMusic, OpFadeMusic, OpPlaySound
                 .addr OpGold, OpItems, OpParty, OpExp, OpLevel, OpHp, OpMp, OpRecover, OpEquip, OpName
-                .addr OpMenuAccess, OpShop
+                .addr OpMenuAccess, OpShop, OpSaveMenu, OpSaveAccess
 OP_LIMIT        = * - OpTable
+StateTable:     .addr FadeStep, Execute, WaitFrames, WaitText, WaitChoice, WaitMap, FadeStep
+                .addr WaitRoute, WaitRoutes, WaitShop, WaitSave         ; (ST_FREE: FadeStep as before)
 
 .segment "CODE"
 
@@ -781,47 +784,83 @@ next_context:
         .i16
         lda #VM_BUDGET
         sta CTX_BUDGET
-        lda CTX_STATE
-        cmp #ST_RUN
-        beq Execute
-        cmp #ST_WAIT
-        bne :+
+        ldx CTX_STATE
+        jmp (StateTable, x)
+.endproc
+
+; What a waiting context waits for (StateTable): yield while it lasts, then resume.
+.proc WaitFrames
+        .a16
+        .i16
         dec CTX_WAIT
-        bne Yield
-        bra Resume
-:       cmp #ST_TEXT
-        bne :+
+        beq :+
+        rts
+:       jmp Resume
+.endproc
+
+.proc WaitText
+        .a16
+        .i16
         lda a:text_state
-        bne Yield
-        bra Resume
-:       cmp #ST_CHOICE
-        bne :+
+        beq :+
+        rts
+:       jmp Resume
+.endproc
+
+.proc WaitChoice
+        .a16
+        .i16
         lda a:text_state
-        bne Yield
-        jmp ChoiceMade
-:       cmp #ST_MAP
-        bne :+
+        beq :+
+        rts
+:       jmp ChoiceMade
+.endproc
+
+.proc WaitMap
+        .a16
+        .i16
         lda a:req_map
         cmp #$FFFF
-        bne Yield
-        bra Resume
-:       cmp #ST_MOVE
-        bne :+
+        beq :+
+        rts
+:       jmp Resume
+.endproc
+
+.proc WaitRoute
+        .a16
+        .i16
         ldx CTX_T0
         jsr Chars_RouteActive
-        bcs Yield
-        bra Resume
-:       cmp #ST_MOVES
-        bne :+
+        bcc :+
+        rts
+:       jmp Resume
+.endproc
+
+.proc WaitRoutes
+        .a16
+        .i16
         jsr Chars_AnyRoute
-        bcs Yield
-        bra Resume
-:       cmp #ST_SHOP
-        bne :+
+        bcc :+
+        rts
+:       jmp Resume
+.endproc
+
+.proc WaitShop
+        .a16
+        .i16
         lda a:req_shop_bank
-        bne Yield
-        bra Resume
-:       jmp FadeStep
+        beq :+
+        rts
+:       jmp Resume
+.endproc
+
+.proc WaitSave
+        .a16
+        .i16
+        lda a:req_save
+        beq :+
+        rts
+:       ; fall through
 .endproc
 
 .proc Resume
@@ -1684,6 +1723,38 @@ VarOps:         .addr VarSet, VarAdd, VarSub, VarMul, VarDiv, VarMod
         lda #ST_SHOP
         sta CTX_STATE
         rts
+.endproc
+
+; The save screen (save.s): the main loop runs it while the context waits.
+.proc OpSaveMenu
+        .a16
+        .i16
+        lda #1
+        sta a:req_save
+        ADVANCE 1
+        lda #ST_SAVE
+        sta CTX_STATE
+        rts
+.endproc
+
+; allowed8: the main menu's save command is available or not.
+.proc OpSaveAccess
+        .a16
+        .i16
+        ldy #1
+        lda [CTX_PC], y
+        and #$00FF
+        bne @allow
+        lda f:game_flags
+        ora #FLAG_NO_SAVE
+        bra @store
+@allow:
+        lda f:game_flags
+        and #.loword(~FLAG_NO_SAVE)
+@store:
+        sta f:game_flags
+        ADVANCE 2
+        jmp Next
 .endproc
 
 ; Turn switch A on and let the pages follow (e.g. a switch item used in the

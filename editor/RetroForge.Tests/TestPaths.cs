@@ -15,9 +15,17 @@ internal static class TestPaths
     public static string NewWorkDirectory(string name)
     {
         var dir = Path.Combine(Root, "build", "test-output", name);
-        if (Directory.Exists(dir))
+        // a file written by the last run may still be open for a moment (virus scanner, indexer)
+        for (var attempt = 1; Directory.Exists(dir); attempt++)
         {
-            Directory.Delete(dir, recursive: true);
+            try
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < 10)
+            {
+                Thread.Sleep(200);
+            }
         }
         Directory.CreateDirectory(dir);
         return dir;

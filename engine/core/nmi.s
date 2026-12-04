@@ -57,6 +57,10 @@ JOYPAD_START_DELAY = 24
         jsr Input_Update
         A16
         inc core_frame
+        inc core_time
+        bne :+
+        inc core_time + 2
+:
 
         AXY16
         pld

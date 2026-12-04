@@ -73,6 +73,15 @@ public static class MenuLayouts
     public const int QuantityY = 12, QuantityColonX = 27, QuantityRight = 30, QuantityDigits = 2;
     public const int TotalY = 14, TotalRight = 22, TotalDigits = 7, TotalCurrencyX = 24;
 
+    // --- save screen ---
+    public static readonly CellRect SaveHelp = new(0, 0, 32, 4);
+    /// <summary>The files: one list row of 7 cell rows each (a line with the leader, a line with the place and time).</summary>
+    public static readonly CellRect SaveFiles = new(0, 4, 32, 24);
+    public const int FileX = 2, FileY = 5, FileStep = 7, FileHighlightW = 30;
+    /// <summary>"File" (at most 5 cells), its number one cell after it, then the leader's name.</summary>
+    public const int FileTermCells = 5, FileNameX = 10, FileLevelTermX = 22, FileLevelRight = 28;
+    public const int FileMapCells = 12, FileTimeRight = 28;
+
     /// <summary>The four parameters menus show (Max HP and Max MP appear as HP and MP).</summary>
     public static readonly Parameter[] ShownParameters = [Parameter.Attack, Parameter.Defense, Parameter.Mind, Parameter.Agility];
 
@@ -156,6 +165,14 @@ public static class MenuLayouts
         return s.End();
     }
 
+    public static byte[] SaveScript(CompiledMenu menu)
+    {
+        var s = new ScriptBuilder(menu);
+        s.Window(SaveHelp);
+        s.Window(SaveFiles);
+        return s.End();
+    }
+
     /// <summary>The shop's commands, in order.</summary>
     public static IReadOnlyList<string> ShopCommandTerms(Terms t) => [t.Buy, t.Sell, t.ShopLeave];
 
@@ -189,6 +206,16 @@ public static class MenuLayouts
         foreach (var (label, text) in new[] { ("Buy command", t.Buy), ("Sell command", t.Sell), ("Leave command", t.ShopLeave) })
         {
             Fit(text, ShopHighlightW - 2, $"Database, terms: \"{label}\"");
+        }
+        Fit(t.File, FileTermCells, "Database, terms: \"File\"");
+        Fit(t.Empty, FileHighlightW - FileNameX, "Database, terms: \"Empty file\"");
+        foreach (var (label, text) in new[] { ("Save which file", t.SaveWhich), ("Load which file", t.LoadWhich), ("Saved", t.Saved) })
+        {
+            Fit(text, ShopHelpCells, $"Database, terms: \"{label}\"");
+        }
+        foreach (var (key, map) in folder.Maps)
+        {
+            Fit(map.Name, FileMapCells, $"Map '{key}', name");
         }
         Fit(t.Owned, InfoCells, "Database, terms: \"Owned\"");
         Fit(t.Equipped, InfoCells, "Database, terms: \"Equipped\"");

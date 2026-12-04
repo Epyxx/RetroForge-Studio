@@ -72,6 +72,7 @@ RF_CORE_API_INC = 1
 
 .globalzp core_frame            ; 16-bit, increments every NMI
 .globalzp core_lag_frames       ; 16-bit, NMIs that found the frame unfinished
+.global core_time               ; 32-bit, increments every NMI (also lag frames)
 .globalzp joy1_held             ; 16-bit, buttons currently held (pad 1)
 .globalzp joy1_pressed          ; 16-bit, buttons pressed since last frame
 .globalzp joy2_held

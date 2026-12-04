@@ -10,7 +10,7 @@
 RF_ASSETS_INC = 1
 
 .global AssetMapCount, AssetMapTable, AssetTilesetTable, AssetCharsetTable, AssetPlayerInfo, AssetStart, AssetText
-.global AssetVmCost, AssetDatabase, AssetLevelTables, AssetMenu
+.global AssetVmCost, AssetDatabase, AssetLevelTables, AssetMenu, AssetSave
 .global AssetAudio, AssetAudioUploads, AssetSongs, AssetSongAddress, AssetSystemSounds
 
 ; AssetAudio: far address of the sound driver in IPL ROM data blocks (length, address, data).
@@ -33,11 +33,11 @@ SOUND_NONE          = $FF
 
 ; AssetVmCost (bank $80): event VM costs in units of 16 master clocks (VmCosts.cs).
 ; Words indexed by opcode, then the extra charges of expensive variants.
-VMCOST_MULTIPLY     = $3C
-VMCOST_DIVIDE       = $3E
-VMCOST_RANDOM       = $40
-VMCOST_LEVEL        = $42     ; per level an actor gains or loses by an EXP change
-VMCOST_PARTY        = $44     ; extra for the whole party: words for EXP, level, HP, MP, recovery
+VMCOST_MULTIPLY     = $40
+VMCOST_DIVIDE       = $42
+VMCOST_RANDOM       = $44
+VMCOST_LEVEL        = $46     ; per level an actor gains or loses by an EXP change
+VMCOST_PARTY        = $48     ; extra for the whole party: words for EXP, level, HP, MP, recovery
 OP_EXP              = $2A     ; the first of those opcodes
 
 ; AssetDatabase (bank $80): the game database (DatabaseCompiler.cs)
@@ -87,7 +87,15 @@ MENU_PALETTES       = 7     ; word address: 8 colors for BG3 palettes 2 (cursor 
 MENU_TERMS          = 9     ; word address: strip of each term (Terms.Catalog order)
 MENU_ITEM_NAMES     = 11    ; word address: strip of each item's name (id - 1)
 MENU_ITEM_DESCS     = 13    ; word address: strip of each description, NO_STRIP if empty
-MENU_LAYOUTS        = 15    ; word address: layout scripts (Menu_Draw) of the main, items, equipment, status screens
+MENU_LAYOUTS        = 15    ; word address: layout scripts (Menu_Draw) of the menu screens (MenuLayouts.cs)
+MENU_MAP_NAMES      = 17    ; word address: strip of each map's name (map index), NO_STRIP if empty
+
+; AssetSave (bank $80): what a save holds (SaveLayout.cs); the copy format is in save.s
+SAVE_HASH           = 0     ; dword: layout hash
+SAVE_DATA_SIZE      = 4     ; word: core block and ranges
+SAVE_COPY_SIZE      = 6     ; word: header, data, checksum; 0 = no SRAM, no saving
+SAVE_RANGE_COUNT    = 8     ; word
+SAVE_RANGES         = 10    ; per range: far address (bank $7E) and length (word)
 STRIP_ENTRY_SIZE    = 4
 STRIP_RFLZ          = $80   ; the tiles are RFLZ-compressed (wide strips)
 NO_STRIP            = $FFFF

@@ -584,6 +584,13 @@ public static class EventCompiler
                 case Inn inn:
                     Inn(inn, context);
                     break;
+                case OpenSaveMenu:
+                    Byte(Op.SaveMenu);
+                    break;
+                case SaveAccess access:
+                    Byte(Op.SaveAccess);
+                    Byte(access.Allowed ? 1 : 0);
+                    break;
                 case ChangeName name:
                     Byte(Op.Name);
                     Byte(context.ActorId(name.Actor, "change name"));

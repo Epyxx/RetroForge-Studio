@@ -29,8 +29,12 @@ public sealed class MenuScreens
     private int _actor;
     private int _slot;
 
-    public MenuScreens(CompiledMenu menu, WindowSkin skin, GameState state)
+    private readonly bool _canSave;
+
+    /// <param name="canSave">The cartridge has SRAM and saving is allowed (the save command is available).</param>
+    public MenuScreens(CompiledMenu menu, WindowSkin skin, GameState state, bool canSave = false)
     {
+        _canSave = canSave;
         _menu = menu;
         _state = state;
         _db = state.Database;
@@ -60,7 +64,7 @@ public sealed class MenuScreens
         DrawParty();
     }
 
-    private static int CommandPalette(int command) => command >= 3 ? Disabled : Window;
+    private int CommandPalette(int command) => command < 3 || (command == 3 && _canSave) ? Window : Disabled;
 
     private void CommandList(int cursor)
     {
@@ -383,4 +387,7 @@ public sealed class MenuScreens
 
     /// <summary>A or B on the status screen.</summary>
     public void LeaveStatus() => ReturnMain();
+
+    /// <summary>B on the save screen (SaveScreens) opened by the save command.</summary>
+    public void LeaveSave() => ReturnMain();
 }

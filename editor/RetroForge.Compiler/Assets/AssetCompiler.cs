@@ -56,6 +56,8 @@ public sealed class CompiledAssets
     public required int StartX { get; init; }
     public required int StartY { get; init; }
     public required Facing StartFacing { get; init; }
+    /// <summary>What a save holds; null without SRAM (no saving).</summary>
+    public Saves.SaveLayout? Save { get; init; }
 
     public IReadOnlyList<AssetBlob> Blobs { get; init; } = [];
 
@@ -210,6 +212,7 @@ public static class AssetCompiler
         // events: compiled once all map indices are known (teleport targets)
         var mapIndices = maps.ToDictionary(m => m.Key, m => m.Index, StringComparer.Ordinal);
         var menu = Menus.MenuCompiler.Compile(folder, font, window, errors);
+        var save = SaveLayoutFor(folder, errors);
         if (menu is not null)
         {
             Menus.MenuLayouts.Validate(menu, folder, errors);
@@ -300,7 +303,37 @@ public static class AssetCompiler
             Blobs = blobs,
             UnpackedBytes = unpacked,
             SystemSounds = systemSounds,
+            Save = save,
         };
+    }
+
+    /// <summary>
+    /// The save layout if the cartridge has SRAM, checked against its size; without SRAM the
+    /// save commands are errors.
+    /// </summary>
+    public static Saves.SaveLayout? SaveLayoutFor(ProjectFolder folder, ICollection<string> errors)
+    {
+        var cart = folder.Project.Cartridge;
+        if (cart.SramSizeKb == 0)
+        {
+            if (Core.Editing.AudioEditing.Commands(folder).Any(c => c is OpenSaveMenu))
+            {
+                errors.Add("Saving needs SRAM: an event opens the save screen, but the cartridge has none " +
+                           "(choose an SRAM size and a battery in the game settings).");
+            }
+            return null;
+        }
+        var layout = Saves.SaveLayout.For(folder);
+        if (layout.CopySize > Saves.SaveFormat.MaxCopySize)
+        {
+            errors.Add(Invariant($"A save would need {layout.CopySize:N0} bytes; at most {Saves.SaveFormat.MaxCopySize:N0} are supported."));
+        }
+        else if (layout.SramBytes > cart.SramSizeKb * 1024)
+        {
+            errors.Add(Invariant($"Saving needs {layout.SramBytes:N0} bytes of SRAM ({Saves.SaveFormat.Files} files × 2 copies × {layout.CopySize:N0} bytes); ") +
+                       Invariant($"the cartridge has {cart.SramSizeKb} KiB. Choose a larger SRAM size in the game settings."));
+        }
+        return layout;
     }
 
     public const int MusicKeep = 0xFFFF;
@@ -464,7 +497,9 @@ public static class AssetCompiler
         Line("");
         Line(".export AssetMapCount, AssetMapTable, AssetTilesetTable, AssetCharsetTable, AssetPlayerInfo, AssetStart, AssetText");
         Line(".export AssetVmCost, AssetAudio, AssetAudioUploads, AssetSongs, AssetSongAddress, AssetSystemSounds");
-        Line(".export AssetDatabase, AssetLevelTables, AssetMenu");
+        Line(".export AssetDatabase, AssetLevelTables, AssetMenu, AssetSave");
+        Line(".import game_gold: far, game_party: far, game_party_size: far, game_flags: far, game_time: far");
+        Line(".import game_items: far, game_actors: far, game_switches: far, game_vars: far, game_self: far");
         foreach (var group in placements.GroupBy(p => p.Bank).OrderBy(g => g.Key))
         {
             Line("");
@@ -588,7 +623,7 @@ public static class AssetCompiler
         Line("AssetMenu:                      ; strips, count, digits, palettes, strips of terms, item names, descriptions");
         Line(Invariant($"        .addr MenuStrips, {menuAssets.Strips.Count}"));
         Line("        .faraddr Blob_menu_digits");
-        Line("        .addr MenuPalettes, MenuTerms, MenuItemNames, MenuItemDescriptions, MenuLayouts");
+        Line("        .addr MenuPalettes, MenuTerms, MenuItemNames, MenuItemDescriptions, MenuLayouts, MenuMapNames");
         Line("MenuStrips:                     ; far address, cells (+ $80: RFLZ-compressed)");
         for (var i = 0; i < menuAssets.Strips.Count; i++)
         {
@@ -604,12 +639,23 @@ public static class AssetCompiler
         Line(Words(menuAssets.ItemNameStrips));
         Line("MenuItemDescriptions:");
         Line(Words(menuAssets.ItemDescriptionStrips));
-        Line("MenuLayouts:                    ; main, items, equipment, status (MenuLayouts.cs)");
+        Line("MenuMapNames:");
+        Line(Words(menuAssets.MapNameStrips));
+        Line("MenuLayouts:                    ; main, items, equipment, status, shop, save (MenuLayouts.cs)");
         Line("        .addr " + string.Join(", ", Enumerable.Range(0, menuAssets.Layouts.Count).Select(i => Invariant($"MenuLayout{i}"))));
         for (var i = 0; i < menuAssets.Layouts.Count; i++)
         {
             Line(Invariant($"MenuLayout{i}:"));
             Line("        .byte " + string.Join(", ", menuAssets.Layouts[i].Select(b => b.ToString(CultureInfo.InvariantCulture))));
+        }
+        var save = assets.Save;
+        Line("AssetSave:                      ; layout hash, data size, copy size (0 = no saving), range count, ranges (SaveLayout.cs)");
+        Line(Invariant($"        .dword ${save?.Hash ?? 0:X8}"));
+        Line(Invariant($"        .word {save?.DataSize ?? 0}, {save?.CopySize ?? 0}, {save?.Ranges.Count ?? 0}"));
+        foreach (var range in save?.Ranges ?? [])
+        {
+            Line(Invariant($"        .faraddr {range.Symbol} + {range.Offset}"));
+            Line(Invariant($"        .word {range.Length}"));
         }
         Line("AssetVmCost:                    ; VmCosts.EngineTable (units of 16 master clocks)");
         var costs = VmCosts.EngineTable();

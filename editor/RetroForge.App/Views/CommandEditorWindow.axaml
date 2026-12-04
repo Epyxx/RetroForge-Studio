@@ -368,6 +368,14 @@
       </StackPanel>
     </DataTemplate>
 
+    <!-- Save access -->
+    <DataTemplate DataType="vm:SaveAccessEditorViewModel">
+      <StackPanel Spacing="8">
+        <ComboBox Width="330" ItemsSource="{Binding AccessChoices}" SelectedItem="{Binding Access}" />
+        <TextBlock Classes="hint" Text="A new game starts with saving allowed. Saving needs SRAM with a battery (game settings)." />
+      </StackPanel>
+    </DataTemplate>
+
     <!-- Shop -->
     <DataTemplate DataType="vm:ShopEditorViewModel">
       <StackPanel Spacing="8">

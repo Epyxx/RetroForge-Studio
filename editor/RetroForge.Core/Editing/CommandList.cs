@@ -272,6 +272,8 @@ public sealed class CommandDescriber(SystemData system, IReadOnlyDictionary<stri
         MenuAccess access => access.Allowed ? "Allow the main menu" : "Forbid the main menu",
         Shop shop => Shop(shop),
         Inn inn => Invariant($"Inn: {inn.Price:N0} {_db.Terms.Currency}"),
+        OpenSaveMenu => "Open the save screen",
+        SaveAccess access => access.Allowed ? "Allow saving" : "Forbid saving",
         _ => command.GetType().Name,
     };
 
