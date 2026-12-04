@@ -26,6 +26,10 @@
 DMAQ_SIZE       = 64                    ; entries, power of two (sprite frames need 4 each)
 DMAQ_BYTES      = DMAQ_SIZE * 2         ; entries are word-indexed
 DMA_BUDGET      = 4096                  ; bytes per V-blank besides OAM
+; Each queue entry is also charged this many bytes for the time the NMI needs to
+; set it up (about 1000 master clocks, the time of 128 DMA bytes), so OAM, the
+; transfers and their set-up always end within the V-blank.
+DMAQ_ENTRY_COST = 128
 OAM_SIZE        = 544
 
 DMAQ_KIND_VRAM  = 0                     ; word writes, VRAM address +1
@@ -156,8 +160,11 @@ dmaq_tail:  .res 2                      ; byte offset of the next free entry
 @next:
         ldx dmaq_head
         cpx dmaq_tail
-        beq @done
-        lda dmaq_size, x
+        bne :+
+        jmp @done
+:       lda dmaq_size, x
+        clc
+        adc #DMAQ_ENTRY_COST
         cmp core_dma_budget
         bcc @fits
         beq @fits
@@ -170,6 +177,8 @@ dmaq_tail:  .res 2                      ; byte offset of the next free entry
         lda core_dma_budget
         sec
         sbc dmaq_size, x
+        sec
+        sbc #DMAQ_ENTRY_COST
         sta core_dma_budget
 @send:
         lda dmaq_kind, x
@@ -215,7 +224,7 @@ dmaq_tail:  .res 2                      ; byte offset of the next free entry
         inc a
         and #DMAQ_BYTES - 1
         sta dmaq_head
-        bra @next
+        jmp @next
 @done:
         A8
         rts

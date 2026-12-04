@@ -32,7 +32,7 @@
 .include "party.inc"
 
 .export Events_Init, Events_Load, Events_Update, Events_Busy
-.export Events_Action, Events_Blocking, Events_Arrived
+.export Events_Action, Events_Blocking, Events_Arrived, Events_SwitchOn
 .export game_switches, game_vars, game_self, Random
 .export ev_count, ev_x, ev_y, ev_page, ev_flags, vm_ctx
 .exportzp ev_blob
@@ -175,6 +175,7 @@ OpTable:        .addr OpEnd, OpText, OpChoices, OpJump, OpJumpIfNot, OpWait, OpS
                 .addr OpVariable, OpSelfSwitch, OpTeleport, OpMove, OpWaitMoves, OpEventPosition
                 .addr OpErase, OpFade, OpPlayMusic, OpFadeMusic, OpPlaySound
                 .addr OpGold, OpItems, OpParty, OpExp, OpLevel, OpHp, OpMp, OpRecover, OpEquip, OpName
+                .addr OpMenuAccess
 OP_LIMIT        = * - OpTable
 
 .segment "CODE"
@@ -1633,6 +1634,48 @@ VarOps:         .addr VarSet, VarAdd, VarSub, VarMul, VarDiv, VarMod
         adc CTX_PC
         sta CTX_PC
         jmp Next
+.endproc
+
+.proc OpMenuAccess
+        .a16
+        .i16
+        ldy #1
+        lda [CTX_PC], y
+        and #$00FF
+        bne @allow
+        lda f:game_flags
+        ora #FLAG_NO_MENU
+        bra @store
+@allow:
+        lda f:game_flags
+        and #.loword(~FLAG_NO_MENU)
+@store:
+        sta f:game_flags
+        ADVANCE 2
+        jmp Next
+.endproc
+
+; Turn switch A on and let the pages follow (e.g. a switch item used in the
+; menu). AXY16, D = 0.
+.proc Events_SwitchOn
+        .a16
+        .i16
+        tay
+        lsr a
+        lsr a
+        lsr a
+        tax
+        tya
+        and #7
+        tay
+        A8
+        lda f:game_switches, x
+        ora BitMask, y
+        sta f:game_switches, x
+        A16
+        lda #1
+        sta ev_refresh
+        rts
 .endproc
 
 ; Read the operand at CTX_PC + Y. Out: A = value, Y = offset after it.

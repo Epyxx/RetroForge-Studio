@@ -29,7 +29,9 @@
 
 .export Party_NewGame, Party_Gold, Party_Items, Party_Join, Party_Leave, Party_InParty
 .export Party_ChangeExp, Party_ChangeLevel, Party_ChangeHp, Party_ChangeMp, Party_Recover
-.export Party_Equip, Party_SetName, Party_ActorOffset
+.export Party_Equip, Party_SetName, Party_ActorOffset, Party_Parameter, Party_UseItem, Party_ItemRecord
+.export Party_ExpToNext
+.exportzp pt_rec
 
 MAX_GOLD        = 999999
 MAX_COUNT       = 99
@@ -53,6 +55,10 @@ pt_field:       .res 2                  ; state offset of the value being change
 pt_max:         .res 2
 pt_old_hp:      .res 2                  ; Max HP and Max MP before a level change
 pt_old_mp:      .res 2
+pt_item:        .res 2                  ; item being used
+pt_used:        .res 2                  ; non-zero once the item changed something
+pt_param:       .res 2
+pt_base:        .res 2                  ; fixed amount of a recovery
 
 .segment "BSS7E" : far
 game_gold:      .res 4
@@ -60,6 +66,7 @@ game_party:     .res MAX_PARTY
 game_party_size: .res 2
 game_items:     .res 256
 game_actors:    .res MAX_ACTORS * ACTOR_SIZE
+game_flags:     .res 2                  ; FLAG_NO_MENU
 
 ; Run routine one for actor A, or for every party member if A = 0 (pt_id set).
 .macro EACH_TARGET one
@@ -106,6 +113,7 @@ done:
         sta f:game_party
         sta f:game_party + 2
         sta f:game_party_size
+        sta f:game_flags
         lda AssetDatabase + DB_START_GOLD
         sta f:game_gold
         lda AssetDatabase + DB_START_GOLD + 2
@@ -847,5 +855,279 @@ done:
         iny
         iny
         tya
+        rts
+.endproc
+
+; --- parameters and items -----------------------------------------------------------
+
+; pt_rec = record of item A (from 1).
+.proc Party_ItemRecord
+        .a16
+        .i16
+        dec a
+        asl a
+        asl a
+        asl a
+        asl a
+        asl a
+        clc
+        adc AssetDatabase + DB_ITEMS
+        sta pt_rec
+        A8
+        lda AssetDatabase + DB_ITEMS + 2
+        sta pt_rec + 2
+        A16
+        rts
+.endproc
+
+; Parameter X (0 Max HP .. 5 Agility) of actor A: the level's value plus the
+; bonuses of its equipment (Attack to Agility), kept within 0-999 (Max HP 1-9999).
+.proc Party_Parameter
+        .a16
+        .i16
+        sta pt_id
+        stx pt_param
+        jsr Party_ActorOffset
+        sta pt_state
+        tax
+        lda f:game_actors + ACT_LEVEL, x
+        jsr LevelEntry
+        lda pt_param
+        asl a
+        clc
+        adc #LEVEL_MAX_HP
+        tay
+        lda [pt_ptr], y
+        sta pt_max                      ; the value so far
+        lda pt_param
+        cmp #2
+        bcc @done                       ; Max HP and Max MP have no bonuses
+        stz pt_index                    ; slot
+@slot:
+        lda pt_state
+        clc
+        adc pt_index
+        tax
+        lda f:game_actors + ACT_EQUIP, x
+        and #$00FF
+        beq @next
+        jsr Party_ItemRecord
+        lda pt_param                    ; ITEM_BONUSES + (parameter - 2) × 2
+        asl a
+        clc
+        adc #ITEM_BONUSES - 4
+        tay
+        lda [pt_rec], y
+        clc
+        adc pt_max
+        sta pt_max
+@next:
+        inc pt_index
+        lda pt_index
+        cmp #5
+        bne @slot
+        lda pt_max                      ; within 0-999
+        bpl :+
+        lda #0
+:       cmp #1000
+        bcc :+
+        lda #999
+:       sta pt_max
+@done:
+        lda pt_max
+        rts
+.endproc
+
+; Use item A on actor X (0 = every member). Medicine restores HP and MP
+; (amount + percent of the maximum); the item is used up unless reusable and
+; only if it changed something. Out: carry set if it was used.
+.proc Party_UseItem
+        .a16
+        .i16
+        sta pt_item
+        stz pt_used
+        txa
+        bne @one
+        stz pt_index                    ; every member
+@member:
+        ldx pt_index
+        cpx #MAX_PARTY
+        bcs @done
+        lda f:game_party, x
+        and #$00FF
+        beq @done
+        jsr UseOn
+        inc pt_index
+        bra @member
+@one:
+        jsr UseOn
+@done:
+        lda pt_used
+        beq @none
+        lda pt_item
+        jsr Party_ItemRecord
+        ldy #ITEM_FLAGS
+        lda [pt_rec], y
+        and #ITEMFLAG_REUSABLE
+        bne :+
+        ldx pt_item                     ; used up
+        lda #1
+        sta pt_amount
+        stz pt_amount + 2
+        lda #1
+        jsr Party_Items
+:       sec
+        rts
+@none:
+        clc
+        rts
+.endproc
+
+; The item pt_item on actor A: HP, then MP.
+.proc UseOn
+        .a16
+        .i16
+        sta pt_id
+        lda pt_index                    ; (kept: the member loop uses it)
+        pha
+        jsr Select
+        lda f:game_actors + ACT_HP, x
+        pha
+        lda f:game_actors + ACT_MP, x
+        pha
+        lda pt_item
+        jsr Party_ItemRecord
+        ldy #ITEM_HP
+        lda [pt_rec], y
+        sta pt_base
+        ldy #ITEM_HP_PERCENT
+        lda [pt_rec], y
+        and #$00FF
+        ldy #LEVEL_MAX_HP
+        jsr Restore
+        jsr HpOne
+        lda pt_item
+        jsr Party_ItemRecord
+        ldy #ITEM_MP
+        lda [pt_rec], y
+        sta pt_base
+        ldy #ITEM_MP_PERCENT
+        lda [pt_rec], y
+        and #$00FF
+        ldy #LEVEL_MAX_MP
+        jsr Restore
+        jsr MpOne
+        ldx pt_state
+        pla
+        cmp f:game_actors + ACT_MP, x
+        beq :+
+        inc pt_used
+:       pla
+        cmp f:game_actors + ACT_HP, x
+        beq :+
+        inc pt_used
+:       pla
+        sta pt_index
+        rts
+.endproc
+
+; pt_amount = pt_base (amount) + percent A of the level table word Y
+; (Max HP or Max MP) of actor pt_id; pt_op = add.
+.proc Restore
+        .a16
+        .i16
+        sta pt_param                    ; percent
+        phy
+        ldx pt_state
+        lda f:game_actors + ACT_LEVEL, x
+        jsr LevelEntry
+        ply
+        lda [pt_ptr], y                 ; maximum × percent / 100
+        sta pt_max
+        stz pt_tmp                      ; product: pt_tmp (low), pt_old (high)
+        stz pt_old
+        lda pt_param                    ; the percent's 8 bits, highest first
+        xba
+        sta pt_param
+        ldx #8
+@mul:
+        asl pt_tmp
+        rol pt_old
+        asl pt_param
+        bcc :+
+        lda pt_tmp
+        clc
+        adc pt_max
+        sta pt_tmp
+        lda pt_old
+        adc #0
+        sta pt_old
+:       dex
+        bne @mul
+        stz pt_amount                   ; quotient
+        ldx #14 * 2
+@div:
+        lda pt_tmp
+        sec
+        sbc Hundreds, x
+        sta pt_max
+        lda pt_old
+        sbc HundredsHigh, x
+        bcc :+
+        sta pt_old
+        lda pt_max
+        sta pt_tmp
+        lda pt_amount
+        ora Bits, x
+        sta pt_amount
+:       dex
+        dex
+        bpl @div
+        lda pt_amount
+        clc
+        adc pt_base
+        sta pt_amount
+        stz pt_amount + 2
+        stz pt_op
+        rts
+.endproc
+
+.segment "RODATA"
+Hundreds:       .repeat 15, i
+                .word .loword(100 << i)
+                .endrepeat
+HundredsHigh:   .repeat 15, i
+                .word ^(100 << i)
+                .endrepeat
+Bits:           .repeat 15, i
+                .word 1 << i
+                .endrepeat
+.segment "CODE"
+
+; pt_amount = EXP actor A still needs for the next level (0 at its maximum level).
+.proc Party_ExpToNext
+        .a16
+        .i16
+        sta pt_id
+        jsr Select
+        stz pt_amount
+        stz pt_amount + 2
+        lda f:game_actors + ACT_LEVEL, x
+        jsr MaxLevel
+        bcs @done
+        inc a
+        jsr LevelEntry
+        ldx pt_state
+        ldy #LEVEL_EXP
+        lda [pt_ptr], y
+        sec
+        sbc f:game_actors + ACT_EXP, x
+        sta pt_amount
+        ldy #LEVEL_EXP + 2
+        lda [pt_ptr], y
+        and #$00FF
+        sbc f:game_actors + ACT_EXP + 2, x
+        sta pt_amount + 2
+@done:
         rts
 .endproc

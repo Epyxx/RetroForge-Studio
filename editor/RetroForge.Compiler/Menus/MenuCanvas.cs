@@ -21,7 +21,8 @@ public sealed class MenuCanvas
     /// <summary>VRAM word addresses: the cell tiles (BG3 characters) and the tilemap.</summary>
     public const int VramTiles = 0x2000;
     public const int VramMap = 0x3C00;
-    public const ushort Priority = 0x2000;
+    /// <summary>No priority bit: sprites (the party's charsets) appear in front of the windows.</summary>
+    public const ushort Priority = 0;
     public const int WindowPalette = 1;
     public const int CursorPalette = 2;
     public const int DisabledPalette = 3;
@@ -37,9 +38,35 @@ public sealed class MenuCanvas
     {
         _menu = menu;
         _skin = skin.Tiles;
+        Reset();
+    }
+
+    /// <summary>An empty canvas: every cell transparent, cell n = tile n in palette 1 (Menu_ClearCanvas).</summary>
+    public void Reset()
+    {
+        Array.Clear(Tiles);
+        Array.Clear(Map);
         for (var cell = 0; cell < Columns * Rows; cell++)
         {
             Map[cell] = (ushort)(cell | Priority | WindowPalette << 10);
+        }
+    }
+
+    /// <summary>Runs a layout script (Menu_Draw: window, clear, strip, number, palette).</summary>
+    public void Run(byte[] script)
+    {
+        for (var pc = 0; script[pc] != 0;)
+        {
+            var a = script.AsSpan(pc + 1);
+            switch (script[pc])
+            {
+                case 1: Window(a[0], a[1], a[2], a[3]); pc += 5; break;
+                case 2: Clear(a[0], a[1], a[2], a[3]); pc += 5; break;
+                case 3: Strip(a[2] | a[3] << 8, a[0], a[1]); pc += 5; break;
+                case 4: Number(a[3] | a[4] << 8 | a[5] << 16, a[0], a[1], a[2]); pc += 7; break;
+                case 5: Palette(a[0], a[1], a[2], a[3], a[4]); pc += 6; break;
+                default: return;
+            }
         }
     }
 
@@ -145,36 +172,54 @@ public sealed class MenuCanvas
 }
 
 /// <summary>
-/// A scrolling list as the engine runs it: <see cref="Rows"/> visible rows of 2 cells each from
-/// cell row <see cref="Y"/>; the cursor row's cells from <see cref="HighlightX"/> over
-/// <see cref="HighlightWidth"/> use the cursor palette. The cursor wraps around; the list
-/// scrolls so the cursor stays visible, and then every row is drawn again.
+/// A scrolling list as the engine runs it: <see cref="Rows"/> visible rows of
+/// <see cref="RowHeight"/> cells each from cell row <see cref="Y"/>; each row has its palette
+/// (<c>rowPalette</c>, the window palette by default) and the cursor row's cells from
+/// <see cref="HighlightX"/> over <see cref="HighlightWidth"/> use the cursor palette. The
+/// cursor wraps around; the list scrolls so the cursor stays visible, and then every row is
+/// drawn again.
 /// </summary>
-public sealed class MenuList(MenuCanvas canvas, int x, int y, int width, int rows, int count, Action<int, int, int> drawRow)
+public sealed class MenuList(MenuCanvas canvas, int x, int y, int width, int rows, int count, Action<int, int, int> drawRow,
+    int rowHeight = 2, Func<int, int>? rowPalette = null)
 {
     public int X => x;
     public int Y => y;
     public int Rows => rows;
     public int Count => count;
+    public int RowHeight => rowHeight;
     public int HighlightX => x - 1;
     public int HighlightWidth => width;
     public int Top { get; private set; }
-    public int Cursor { get; private set; }
+    public int Cursor { get; set; }
 
-    /// <summary>Draws the visible rows and the cursor.</summary>
+    /// <summary>Sets the first visible item (before <see cref="Draw"/>).</summary>
+    public void SetTop(int top) => Top = top;
+
+    private int Palette(int index) => index < count && rowPalette is not null ? rowPalette(index) : MenuCanvas.WindowPalette;
+
+    private void Paint(int index, int palette) =>
+        canvas.Palette(HighlightX, y + rowHeight * (index - Top), width, rowHeight, palette);
+
+    /// <summary>Draws the visible rows (each in its palette) and the cursor.</summary>
     public void Draw()
     {
         for (var row = 0; row < rows; row++)
         {
-            canvas.Clear(x, y + 2 * row, width - 1, 2);
+            canvas.Clear(x, y + rowHeight * row, width - 1, rowHeight);
             if (Top + row < count)
             {
-                drawRow(Top + row, x, y + 2 * row);
+                drawRow(Top + row, x, y + rowHeight * row);
             }
+            Paint(Top + row, Palette(Top + row));
         }
-        canvas.Palette(HighlightX, y, width, 2 * rows, MenuCanvas.WindowPalette);
-        canvas.Palette(HighlightX, y + 2 * (Cursor - Top), width, 2, MenuCanvas.CursorPalette);
+        ShowCursor();
     }
+
+    /// <summary>Highlights the cursor row.</summary>
+    public void ShowCursor() => Paint(Cursor, MenuCanvas.CursorPalette);
+
+    /// <summary>Gives the cursor row its own palette again.</summary>
+    public void HideCursor() => Paint(Cursor, Palette(Cursor));
 
     public void Down() => Move((Cursor + 1) % count);
 
@@ -182,7 +227,11 @@ public sealed class MenuList(MenuCanvas canvas, int x, int y, int width, int row
 
     private void Move(int cursor)
     {
-        canvas.Palette(HighlightX, y + 2 * (Cursor - Top), width, 2, MenuCanvas.WindowPalette);
+        if (count < 2)
+        {
+            return;
+        }
+        HideCursor();
         Cursor = cursor;
         var top = Math.Clamp(Top, Math.Max(0, Cursor - rows + 1), Cursor);
         if (top != Top)
@@ -190,6 +239,6 @@ public sealed class MenuList(MenuCanvas canvas, int x, int y, int width, int row
             Top = top;
             Draw();
         }
-        canvas.Palette(HighlightX, y + 2 * (Cursor - Top), width, 2, MenuCanvas.CursorPalette);
+        ShowCursor();
     }
 }

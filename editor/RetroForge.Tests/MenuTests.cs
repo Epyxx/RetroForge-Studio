@@ -224,4 +224,175 @@ public sealed class MenuTests
         Assert.True(run.ExitCode == 0, $"Mesen exit code {run.ExitCode}:\n{run.Output}");
         Assert.Contains("RESULT OK", run.Output);
     }
+
+    [Fact]
+    public void Engine_term_numbers_follow_the_catalog()
+    {
+        // engine/logic/mainmenu.s refers to these terms by their place in Terms.Catalog
+        var labels = Terms.Catalog.Select(t => t.Label).ToList();
+        Assert.Equal(("Level", "HP", "MP", "Remove equipment"), (labels[1], labels[2], labels[3], labels[17]));
+    }
+
+    [Fact]
+    public void Menu_texts_must_fit_their_fields()
+    {
+        var folder = MenuProject("menu-fields");
+        folder.Database.Terms.Items = "Inventory list";
+        folder.Database.Actors[0].Name = "WWWWWWWWWWWW";
+        folder.Database.Items[2].Name = "Great broadsword";
+        var errors = new List<string>();
+        Assert.Null(AssetCompiler.Compile(folder, errors));
+        var text = string.Join("\n", errors);
+        Assert.Contains("Database, terms: \"Items command\": \"Inventory list\" is", text);
+        Assert.Contains("the menu has room for 7 cells (56 pixels).", text);
+        Assert.Contains("Database, actor 1: \"WWWWWWWWWWWW\" is", text);
+        Assert.Contains("Database, item 3: \"Great broadsword\" is", text);
+    }
+
+    /// <summary>The main menu project: the party test database, an Ether for the whole party, and a scenario that fills the inventory.</summary>
+    private static ProjectFolder MainMenuProject(string workName)
+    {
+        var folder = MenuProject(workName);
+        var db = folder.Database;
+        db.Actors[1].Charset = "assets/graphics/villager.png";
+        db.Items[0].Description = "Restores 50 HP.";
+        db.Items.RemoveRange(5, db.Items.Count - 5);
+        db.Items.Add(new Item { Name = "Ether", Kind = ItemKind.Medicine, Price = 50, MpPercent = 50, Target = ItemTarget.All, Description = "Restores half the MP of everyone." });
+        folder.Maps["map001"].Events =
+        [
+            new MapEvent
+            {
+                Id = 1, Name = "Scenario", X = 2, Y = 2,
+                Pages =
+                [
+                    new EventPage
+                    {
+                        Trigger = EventTrigger.Autorun,
+                        Commands =
+                        [
+                            new ChangeItems { Item = 1, Amount = new Operand { Value = 3 } },
+                            new ChangeItems { Item = 2, Amount = new Operand { Value = 1 } },
+                            new ChangeItems { Item = 4, Amount = new Operand { Value = 1 } },
+                            new ChangeItems { Item = 5, Amount = new Operand { Value = 1 } },
+                            new ChangeItems { Item = 6, Amount = new Operand { Value = 2 } },
+                            new ChangeGold { Amount = new Operand { Value = 1234 } },
+                            new ChangeHp { Actor = 1, Operation = ChangeOperation.Remove, Amount = new Operand { Value = 30 } },
+                            new ChangeMp { Actor = 2, Operation = ChangeOperation.Remove, Amount = new Operand { Value = 20 } },
+                            new EraseEvent(),
+                        ],
+                    },
+                ],
+            },
+        ];
+        folder.Save();
+        return ProjectFolder.Load(folder.ProjectFile);
+    }
+
+    /// <summary>Phase 4: the main menu in Mesen: items, a target for one or all, equipment with a preview, status – every screen like MenuScreens.</summary>
+    [Fact]
+    public void Main_menu_works_like_the_reference_in_mesen()
+    {
+        var toolchain = TestPaths.TryToolchain();
+        if (toolchain?.MesenPath is null)
+        {
+            Assert.Skip("Mesen 2 not installed (run tools/setup-tools.ps1).");
+        }
+        var folder = MainMenuProject("engine-main-menu");
+        var result = new BuildPipeline(toolchain).Build(folder, Path.Combine(folder.Root, "build"));
+        Assert.True(result.Success, string.Join("\n", result.Messages));
+        var assets = Compile(folder);
+
+        var state = GameState.NewGame(folder.Database, assets.Menu);
+        state.Gold += 1234;
+        foreach (var (item, amount) in new[] { (1, 3), (2, 1), (4, 1), (5, 1), (6, 2) })
+        {
+            state.ChangeItems(item, amount);
+        }
+        state.ChangeHp(1, -30);
+        state.ChangeMp(2, -20);
+        var screens = new MenuScreens(assets.Menu, assets.Window, state);
+
+        static uint Fnv(byte[] data) => data.Aggregate(2166136261u, (h, b) => unchecked((h ^ b) * 16777619u));
+        var steps = new StringBuilder();
+        var expected = new List<(byte[] Tiles, byte[] Map)>();
+        void Step(string keys, params Action[] actions)
+        {
+            foreach (var action in actions)
+            {
+                action();
+            }
+            expected.Add(([.. screens.Canvas.Tiles], screens.Canvas.MapBytes()));
+            steps.Append(FormattableString.Invariant($"{{ keys = \"{keys}\", tiles = {Fnv(screens.Canvas.Tiles)}, map = {Fnv(screens.Canvas.MapBytes())} }}, "));
+        }
+        Step("x", screens.Open);
+        Step("a", screens.Items);
+        Step("d", screens.ItemDown);
+        Step("ddda", screens.ItemDown, screens.ItemDown, screens.ItemDown, screens.ChooseTarget);   // Ether: the whole party
+        Step("a", screens.UseOnTarget);
+        Step("b", screens.BackToItems);
+        Step("uuuua", screens.ItemUp, screens.ItemUp, screens.ItemUp, screens.ItemUp, screens.ChooseTarget);   // a potion
+        Step("a", screens.UseOnTarget);
+        Step("bb", screens.BackToItems, screens.LeaveItems);
+        Step("da", screens.CommandDown, screens.SelectMember);
+        Step("a", screens.Equipment);
+        Step("da", screens.SlotDown, screens.ChooseEquipment);                // the shield slot
+        Step("d", screens.EquipmentDown);
+        Step("a", screens.EquipChosen);
+        Step("bdada", screens.LeaveEquipment, screens.CommandDown, screens.SelectMember, screens.MemberDown, screens.Status);
+        Step("b", screens.LeaveStatus);
+        var prefix = "EXPECTED = { steps = { " + steps + "} }\n";
+
+        var run = EngineBuildTests.RunScript(toolchain, result, "main_menu_test.lua", prefix);
+        EngineBuildTests.SaveScreenshots(run.Output, Path.GetDirectoryName(result.RomPath!)!, "main_menu");
+        Assert.True(run.ExitCode == 0, $"Mesen exit code {run.ExitCode}:\n{CanvasDifferences(run.Output, expected)}\n{run.Output}");
+
+        var lines = run.Output.Split('\n').Select(l => l.Trim()).ToList();
+        byte[] Hex(string key) => Convert.FromHexString(lines.Single(l => l.StartsWith(key + " ", StringComparison.Ordinal))[(key.Length + 1)..]);
+        Assert.Equal(state.Items.Take(16).Select(i => (byte)i), Hex("ITEMS"));
+        for (var a = 1; a <= 4; a++)
+        {
+            var bytes = Hex($"ACTOR {a}");
+            var actor = state.Actor(a);
+            Assert.Equal((actor.Level, actor.Exp, actor.Hp, actor.Mp), (bytes[0] | bytes[1] << 8, bytes[2] | bytes[3] << 8 | bytes[4] << 16, bytes[6] | bytes[7] << 8, bytes[8] | bytes[9] << 8));
+            Assert.Equal(actor.Equipment.Select(i => (byte)i), bytes[10..15]);
+        }
+    }
+
+    /// <summary>The cells where the dumped VRAM canvas of a failed step differs from the reference.</summary>
+    private static string CanvasDifferences(string output, List<(byte[] Tiles, byte[] Map)> expected)
+    {
+        var report = new StringBuilder();
+        foreach (var line in output.Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("DUMP", StringComparison.Ordinal)))
+        {
+            var space = line.IndexOf(' ', StringComparison.Ordinal);
+            var isWram = line.StartsWith("DUMPWRAM", StringComparison.Ordinal);
+            var isTiles = isWram || line.StartsWith("DUMPTILES", StringComparison.Ordinal);
+            var step = int.Parse(line[(isWram ? 8 : isTiles ? 9 : 7)..space], System.Globalization.CultureInfo.InvariantCulture);
+            var actual = Convert.FromHexString(line[(space + 1)..]);
+            var reference = isTiles ? expected[step - 1].Tiles : expected[step - 1].Map;
+            var size = isTiles ? MenuCanvas.TileBytes : 2;
+            var cells = Enumerable.Range(0, actual.Length / size)
+                .Where(c => !actual.AsSpan(c * size, size).SequenceEqual(reference.AsSpan(c * size, size)))
+                .ToList();
+            report.Append(FormattableString.Invariant(
+                $"step {step} {(isWram ? "WRAM tiles" : isTiles ? "tiles" : "map")}: {cells.Count} cells differ: {string.Join(" ", cells.Take(60).Select(c => $"({c % 32},{c / 32})"))}\n"));
+            if (isTiles)
+            {
+                foreach (var c in cells.Take(6))
+                {
+                    report.Append(FormattableString.Invariant(
+                        $"  ({c % 32},{c / 32}) engine {Convert.ToHexString(actual, c * size, size)}, reference {Convert.ToHexString(reference, c * size, size)}\n"));
+                }
+            }
+            else
+            {
+                foreach (var c in cells.Take(4))
+                {
+                    report.Append(FormattableString.Invariant(
+                        $"  ({c % 32},{c / 32}) engine {actual[2 * c + 1]:X2}{actual[2 * c]:X2}, reference {reference[2 * c + 1]:X2}{reference[2 * c]:X2}\n"));
+                }
+            }
+        }
+        return report.ToString();
+    }
 }

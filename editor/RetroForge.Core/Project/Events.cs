@@ -130,6 +130,7 @@ public enum MoveStep
 [JsonDerivedType(typeof(RecoverAll), "recover")]
 [JsonDerivedType(typeof(ChangeEquipment), "equip")]
 [JsonDerivedType(typeof(ChangeName), "name")]
+[JsonDerivedType(typeof(MenuAccess), "menuAccess")]
 [JsonDerivedType(typeof(Comment), "comment")]
 public abstract class EventCommand;
 
@@ -409,6 +410,12 @@ public sealed class ChangeName : EventCommand
     public int Actor { get; set; } = 1;
 
     public string Name { get; set; } = string.Empty;
+}
+
+/// <summary>Allows or forbids opening the main menu with X (allowed at the start of a game).</summary>
+public sealed class MenuAccess : EventCommand
+{
+    public bool Allowed { get; set; } = true;
 }
 
 /// <summary>A note in the command list; not compiled.</summary>

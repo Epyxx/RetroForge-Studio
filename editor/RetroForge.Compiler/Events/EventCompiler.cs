@@ -541,6 +541,10 @@ public static class EventCompiler
                 case ChangeEquipment equip:
                     Equipment(equip, context);
                     break;
+                case MenuAccess access:
+                    Byte(Op.MenuAccess);
+                    Byte(access.Allowed ? 1 : 0);
+                    break;
                 case ChangeName name:
                     Byte(Op.Name);
                     Byte(context.ActorId(name.Actor, "change name"));

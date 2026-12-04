@@ -978,7 +978,10 @@ public sealed partial class EngineBuildTests
             var pc = offset;
             var text = EventDisassembler.Instruction(blob, ref pc, out _);
             var model = VmCosts.Clocks(blob, offset);
-            var ok = kind == "yield" || Math.Abs(model - max) <= Math.Max(16, max * 5 / 100);
+            // the model includes the DRAM refresh (40 master clocks per scan line) that a few
+            // short runs may all miss
+            var tolerance = Math.Max(16, max * 5 / 100);
+            var ok = kind == "yield" || (max - model <= tolerance && model - max <= tolerance + 40);
             failures += ok ? 0 : 1;
             report.Append(CultureInfo.InvariantCulture,
                 $"{(ok ? "ok  " : "FAIL")} {kind,-5} {text,-50} measured {min,5}-{max,5} ({count,4}x), model {model,5}\n");
@@ -1078,6 +1081,8 @@ public sealed partial class EngineBuildTests
                                     new ChangeEquipment { Actor = 1, Slot = EquipSlot.Weapon },
                                     new ChangeName { Actor = 1, Name = "Alexander" },
                                     new ChangeName { Actor = 1, Name = "Al" },
+                                    new MenuAccess { Allowed = false },
+                                    new MenuAccess { Allowed = true },
                                     If(new GoldCondition { Amount = 100 }),
                                     If(new GoldCondition { AtLeast = false, Amount = 100 }),
                                     If(new ItemCondition { Item = 1 }),

@@ -252,6 +252,7 @@ public enum CommandKind
     Recover,
     Equip,
     Name,
+    MenuAccess,
 }
 
 public sealed record CommandEntry(CommandKind Kind, string Label, string Description);
@@ -282,6 +283,7 @@ public static partial class CommandCatalog
             new(CommandKind.Switch, "Control switch", "Turn a switch on, off or toggle it"),
             new(CommandKind.Variable, "Control variable", "Set or calculate a variable"),
             new(CommandKind.SelfSwitch, "Control self switch", "Switch A-D of this event"),
+            new(CommandKind.MenuAccess, "Menu access", "Allow or forbid opening the main menu"),
         ]),
         new("Map and characters",
         [
@@ -354,6 +356,7 @@ public static partial class CommandCatalog
             CommandKind.Mp => new ChangeMp { Amount = new Operand { Value = 10 } },
             CommandKind.Recover => new RecoverAll(),
             CommandKind.Equip => FirstEquipment(context),
+            CommandKind.MenuAccess => new MenuAccess { Allowed = false },
             CommandKind.Name => new ChangeName { Name = context.Folder.Database.Actor(1)?.Name ?? string.Empty },
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };

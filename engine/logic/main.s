@@ -16,6 +16,7 @@
 .include "macros.inc"
 .include "core_api.inc"
 .include "assets.inc"
+.include "party.inc"
 
 .import Font8x8Debug, FONT8X8_DEBUG_SIZE
 .importzp core_soft_reset
@@ -28,7 +29,7 @@
 .import Sound_Init, Sound_Update, Sound_MapMusic
 .importzp text_state, pl_moving
 .import Events_Init, Events_Load, Events_Update, Events_Busy
-.import Party_NewGame
+.import Party_NewGame, MainMenu_Run
 .exportzp req_map, req_x, req_y, req_facing, req_text, req_text_bank
 .export Main_FadeOut, Main_FadeIn, req_menu, req_menu_bank
 .import Menu_Test
@@ -199,7 +200,8 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         beq :+
 @move:
         jsr Player_Update
-:       lda req_map
+:       jsr OpenMenu
+        lda req_map
         inc a
         beq :+                          ; $FFFF: no request
         jsr ChangeMap
@@ -259,6 +261,31 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         stz core_lag_frames
         stz core_perf_max
         jmp Main_FadeIn
+.endproc
+
+; X opens the main menu while the player stands, no event runs, no message is
+; open and the menu is allowed. AXY16.
+.proc OpenMenu
+        .a16
+        .i16
+        lda joy1_pressed
+        bit #PAD_X
+        beq @no
+        lda text_state
+        bne @no
+        lda pl_moving
+        bne @no
+        lda req_map
+        inc a
+        bne @no                         ; a map change is waiting
+        jsr Events_Busy
+        bcs @no
+        lda f:game_flags
+        and #FLAG_NO_MENU
+        bne @no
+        jmp MainMenu_Run
+@no:
+        rts
 .endproc
 
 ; Fade to black, then forced blank from the next V-blank on (5 + 1 frames). AXY16.

@@ -280,6 +280,7 @@ internal static class UiScreenshots
         new RecoverAll(),
         new ChangeEquipment { Actor = 1, Slot = EquipSlot.Weapon, Item = 3 },
         new ChangeName { Actor = 2, Name = "Mia the Brave" },
+        new MenuAccess { Allowed = false },
         new Comment { Text = "A note for the developer." },
     ];
 

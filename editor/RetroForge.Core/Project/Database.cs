@@ -383,6 +383,7 @@ public sealed class Terms
     public string Hp { get; set; } = "HP";
     public string Mp { get; set; } = "MP";
     public string Exp { get; set; } = "EXP";
+    public string Next { get; set; } = "Next";
 
     public string MaxHp { get; set; } = "Max HP";
     public string MaxMp { get; set; } = "Max MP";
@@ -396,6 +397,7 @@ public sealed class Terms
     public string Helmet { get; set; } = "Helmet";
     public string Armor { get; set; } = "Armor";
     public string Accessory { get; set; } = "Accessory";
+    public string Remove { get; set; } = "(remove)";
 
     public string Items { get; set; } = "Items";
     public string Equip { get; set; } = "Equip";
@@ -414,6 +416,7 @@ public sealed class Terms
         new("General", "HP", t => t.Hp, (t, v) => t.Hp = v),
         new("General", "MP", t => t.Mp, (t, v) => t.Mp = v),
         new("General", "Experience", t => t.Exp, (t, v) => t.Exp = v),
+        new("General", "Next level", t => t.Next, (t, v) => t.Next = v),
         new("Parameters", "Max HP", t => t.MaxHp, (t, v) => t.MaxHp = v),
         new("Parameters", "Max MP", t => t.MaxMp, (t, v) => t.MaxMp = v),
         new("Parameters", "Attack", t => t.Attack, (t, v) => t.Attack = v),
@@ -425,6 +428,7 @@ public sealed class Terms
         new("Equipment", "Helmet", t => t.Helmet, (t, v) => t.Helmet = v),
         new("Equipment", "Armor", t => t.Armor, (t, v) => t.Armor = v),
         new("Equipment", "Accessory", t => t.Accessory, (t, v) => t.Accessory = v),
+        new("Equipment", "Remove equipment", t => t.Remove, (t, v) => t.Remove = v),
         new("Menu", "Items command", t => t.Items, (t, v) => t.Items = v),
         new("Menu", "Equipment command", t => t.Equip, (t, v) => t.Equip = v),
         new("Menu", "Status command", t => t.Status, (t, v) => t.Status = v),

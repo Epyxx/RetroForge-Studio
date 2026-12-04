@@ -227,8 +227,12 @@ public static class AssetCompiler
             return null;
         }
 
-        // event charsets: one project-wide list, frames in slot order (dynamic OBJ uploads)
-        var eventCharsets = maps.SelectMany(m => m.Events!.Charsets).Distinct(StringComparer.Ordinal).ToList();
+        // charsets of events and actors: one project-wide list, frames in slot order (dynamic OBJ uploads)
+        var eventCharsets = maps.SelectMany(m => m.Events!.Charsets)
+            .Concat(folder.Database.Actors.Select(a => a.Charset).OfType<string>().Where(c => c.Length > 0))
+            .Distinct(StringComparer.Ordinal).ToList();
+        database.SetCharsets(folder.Database, eventCharsets);
+        Menus.MenuLayouts.Validate(menu, folder, errors);
         var charsetBlobs = new List<AssetBlob>();
         for (var i = 0; i < eventCharsets.Count; i++)
         {
@@ -581,7 +585,7 @@ public static class AssetCompiler
         Line("AssetMenu:                      ; strips, count, digits, palettes, strips of terms, item names, descriptions");
         Line(Invariant($"        .addr MenuStrips, {menuAssets.Strips.Count}"));
         Line("        .faraddr Blob_menu_digits");
-        Line("        .addr MenuPalettes, MenuTerms, MenuItemNames, MenuItemDescriptions");
+        Line("        .addr MenuPalettes, MenuTerms, MenuItemNames, MenuItemDescriptions, MenuLayouts");
         Line("MenuStrips:                     ; far address, cells (+ $80: RFLZ-compressed)");
         for (var i = 0; i < menuAssets.Strips.Count; i++)
         {
@@ -597,6 +601,13 @@ public static class AssetCompiler
         Line(Words(menuAssets.ItemNameStrips));
         Line("MenuItemDescriptions:");
         Line(Words(menuAssets.ItemDescriptionStrips));
+        Line("MenuLayouts:                    ; main, items, equipment, status (MenuLayouts.cs)");
+        Line("        .addr " + string.Join(", ", Enumerable.Range(0, menuAssets.Layouts.Count).Select(i => Invariant($"MenuLayout{i}"))));
+        for (var i = 0; i < menuAssets.Layouts.Count; i++)
+        {
+            Line(Invariant($"MenuLayout{i}:"));
+            Line("        .byte " + string.Join(", ", menuAssets.Layouts[i].Select(b => b.ToString(CultureInfo.InvariantCulture))));
+        }
         Line("AssetVmCost:                    ; VmCosts.EngineTable (units of 16 master clocks)");
         var costs = VmCosts.EngineTable();
         Line("        .word " + string.Join(", ", Enumerable.Range(0, costs.Length / 2)

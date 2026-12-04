@@ -15,6 +15,7 @@ public static class DatabaseLayout
     public const int ActorInitialLevel = 3;     // byte
     public const int ActorMaxLevel = 4;         // byte
     public const int ActorEquipment = 5;        // 5 bytes: weapon, shield, helmet, armor, accessory
+    public const int ActorCharset = 10;         // word: index in AssetCharsetTable, $FFFF = none
     public const int ActorName = 16;            // 16 bytes, $00-padded
 
     /// <summary>One entry per level from level 1: total EXP (3 bytes + 0), then the six parameters as words.</summary>
@@ -49,6 +50,18 @@ public sealed class CompiledDatabase
     public required int StartGold { get; init; }
 
     public int ActorCount => Actors.Length / DatabaseLayout.ActorSize;
+
+    /// <summary>Writes each actor's charset number (index in the charset table, $FFFF = none).</summary>
+    public void SetCharsets(DatabaseData db, IReadOnlyList<string> charsets)
+    {
+        for (var i = 0; i < db.Actors.Count; i++)
+        {
+            var index = db.Actors[i].Charset is { } path ? charsets.ToList().IndexOf(path) : -1;
+            var value = index < 0 ? 0xFFFF : index;
+            Actors[i * DatabaseLayout.ActorSize + DatabaseLayout.ActorCharset] = (byte)value;
+            Actors[i * DatabaseLayout.ActorSize + DatabaseLayout.ActorCharset + 1] = (byte)(value >> 8);
+        }
+    }
     public int ItemCount => Items.Length / DatabaseLayout.ItemSize;
 
     /// <summary>Blobs "db_actors", "db_items" and "db_levels{n}" (only those with data).</summary>

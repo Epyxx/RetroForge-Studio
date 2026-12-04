@@ -29,13 +29,13 @@ public static class VmCosts
     public const int BudgetClocks = BudgetUnits * ClocksPerUnit;
 
     // Offsets of the extra charges in the engine table (after the opcodes, see assets.inc).
-    public const int ExtraMultiplyOffset = 0x38;
-    public const int ExtraDivideOffset = 0x3A;
-    public const int ExtraRandomOffset = 0x3C;
-    public const int ExtraLevelOffset = 0x3E;
+    public const int ExtraMultiplyOffset = 0x3A;
+    public const int ExtraDivideOffset = 0x3C;
+    public const int ExtraRandomOffset = 0x3E;
+    public const int ExtraLevelOffset = 0x40;
     /// <summary>Extra for a command on the whole party: a word each for EXP, level, HP, MP and recovery.</summary>
-    public const int ExtraPartyOffset = 0x40;
-    public const int TableBytes = 0x4A;
+    public const int ExtraPartyOffset = 0x42;
+    public const int TableBytes = 0x4C;
 
     /// <summary>Party size the model assumes for commands on the whole party (the largest).</summary>
     public const int ModelPartySize = 4;
@@ -75,6 +75,7 @@ public static class VmCosts
         [Op.Recover] = 2494,          // one actor
         [Op.Equip] = 1904,            // take an item off
         [Op.Name] = 1844,             // + NameClocksPerChar per character (and the strip)
+        [Op.MenuAccess] = 708,
     };
 
     /// <summary>

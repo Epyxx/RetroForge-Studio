@@ -9,20 +9,24 @@
 ;   them and BG1, BG2 and the sprites are off. The map's tiles below $2000 stay;
 ;   a tileset with more than 512 tiles is uploaded again when the menu closes.
 ; - The canvas is built in WRAM (the map's unpack buffer, free while a menu is
-;   open) and Menu_Update queues the changed rows for upload: 512 bytes per
-;   cell row, 64 per tilemap row.
+;   open) and Menu_Update queues the changed rows for upload, runs of
+;   neighbouring rows as one transfer (up to 7 cell rows, 3.5 KB).
 ; - Windows copy the window skin's frame tiles into their border cells and fill
 ;   the inside with color 3; text strips (MenuCompiler.cs: raw, wide ones RFLZ)
 ;   and digit cells are copied into cells; every cell has its palette in the tilemap:
-;   1 window, 2 cursor row, 3 not available.
+;   1 window, 2 cursor row, 3 not available. The tiles have no priority bit, so
+;   sprites (the party's charsets) appear in front of the windows.
 ; - Layout scripts (Menu_Draw): $00 end, $01 window x y w h, $02 clear x y w h,
 ;   $03 strip x y strip16, $04 number right y width value24, $05 palette x y w h p.
 ;   Menu_Test also knows $06 list x y w rows count strip16 (rows show the
 ;   strips from strip16 on).
-; - Lists: rows of 2 cell rows from (ls_x, ls_y); the cursor row is
+; - Long drawing (a new screen) waits for the next frame when the current one
+;   is nearly over (Yield, at every marked row), so it never makes a lag frame;
+;   the picture stays as it is until Menu_Update or Menu_Swap uploads the rows.
+; - Lists: rows of ls_step cell rows from (ls_x, ls_y); the cursor row is
 ;   highlighted from ls_x - 1 over ls_w cells. ls_draw draws item A at
-;   (mn_x, mn_y). The cursor wraps around; when the list scrolls, all rows are
-;   drawn again.
+;   (mn_x, mn_y); ls_pal (if not 0) gives the palette of item A (1 or 3). The
+;   cursor wraps around; when the list scrolls, all rows are drawn again.
 ;
 ; Routines: AXY16, D = $0000, DBR = $80 (the canvas routines also run in forced blank).
 
@@ -34,11 +38,12 @@
 .include "core_api.inc"
 .include "assets.inc"
 
-.export Menu_Enter, Menu_Show, Menu_Leave, Menu_Update, Menu_Draw
-.export Menu_Window, Menu_Clear, Menu_Strip, Menu_Number, Menu_Palette
-.export Menu_ListDraw, Menu_ListInput, Menu_Test
+.export Menu_Enter, Menu_Show, Menu_Leave, Menu_Update, Menu_Draw, Menu_ClearCanvas, Menu_Swap
+.export Menu_Window, Menu_Clear, Menu_Strip, Menu_Number, Menu_Palette, Menu_Char
+.export Menu_ListDraw, Menu_ListInput, Menu_ListCursor, Menu_ListUncursor, Menu_ListPush, Menu_ListPop
+.export Menu_Test, Menu_PlaySound, Menu_Close, Menu_Frame
 .export mn_x, mn_y, mn_w, mn_h, mn_pal, mn_value
-.export ls_x, ls_y, ls_w, ls_rows, ls_count, ls_top, ls_cursor, ls_draw
+.export ls_x, ls_y, ls_w, ls_rows, ls_count, ls_top, ls_cursor, ls_draw, ls_step, ls_pal
 
 .import Main_FadeOut, Main_FadeIn, Map_RestoreTileset, Sound_Update, Sound_PlaySfx
 .import unpack_buf: far
@@ -56,7 +61,7 @@ VRAM_MENU_MAP   = $3C00
 VRAM_BG3_CHR    = $4000                         ; the map screen's BG3 (main.s)
 VRAM_BG3_MAP    = $4800
 CGRAM_MENU      = 8                             ; BG3 palettes 2 and 3
-ATTR            = $2000                         ; priority
+ATTR            = 0                             ; no priority: sprites in front
 PAL_SHIFT       = 10
 PAL_MASK        = $1C00
 PAL_WINDOW      = 1
@@ -73,6 +78,9 @@ SKIN_BL         = 8
 SKIN_B          = 9
 SKIN_BR         = 10
 
+TILE_RUN        = 7                             ; cell rows per upload (3.5 KB)
+YIELD_LINE      = 176                           ; drawing past this line waits for the next frame
+VBLANK_LINE     = 225
 REPEAT_DELAY    = 16                            ; frames before a held direction repeats
 REPEAT_RATE     = 4
 
@@ -103,6 +111,8 @@ mn_digits:      .res 8                          ; digit indices of a number
 mn_script:      .res 3
 mn_saved_tm:    .res 2
 mn_saved_h:     .res 2                          ; BG3 horizontal scroll of the map screen
+mn_flags:       .res 2                          ; RunLength: the flags
+mn_limit:       .res 2
 mn_dirty:       .res ROWS                       ; non-zero: the cell row's tiles changed
 mn_map_dirty:   .res ROWS                       ; non-zero: the tilemap row changed
 ls_x:           .res 2
@@ -113,9 +123,15 @@ ls_count:       .res 2
 ls_top:         .res 2
 ls_cursor:      .res 2
 ls_draw:        .res 2                          ; routine: draw item A at (mn_x, mn_y)
+ls_step:        .res 2                          ; cell rows per item
+ls_pal:         .res 2                          ; routine: A = palette of item A, 0 = window
 ls_held:        .res 2                          ; frames a direction is held
 ls_strips:      .res 2                          ; Menu_Test: strip of item 0
 ls_row:         .res 2
+LIST_STATE      = 20                            ; bytes from ls_x to ls_pal
+LIST_DEPTH      = 4
+ls_stack:       .res LIST_STATE * LIST_DEPTH
+ls_sp:          .res 2
 
 .segment "RODATA"
 Zero:           .word 0
@@ -138,30 +154,10 @@ POWERS          = 8
         .a16
         .i16
         jsr Main_FadeOut
-        lda #TILES_BYTES                ; all cells transparent
-        ldx #.loword(Zero)
-        ldy #.loword(menu_tiles)
-        jsr Fill
-        ldx #0                          ; tilemap: cell n = tile n, palette 1
-@map:
-        txa
-        lsr a
-        cmp #COLUMNS * ROWS
-        bcc :+
-        lda #0
-        bra :++
-:       ora #ATTR | PAL_WINDOW << PAL_SHIFT
-:       sta f:menu_map, x
-        inx
-        inx
-        cpx #MAP_BYTES
-        bne @map
-        ldx #ROWS - 1
+        stz ls_sp
+        stz ls_held
+        jsr Menu_ClearCanvas
         A8
-:       stz mn_dirty, x
-        stz mn_map_dirty, x
-        dex
-        bpl :-
         lda #(VRAM_MENU_MAP >> 10) << 2
         sta BG3SC
         lda #VRAM_MENU_CHR >> 12
@@ -185,8 +181,78 @@ POWERS          = 8
         rts
 .endproc
 
+; Empty canvas: every cell transparent, tilemap cell n = tile n in palette 1.
+; Clobbers the drawing arguments (mn_x ... mn_pal).
+.proc Menu_ClearCanvas
+        .a16
+        .i16
+        ldy #.loword(menu_tiles)        ; all cells transparent, 4 rows at a time
+@tiles:
+        jsr Yield
+        phy
+        lda #4 * ROW_BYTES
+        ldx #.loword(Zero)
+        jsr Fill
+        pla
+        clc
+        adc #4 * ROW_BYTES
+        tay
+        cpy #.loword(menu_tiles) + TILES_BYTES
+        bne @tiles
+        stz mn_x                        ; tilemap: cell n = tile n, palette 1
+        stz mn_y
+        lda #COLUMNS
+        sta mn_w
+        lda #ROWS
+        sta mn_h
+        lda #PAL_WINDOW
+        sta mn_pal
+        jsr Menu_Palette
+        lda #MAP_BYTES - ROWS * MAP_ROW_BYTES   ; the rows below the screen: 0
+        ldx #.loword(Zero)
+        ldy #.loword(menu_map) + ROWS * MAP_ROW_BYTES
+        jsr Fill
+        ldx #ROWS - 1
+        A8
+:       stz mn_dirty, x
+        stz mn_map_dirty, x
+        dex
+        bpl :-
+        A16
+        rts
+.endproc
+
+; Show the whole canvas at once (a new screen): one frame in forced blank to
+; upload it, then the display is on again.
+.proc Menu_Swap
+        .a16
+        .i16
+        A8
+        lda #$80
+        sta shadow_inidisp
+        A16
+        jsl Core_WaitFrame
+        jsr Upload
+        A8
+        lda #$0F
+        sta shadow_inidisp
+        A16
+        stz core_lag_frames
+        rts
+.endproc
+
 ; Upload the whole canvas (forced blank) and fade in.
 .proc Menu_Show
+        .a16
+        .i16
+        jsr Upload
+        stz core_lag_frames
+        stz core_perf_max
+        jmp Main_FadeIn
+.endproc
+
+; The whole canvas to VRAM (forced blank).
+.proc Upload
         .a16
         .i16
         A8
@@ -209,13 +275,20 @@ POWERS          = 8
         dex
         bpl :-
         A16
-        stz core_lag_frames
-        stz core_perf_max
-        jmp Main_FadeIn
+        rts
 .endproc
 
 ; Fade out, give BG3 back to the map screen, fade in.
 .proc Menu_Leave
+        .a16
+        .i16
+        jsr Menu_Close
+        jmp Main_FadeIn
+.endproc
+
+; Fade out and give BG3 back to the map screen; returns in forced blank (call
+; Main_FadeIn after restoring anything else).
+.proc Menu_Close
         .a16
         .i16
         jsr Main_FadeOut
@@ -232,11 +305,22 @@ POWERS          = 8
         jsr Map_RestoreTileset
         stz core_lag_frames
         stz core_perf_max
-        jmp Main_FadeIn
+        rts
 .endproc
 
-; Queue the changed rows for upload (once per frame). Rows that do not fit
-; into the DMA queue stay marked for the next frame.
+; One menu frame: uploads, sound, wait for the next frame.
+.proc Menu_Frame
+        .a16
+        .i16
+        jsr Menu_Update
+        jsr Sound_Update
+        jsl Core_WaitFrame
+        rts
+.endproc
+
+; Queue the changed rows for upload (once per frame): each run of neighbouring
+; changed rows is one transfer (cell rows: at most TILE_RUN rows). Rows that do
+; not fit into the DMA queue stay marked for the next frame.
 .proc Menu_Update
         .a16
         .i16
@@ -245,36 +329,53 @@ POWERS          = 8
         sta core_arg_bank
         A16
         stz mn_row
-@row:
+@tiles:
         ldx mn_row
+        cpx #ROWS
+        bcs @maps
         lda mn_dirty, x
         and #$00FF
-        beq @map
-        txa                             ; row * 512
+        bne :+
+        inc mn_row
+        bra @tiles
+:       ldy #TILE_RUN
+        jsr RunLength                   ; mn_tmp = first row, mn_tmp + 2 = rows
+        lda mn_tmp + 2                  ; bytes: rows × 512
         xba
         asl a
         pha
+        lda mn_tmp                      ; source: row × 512, VRAM: row × 256
+        xba
+        tay
+        asl a
         clc
         adc #.loword(menu_tiles)
         tax
-        pla
-        lsr a                           ; VRAM words: row * 256
+        tya
         clc
         adc #VRAM_MENU_CHR
         tay
-        lda #ROW_BYTES
+        pla
         jsl Core_QueueVram
         bcs @done
-        ldx mn_row
-        A8
-        stz mn_dirty, x
-        A16
+        ldx #.loword(mn_dirty)
+        jsr ClearRun
+        bra @tiles
+@maps:
+        stz mn_row
 @map:
         ldx mn_row
+        cpx #ROWS
+        bcs @done
         lda mn_map_dirty, x
         and #$00FF
-        beq @next
-        txa                             ; row * 64
+        bne :+
+        inc mn_row
+        bra @map
+:       ldy #ROWS
+        ldx #.loword(mn_map_dirty)
+        jsr RunLengthOf
+        lda mn_tmp + 2                  ; bytes: rows × 64
         asl a
         asl a
         asl a
@@ -282,33 +383,96 @@ POWERS          = 8
         asl a
         asl a
         pha
+        lda mn_tmp                      ; source: row × 64, VRAM: row × 32
+        asl a
+        asl a
+        asl a
+        asl a
+        asl a
+        tay
+        asl a
         clc
         adc #.loword(menu_map)
         tax
-        pla
-        lsr a                           ; VRAM words: row * 32
+        tya
         clc
         adc #VRAM_MENU_MAP
         tay
-        lda #MAP_ROW_BYTES
+        pla
         jsl Core_QueueVram
         bcs @done
-        ldx mn_row
-        A8
-        stz mn_map_dirty, x
-        A16
-@next:
-        inc mn_row
+        ldx #.loword(mn_map_dirty)
+        jsr ClearRun
+        bra @map
+@done:
+        rts
+.endproc
+
+; The run of marked rows in mn_dirty from mn_row, at most Y rows:
+; mn_tmp = first row, mn_tmp + 2 = number of rows.
+.proc RunLength
+        .a16
+        .i16
+        ldx #.loword(mn_dirty)
+        ; fall through
+.endproc
+
+; As RunLength for the flags at X.
+.proc RunLengthOf
+        .a16
+        .i16
+        stx mn_flags
+        sty mn_limit
         lda mn_row
+        sta mn_tmp
+        stz mn_tmp + 2
+@row:
+        lda mn_row
+        clc
+        adc mn_tmp + 2
         cmp #ROWS
+        bcs @done
+        clc
+        adc mn_flags
+        tax
+        lda a:0, x
+        and #$00FF
+        beq @done
+        inc mn_tmp + 2
+        lda mn_tmp + 2
+        cmp mn_limit
         bne @row
 @done:
+        rts
+.endproc
+
+; Unmark the run mn_tmp / mn_tmp + 2 in the flags at X; mn_row = the row after it.
+.proc ClearRun
+        .a16
+        .i16
+        txa
+        clc
+        adc mn_tmp
+        tax
+        ldy mn_tmp + 2
+        A8
+:       stz a:0, x
+        inx
+        dey
+        bne :-
+        A16
+        lda mn_tmp
+        clc
+        adc mn_tmp + 2
+        sta mn_row
         rts
 .endproc
 
 ; --- drawing ----------------------------------------------------------------------------
 
 ; A window at (mn_x, mn_y), mn_w x mn_h cells: skin frame, color 3 inside, palette 1.
+; Each row is one run of DMA transfers to the WRAM port: the frame cells from
+; the skin, the inside as one fill.
 .proc Menu_Window
         .a16
         .i16
@@ -323,73 +487,129 @@ POWERS          = 8
         lda mn_y
         clc
         adc mn_row
+        pha
         jsr MarkRow
-        stz mn_col
-@col:
+        ldx mn_x
+        pla
+        jsr CellOffset
+        jsr DmaTarget
         lda mn_row                      ; kind of row: 0 top, 1 middle, 2 bottom
         ldx mn_h
         jsr EdgeKind
         sta mn_tmp
         asl a
         clc
-        adc mn_tmp                      ; × 3
-        sta mn_tmp
-        lda mn_col                      ; kind of column: 0 left, 1 middle, 2 right
-        ldx mn_w
-        jsr EdgeKind
-        clc
         adc mn_tmp
         asl a
+        sta mn_tmp                      ; offset of the row's line in SkinTiles
         tax
-        lda SkinTiles, x
-        pha
-        lda mn_x
-        clc
-        adc mn_col
-        tax
-        lda mn_y
-        clc
-        adc mn_row
-        jsr CellOffset                  ; X = column, A = row -> X = offset
-        pla
-        bmi @inside
-        asl a                           ; skin tile × 16
+        lda SkinTiles, x                ; left cell
+        jsr SkinCell
+        lda mn_w
+        cmp #2
+        bcc @next
+        sbc #2                          ; cells between the left and right one
+        beq @right
+        sta mn_cell
+        ldx mn_tmp
+        lda SkinTiles + 2, x
+        bpl @edge
+        lda mn_cell                     ; the inside: one fill
         asl a
         asl a
         asl a
-        tay
-        lda #TILE_BYTES / 2
-        sta mn_tmp + 2
-:       lda [mn_src], y
-        sta f:menu_tiles, x
-        inx
-        inx
-        iny
-        iny
-        dec mn_tmp + 2
-        bne :-
-        bra @next
-@inside:
-        lda #$FFFF
-        ldy #TILE_BYTES / 2
-:       sta f:menu_tiles, x
-        inx
-        inx
-        dey
-        bne :-
+        asl a
+        jsr DmaFill
+        bra @right
+@edge:
+        ldx mn_tmp
+        lda SkinTiles + 2, x
+        jsr SkinCell
+        dec mn_cell
+        bne @edge
+@right:
+        ldx mn_tmp
+        lda SkinTiles + 4, x
+        jsr SkinCell
 @next:
-        inc mn_col
-        lda mn_col
-        cmp mn_w
-        bne @col
         inc mn_row
         lda mn_row
         cmp mn_h
-        beq :+
-        jmp @row
-:       lda #PAL_WINDOW
+        bne @row
+        lda #PAL_WINDOW
         sta mn_pal
         jmp Menu_Palette
+.endproc
+
+; One window cell to the WRAM port: skin tile A, or color 3 if A is negative.
+.proc SkinCell
+        .a16
+        .i16
+        cmp #$8000
+        bcs @inside
+        asl a
+        asl a
+        asl a
+        asl a
+        clc
+        adc mn_src
+        tax
+        lda #TILE_BYTES
+        jmp DmaTiles
+@inside:
+        lda #TILE_BYTES
+        jmp DmaFill
+.endproc
+
+; Point the WRAM port at the canvas cell offset X: the following channel 1
+; transfers (DmaTiles, DmaFill) write from there on.
+.proc DmaTarget
+        .a16
+        .i16
+        txa
+        clc
+        adc #.loword(menu_tiles)
+        sta WMADDL                      ; WMADDL/WMADDM
+        A8
+        lda #(^menu_tiles) & $01
+        sta WMADDH
+        A16
+        rts
+.endproc
+
+; A (not 0) bytes from X in bank mn_src + 2 to the WRAM port (channel 1).
+.proc DmaTiles
+        .a16
+        .i16
+        sta DAS0L + $10
+        stx A1T0L + $10
+        lda #(<WMDATA << 8) | DMAP_1REG
+        sta DMAP0 + $10                 ; DMAP1 + BBAD1
+        A8
+        lda mn_src + 2
+        sta A1B0 + $10
+        lda #$02
+        sta MDMAEN
+        A16
+        rts
+.endproc
+
+; A (not 0) bytes of color 3 to the WRAM port (channel 1).
+.proc DmaFill
+        .a16
+        .i16
+        sta DAS0L + $10
+        lda #.loword(FillFF)
+        sta A1T0L + $10
+        lda #(<WMDATA << 8) | DMAP_1REG | DMAP_FIXED
+        sta DMAP0 + $10
+        A8
+        lda #^FillFF
+        sta A1B0 + $10
+        lda #$02
+        sta MDMAEN
+        A16
+        rts
 .endproc
 
 ; A = position in a run of X cells -> A = 0 first, 2 last, 1 between.
@@ -545,6 +765,37 @@ POWERS          = 8
         .i16
         ldy #0                          ; power (× 2)
         ldx #0                          ; digits written
+        lda mn_value + 2
+        bne @power                      ; 32 bits: all powers
+        ldy #(POWERS - 5) * 2           ; 16 bits: from 10000 on, one word
+@power16:
+        stz mn_tmp
+        lda mn_value
+@sub16:
+        cmp PowersLow, y
+        bcc @digit16
+        sbc PowersLow, y
+        inc mn_tmp
+        bra @sub16
+@digit16:
+        sta mn_value
+        lda mn_tmp
+        bne @write16
+        cpx #0
+        bne @write16
+        cpy #(POWERS - 1) * 2
+        bne @skip16
+@write16:
+        A8
+        sta mn_digits, x
+        A16
+        inx
+@skip16:
+        iny
+        iny
+        cpy #POWERS * 2
+        bne @power16
+        jmp @place
 @power:
         stz mn_tmp                      ; this digit
 @subtract:
@@ -577,109 +828,118 @@ POWERS          = 8
         iny
         cpy #POWERS * 2
         bne @power
+@place:
         stx mn_tmp                      ; n digits
+        lda mn_y
+        jsr MarkRow
+        lda mn_y
+        inc a
+        jsr MarkRow
+        lda mn_tmp                      ; j = n - w: the digit of the field's first cell
+        sec
+        sbc mn_w
+        sta mn_tmp + 2
+        lda mn_x                        ; first cell of the field
+        sec
+        sbc mn_w
+        inc a
+        sta mn_col
+        lda mn_w
+        jmp PlaceDigits
+.endproc
+
+; Digit cell A (index in "0123456789 -/:") at (mn_x, mn_y) and (mn_x, mn_y + 1).
+.proc Menu_Char
+        .a16
+        .i16
+        pha
+        lda mn_y
+        jsr MarkRow
+        lda mn_y
+        inc a
+        jsr MarkRow
+        pla
+        A8
+        sta mn_digits
+        A16
+        stz mn_tmp + 2                  ; j = 0
+        lda mn_x
+        sta mn_col
+        lda #1
+        jmp PlaceDigits
+.endproc
+
+; A cells from column mn_col on, rows mn_y and mn_y + 1: digit mn_digits[j] for
+; j = mn_tmp + 2, + 1, ... (a blank while j is negative). Neighbouring cells
+; are neighbours in the canvas, so each half row is one run of transfers.
+.proc PlaceDigits
+        .a16
+        .i16
+        pha
         A8
         lda AssetMenu + MENU_DIGITS + 2
         sta mn_src + 2
         A16
         lda AssetMenu + MENU_DIGITS
         sta mn_src
+        ldx mn_col                      ; upper halves
         lda mn_y
-        jsr MarkRow
+        jsr CellOffset
+        jsr DmaTarget
+        lda 1, s
+        sta mn_cell
+        stz mn_tmp
+        jsr Run
+        ldx mn_col                      ; lower halves
         lda mn_y
         inc a
-        jsr MarkRow
-        lda mn_x                        ; first cell of the field
-        sec
-        sbc mn_w
-        inc a
-        sta mn_col
-        lda mn_tmp                      ; j = n - w + i
-        sec
-        sbc mn_w
-        sta mn_tmp + 2
+        jsr CellOffset
+        jsr DmaTarget
+        pla
+        sta mn_cell
+        lda #TILE_BYTES
+        sta mn_tmp
+Run:                                    ; mn_cell cells, half mn_tmp of each glyph
+        lda #(<WMDATA << 8) | DMAP_1REG
+        sta DMAP0 + $10                 ; DMAP1 + BBAD1
+        A8
+        lda mn_src + 2
+        sta A1B0 + $10
+        A16
+        ldx mn_tmp + 2
 @cell:
-        lda mn_tmp + 2
-        bmi @space
-        tax
+        txa
+        bmi @blank
         lda mn_digits, x
         and #$00FF
-        bra @copy
-@space:
+        bra @glyph
+@blank:
         lda #DIGIT_SPACE
-@copy:
-        jsr DigitCell
-        inc mn_col
-        inc mn_tmp + 2
-        lda mn_x
-        cmp mn_col
-        bcs @cell
-        rts
-.endproc
-
-; Digit cell A to column mn_col, rows mn_y and mn_y + 1.
-.proc DigitCell
-        .a16
-        .i16
+@glyph:
         asl a                           ; × 32
         asl a
         asl a
         asl a
         asl a
-        pha
-        ldx mn_col
-        lda mn_y
-        jsr CellOffset
-        ply
-        jsr CopyTile
-        ldx mn_col
-        lda mn_y
-        inc a
-        jsr CellOffset
-        jmp CopyTile                    ; Y continues with the lower tile
-.endproc
-
-; 16 bytes from [mn_src], Y to menu_tiles, X. Out: Y advanced by 16.
-.proc CopyTile
-        .a16
-        .i16
-        lda [mn_src], y
-        sta f:menu_tiles + 0, x
-        iny
-        iny
-        lda [mn_src], y
-        sta f:menu_tiles + 2, x
-        iny
-        iny
-        lda [mn_src], y
-        sta f:menu_tiles + 4, x
-        iny
-        iny
-        lda [mn_src], y
-        sta f:menu_tiles + 6, x
-        iny
-        iny
-        lda [mn_src], y
-        sta f:menu_tiles + 8, x
-        iny
-        iny
-        lda [mn_src], y
-        sta f:menu_tiles + 10, x
-        iny
-        iny
-        lda [mn_src], y
-        sta f:menu_tiles + 12, x
-        iny
-        iny
-        lda [mn_src], y
-        sta f:menu_tiles + 14, x
-        iny
-        iny
+        clc
+        adc mn_tmp
+        adc mn_src
+        sta A1T0L + $10
+        lda #TILE_BYTES
+        sta DAS0L + $10
+        A8
+        lda #$02
+        sta MDMAEN
+        A16
+        inx
+        dec mn_cell
+        bne @cell
         rts
 .endproc
 
 ; Palette mn_pal for mn_w x mn_h cells at (mn_x, mn_y). Cell n always shows
-; tile n, so the tilemap words are written without reading them.
+; tile n, so the tilemap words are written without reading them, by the
+; unrolled stores of PaintCells (entered so that mn_w of them are left).
 .proc Menu_Palette
         .a16
         .i16
@@ -689,8 +949,18 @@ POWERS          = 8
         asl a
         ora #ATTR
         sta mn_tmp                      ; priority, palette << 10
+        lda #COLUMNS                    ; entry: PaintCells + 5 × (32 - w), minus 1 for RTS
+        sec
+        sbc mn_w
+        sta mn_tmp + 2
+        asl a
+        asl a
+        adc mn_tmp + 2
+        adc #.loword(PaintCells) - 1
+        sta mn_tmp + 2
         stz mn_row
 @row:
+        jsr Yield
         lda mn_y
         clc
         adc mn_row
@@ -708,21 +978,32 @@ POWERS          = 8
         clc
         adc mn_x
         sta mn_cell
+        adc mn_w                        ; X: word offset (cell + w) × 2 (see PaintCells)
         asl a
         tax
         lda mn_cell
         ora mn_tmp
-        ldy mn_w
-:       sta f:menu_map, x
-        inc a
-        inx
-        inx
-        dey
-        bne :-
+        ldy mn_tmp + 2
+        jsr Paint
         inc mn_row
         lda mn_row
         cmp mn_h
         bne @row
+        rts
+Paint:
+        phy                             ; RTS continues at Y + 1
+        rts
+.endproc
+
+; Tilemap words A, A + 1, ... up to the end of a run of 32: store k writes the
+; word at menu_map - 64 + 2k + X.
+.proc PaintCells
+        .a16
+        .i16
+.repeat ::COLUMNS, k
+        sta f:menu_map - 2 * COLUMNS + 2 * k, x
+        inc a
+.endrep
         rts
 .endproc
 
@@ -755,15 +1036,41 @@ POWERS          = 8
         rts
 .endproc
 
-; Mark cell row A for upload.
+; Mark cell row A for upload (after a Yield).
 .proc MarkRow
         .a16
         .i16
-        tax
+        pha
+        jsr Yield
+        plx
         A8
         lda #1
         sta mn_dirty, x
         A16
+        rts
+.endproc
+
+; Wait for the next frame if this one is past YIELD_LINE (but not yet in the
+; V-blank that follows the NMI). Nothing is queued, so the old picture stays.
+; Keeps X and Y.
+.proc Yield
+        .a16
+        .i16
+        A8
+        lda f:STAT78                    ; resets the OPHCT/OPVCT read flip-flops
+        lda f:SLHV                      ; latch H and V
+        lda f:OPVCT
+        xba
+        lda f:OPVCT
+        and #$01
+        xba
+        A16                             ; A = line
+        cmp #YIELD_LINE
+        bcc @done
+        cmp #VBLANK_LINE
+        bcs @done
+        jsl Core_WaitFrame
+@done:
         rts
 .endproc
 
@@ -956,23 +1263,19 @@ Ops:            .addr OpWindow, OpClear, OpStrip, OpNumber, OpPalette
 
 ; --- lists -----------------------------------------------------------------------------
 
-; Draw the visible rows of the list and its cursor.
+; Draw the visible rows of the list (each in its palette) and the cursor.
 .proc Menu_ListDraw
         .a16
         .i16
         stz ls_row
 @row:
+        jsr RowY
         lda ls_x
         sta mn_x
-        lda ls_row
-        asl a
-        clc
-        adc ls_y
-        sta mn_y
         lda ls_w
         dec a
         sta mn_w
-        lda #2
+        lda ls_step
         sta mn_h
         jsr Menu_Clear
         lda ls_top
@@ -982,47 +1285,139 @@ Ops:            .addr OpWindow, OpClear, OpStrip, OpNumber, OpPalette
         bcs :+
         ldx #0
         jsr (ls_draw, x)
-:       inc ls_row
+:       jsr RowY
+        lda ls_top
+        clc
+        adc ls_row
+        jsr RowPalette
+        jsr PaintRow
+        inc ls_row
         lda ls_row
         cmp ls_rows
         bne @row
-        lda ls_x                        ; all rows: window palette
-        dec a
-        sta mn_x
-        lda ls_y
-        sta mn_y
-        lda ls_w
-        sta mn_w
-        lda ls_rows
-        asl a
-        sta mn_h
-        lda #PAL_WINDOW
-        sta mn_pal
-        jsr Menu_Palette
+        ; fall through: the cursor
+.endproc
+
+; Highlight the cursor row.
+.proc Menu_ListCursor
+        .a16
+        .i16
         lda #PAL_CURSOR
         jmp CursorPalette
 .endproc
 
-; Palette A for the cursor row.
-.proc CursorPalette
+; Give the cursor row its own palette again.
+.proc Menu_ListUncursor
+        .a16
+        .i16
+        lda #PAL_WINDOW
+        jmp CursorPalette
+.endproc
+
+; Save the list state (ls_x .. ls_pal) for a nested list.
+.proc Menu_ListPush
+        .a16
+        .i16
+        ldx #0
+        ldy ls_sp
+:       lda ls_x, x
+        sta ls_stack, y
+        inx
+        inx
+        iny
+        iny
+        cpx #LIST_STATE
+        bne :-
+        sty ls_sp
+        stz ls_held
+        rts
+.endproc
+
+; Restore the list state saved last.
+.proc Menu_ListPop
+        .a16
+        .i16
+        lda ls_sp
+        sec
+        sbc #LIST_STATE
+        sta ls_sp
+        tay
+        ldx #0
+:       lda ls_stack, y
+        sta ls_x, x
+        inx
+        inx
+        iny
+        iny
+        cpx #LIST_STATE
+        bne :-
+        stz ls_held
+        rts
+.endproc
+
+; mn_y = first cell row of visible row ls_row.
+.proc RowY
+        .a16
+        .i16
+        lda ls_row
+        ldx ls_step
+:       dex
+        beq :+
+        clc
+        adc ls_row
+        bra :-
+:       clc
+        adc ls_y
+        sta mn_y
+        rts
+.endproc
+
+; A = palette of item A (ls_pal; the window palette without it or beyond the list).
+.proc RowPalette
+        .a16
+        .i16
+        cmp ls_count
+        bcs @window
+        ldx ls_pal
+        beq @window
+        ldx #0
+        jmp (ls_pal, x)
+@window:
+        lda #PAL_WINDOW
+        rts
+.endproc
+
+; Palette A for the row at mn_y (ls_w cells from ls_x - 1, ls_step rows).
+.proc PaintRow
         .a16
         .i16
         sta mn_pal
         lda ls_x
         dec a
         sta mn_x
+        lda ls_w
+        sta mn_w
+        lda ls_step
+        sta mn_h
+        jmp Menu_Palette
+.endproc
+
+; Palette A for the cursor row (PAL_WINDOW: the row's own palette).
+.proc CursorPalette
+        .a16
+        .i16
+        pha
         lda ls_cursor
         sec
         sbc ls_top
-        asl a
-        clc
-        adc ls_y
-        sta mn_y
-        lda ls_w
-        sta mn_w
-        lda #2
-        sta mn_h
-        jmp Menu_Palette
+        sta ls_row
+        jsr RowY
+        pla
+        cmp #PAL_WINDOW
+        bne :+
+        lda ls_cursor
+        jsr RowPalette
+:       jmp PaintRow
 .endproc
 
 ; Handle the pad for the list. Out: A = LIST_NONE, LIST_MOVED, LIST_CONFIRM or
@@ -1033,14 +1428,12 @@ Ops:            .addr OpWindow, OpClear, OpStrip, OpNumber, OpPalette
         lda joy1_pressed
         bit #PAD_A
         beq :+
-        lda AssetSystemSounds + SYSSND_CONFIRM
-        jsr PlaySound
         lda #LIST_CONFIRM
         rts
 :       bit #PAD_B
         beq :+
         lda AssetSystemSounds + SYSSND_CANCEL
-        jsr PlaySound
+        jsr Menu_PlaySound
         lda #LIST_CANCEL
         rts
 :       lda joy1_held
@@ -1106,7 +1499,7 @@ Ops:            .addr OpWindow, OpClear, OpStrip, OpNumber, OpPalette
 :       lda #PAL_CURSOR
         jsr CursorPalette
         lda AssetSystemSounds + SYSSND_CURSOR
-        jsr PlaySound
+        jsr Menu_PlaySound
         lda #LIST_MOVED
         rts
 @none:
@@ -1115,7 +1508,7 @@ Ops:            .addr OpWindow, OpClear, OpStrip, OpNumber, OpPalette
 .endproc
 
 ; Play system sound A (byte, SOUND_NONE = nothing).
-.proc PlaySound
+.proc Menu_PlaySound
         .a16
         .i16
         and #$00FF
@@ -1141,6 +1534,9 @@ Ops:            .addr OpWindow, OpClear, OpStrip, OpNumber, OpPalette
         bcc :+
         lda #.loword(TestRow)
         sta ls_draw
+        lda #2
+        sta ls_step
+        stz ls_pal
         jsr Menu_ListDraw
 :       jsr Menu_Show
 @frame:
@@ -1155,9 +1551,7 @@ Ops:            .addr OpWindow, OpClear, OpStrip, OpNumber, OpPalette
         bit #PAD_B
         bne @leave
 @wait:
-        jsr Menu_Update
-        jsr Sound_Update
-        jsl Core_WaitFrame
+        jsr Menu_Frame
         bra @frame
 @leave:
         jmp Menu_Leave

@@ -360,6 +360,14 @@
       </Grid>
     </DataTemplate>
 
+    <!-- Menu access -->
+    <DataTemplate DataType="vm:MenuAccessEditorViewModel">
+      <StackPanel Spacing="8">
+        <ComboBox Width="330" ItemsSource="{Binding AccessChoices}" SelectedItem="{Binding Access}" />
+        <TextBlock Classes="hint" Text="A new game starts with the menu allowed. Events can forbid it, e.g. during a cut scene." />
+      </StackPanel>
+    </DataTemplate>
+
     <!-- Comment -->
     <DataTemplate DataType="vm:CommentEditorViewModel">
       <StackPanel Spacing="6">

@@ -262,6 +262,7 @@ public sealed class CommandDescriber(SystemData system, IReadOnlyDictionary<stri
         ChangeEquipment equip => $"Change equipment: {Actor(equip.Actor)}, {_db.Terms[equip.Slot]} = " +
                                  (equip.Item == 0 ? "(nothing)" : Item(equip.Item)),
         ChangeName name => $"Change name: {Actor(name.Actor)} → \"{name.Name}\"",
+        MenuAccess access => access.Allowed ? "Allow the main menu" : "Forbid the main menu",
         _ => command.GetType().Name,
     };
 

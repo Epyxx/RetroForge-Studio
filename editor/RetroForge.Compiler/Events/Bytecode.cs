@@ -67,6 +67,8 @@ public static class Op
     public const byte Equip = 0x34;
     /// <summary>actor8, name (Latin-1, $00-terminated), strip16 (its menu strip).</summary>
     public const byte Name = 0x36;
+    /// <summary>allowed8 (1 = the main menu opens with X).</summary>
+    public const byte MenuAccess = 0x38;
 
     public const byte TargetPlayer = 0xFF;
     public const byte TargetThis = 0xFE;
@@ -367,6 +369,9 @@ public static class EventDisassembler
                 text = Inv($"name {actor} \"{name}\" strip {Read16(blob, ref pc)}");
                 break;
             }
+            case Op.MenuAccess:
+                text = blob[pc++] != 0 ? "menu allowed" : "menu forbidden";
+                break;
             default:
                 throw new InvalidDataException($"Unknown opcode ${op:X2} at {at:X4}.");
         }

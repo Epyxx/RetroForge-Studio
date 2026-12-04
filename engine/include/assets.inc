@@ -33,11 +33,11 @@ SOUND_NONE          = $FF
 
 ; AssetVmCost (bank $80): event VM costs in units of 16 master clocks (VmCosts.cs).
 ; Words indexed by opcode, then the extra charges of expensive variants.
-VMCOST_MULTIPLY     = $38
-VMCOST_DIVIDE       = $3A
-VMCOST_RANDOM       = $3C
-VMCOST_LEVEL        = $3E     ; per level an actor gains or loses by an EXP change
-VMCOST_PARTY        = $40     ; extra for the whole party: words for EXP, level, HP, MP, recovery
+VMCOST_MULTIPLY     = $3A
+VMCOST_DIVIDE       = $3C
+VMCOST_RANDOM       = $3E
+VMCOST_LEVEL        = $40     ; per level an actor gains or loses by an EXP change
+VMCOST_PARTY        = $42     ; extra for the whole party: words for EXP, level, HP, MP, recovery
 OP_EXP              = $2A     ; the first of those opcodes
 
 ; AssetDatabase (bank $80): the game database (DatabaseCompiler.cs)
@@ -59,11 +59,14 @@ ACTR_NAME_STRIP     = 0     ; word: menu strip of the name
 ACTR_INIT_LEVEL     = 3     ; byte
 ACTR_MAX_LEVEL      = 4     ; byte
 ACTR_EQUIP          = 5     ; 5 bytes: weapon, shield, helmet, armor, accessory
+ACTR_CHARSET        = 10    ; word: index in AssetCharsetTable, $FFFF = none
 ACTR_NAME           = 16    ; 16 bytes, $00-padded
 ; item record
 ITEM_SIZE           = 32
 ITEM_KIND           = 0     ; byte: common, medicine, key, switch, weapon, shield, helmet, armor, accessory
-ITEM_FLAGS          = 1     ; byte: bit 0 whole party, bit 1 reusable
+ITEM_FLAGS          = 1     ; byte: ITEMFLAG_*
+ITEMFLAG_ALL        = 1     ; medicine for the whole party
+ITEMFLAG_REUSABLE   = 2
 ITEM_PRICE          = 2     ; 3 bytes + 0
 ITEM_HP             = 6     ; word
 ITEM_MP             = 8     ; word
@@ -72,6 +75,8 @@ ITEM_MP_PERCENT     = 11    ; byte
 ITEM_SWITCH         = 12    ; word
 ITEM_BONUSES        = 14    ; 4 signed words: attack, defense, mind, agility
 ITEM_EQUIPPABLE     = 22    ; dword: bit n = actor n + 1 can equip it
+ITEMKIND_MEDICINE   = 1
+ITEMKIND_SWITCH     = 3
 ITEMKIND_WEAPON     = 4     ; weapon .. accessory = 4 .. 8 (slot = kind - 4)
 
 ; AssetMenu (bank $80): menu texts and digits (MenuCompiler.cs)
@@ -82,6 +87,7 @@ MENU_PALETTES       = 7     ; word address: 8 colors for BG3 palettes 2 (cursor 
 MENU_TERMS          = 9     ; word address: strip of each term (Terms.Catalog order)
 MENU_ITEM_NAMES     = 11    ; word address: strip of each item's name (id - 1)
 MENU_ITEM_DESCS     = 13    ; word address: strip of each description, NO_STRIP if empty
+MENU_LAYOUTS        = 15    ; word address: layout scripts (Menu_Draw) of the main, items, equipment, status screens
 STRIP_ENTRY_SIZE    = 4
 STRIP_RFLZ          = $80   ; the tiles are RFLZ-compressed (wide strips)
 NO_STRIP            = $FFFF

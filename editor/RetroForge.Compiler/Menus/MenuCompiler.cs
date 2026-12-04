@@ -31,6 +31,9 @@ public sealed class CompiledMenu
     /// <summary>Strip of each item's description, or <see cref="NoStrip"/>.</summary>
     public required IReadOnlyList<int> ItemDescriptionStrips { get; init; }
 
+    /// <summary>Layout scripts of the main menu screens: main, items, equipment, status (<see cref="MenuLayouts"/>).</summary>
+    public IReadOnlyList<byte[]> Layouts { get; set; } = [];
+
     public int StripIndex(string text) => Strips.ToList().FindIndex(s => s.Text == text);
 
     /// <summary>
@@ -140,7 +143,7 @@ public static class MenuCompiler
         var digits = DigitChars.SelectMany(c => VwfRenderer.RenderCell((byte)c, font)).ToArray();
         int Strip(string text) => text.Length == 0 ? CompiledMenu.NoStrip : strips.FindIndex(s => s.Text == text);
         var db = folder.Database;
-        return new CompiledMenu
+        var menu = new CompiledMenu
         {
             Strips = strips,
             Digits = digits,
@@ -150,6 +153,12 @@ public static class MenuCompiler
             ItemNameStrips = [.. db.Items.Select(i => Strip(i.Name))],
             ItemDescriptionStrips = [.. db.Items.Select(i => Strip(i.Description))],
         };
+        menu.Layouts =
+        [
+            MenuLayouts.MainScript(menu, db.Terms), MenuLayouts.ItemsScript(menu),
+            MenuLayouts.EquipScript(menu, db.Terms), MenuLayouts.StatusScript(menu, db.Terms),
+        ];
+        return menu;
     }
 
     /// <summary>

@@ -27,7 +27,7 @@
 .include "assets.inc"
 
 .export Chars_Load, Chars_Update, Chars_Draw, Chars_PageChanged, Chars_SetRoute
-.export Chars_RouteActive, Chars_AnyRoute, Chars_FacePlayer
+.export Chars_RouteActive, Chars_AnyRoute, Chars_FacePlayer, Chars_LoadPalettes
 .exportzp ch_player_route, ch_route_bank
 .export ch_px, ch_py, ch_facing, ch_frame, ch_slot, ch_shown, ch_charset
 
@@ -192,6 +192,14 @@ Bit32:          .word 1, 2, 4, 8, $10, $20, $40, $80, $100, $200, $400, $800, $1
         bra @event
 
 @palettes:
+        ; fall through
+.endproc
+
+; Upload the palettes of the map's charsets (OBJ palettes 1-7) again, e.g. after
+; a menu used them. Forced blank only. AXY16, D = 0.
+.proc Chars_LoadPalettes
+        .a16
+        .i16
         ldy #MAPINFO_CHARSETS
         lda (map_info), y
         sta ch_tmp                      ; MapCharsets (bank $80): count, indices

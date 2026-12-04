@@ -68,6 +68,7 @@ public static class CommandEditors
         RecoverAll c => new RecoverEditorViewModel(context, c),
         ChangeEquipment c => new EquipmentEditorViewModel(context, c),
         ChangeName c => new NameEditorViewModel(context, c),
+        MenuAccess c => new MenuAccessEditorViewModel(context, c),
         Comment c => new CommentEditorViewModel(context, c),
         _ => null,
     };
@@ -1342,4 +1343,18 @@ public sealed class NameEditorViewModel : CommandEditorViewModel
     }
 
     public override EventCommand Build() => new ChangeName { Actor = _actor, Name = _name };
+}
+
+public sealed class MenuAccessEditorViewModel(EventEditorContext context, MenuAccess command) : CommandEditorViewModel(context, "Menu access")
+{
+    public static IReadOnlyList<Choice<bool>> Choices { get; } =
+        [new(true, "Allowed: X opens the main menu"), new(false, "Forbidden: X does nothing")];
+
+    private bool _allowed = command.Allowed;
+
+    public IReadOnlyList<Choice<bool>> AccessChoices => Choices;
+
+    public Choice<bool>? Access { get => Find(Choices, _allowed); set => _allowed = value?.Value ?? _allowed; }
+
+    public override EventCommand Build() => new MenuAccess { Allowed = _allowed };
 }
