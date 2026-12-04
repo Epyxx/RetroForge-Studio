@@ -804,6 +804,11 @@ public sealed class TermRow(DatabaseViewModel owner, TermInfo term, Func<Terms> 
 
     public string Label => term.Label;
 
+    public int MaxLength => term.MaxLength;
+
+    /// <summary>Lines and messages get a wider box than words.</summary>
+    public double BoxWidth => term.Kind is TermKind.Line or TermKind.Message ? 460 : 240;
+
     public string Text
     {
         get => term.Get(terms());

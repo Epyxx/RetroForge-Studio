@@ -1,14 +1,15 @@
 -- SPDX-FileCopyrightText: 2026 Epyx
 -- SPDX-License-Identifier: GPL-3.0-or-later
 --
--- Headless Mesen 2 test for the main menu. The C# test puts EXPECTED in front of this
--- script: steps of button presses (x, a, b, u = up, d = down) and per step the FNV-1a
--- hashes of the menu canvas (tiles and tilemap in VRAM) that MenuScreens gives after them.
--- After the last step the menu is closed and the game state is printed for the C# test.
+-- Headless Mesen 2 test for menu screens (main menu, shop). The C# test puts EXPECTED in
+-- front of this script: steps of button presses (x, a, b, u = up, d = down, l = left,
+-- r = right; none for a screen that opens by itself) and per step the FNV-1a hashes of the
+-- menu canvas (tiles and tilemap in VRAM) that the C# reference gives after them. After the
+-- last step B closes the menu and the game state is printed for the C# test.
 -- Double-brace symbol placeholders are replaced with addresses from the ld65 debug file.
 
 local SYM = { lag = {{core_lag_frames}}, items = {{game_items}}, actors = {{game_actors}}, inidisp = {{shadow_inidisp}},
-              canvas = {{unpack_buf}} }
+              canvas = {{unpack_buf}}, gold = {{game_gold}} }
 local TILES, TILES_SIZE = 0x2000 * 2, 32 * 28 * 16
 local MAP, MAP_SIZE = 0x3C00 * 2, 2048
 local PRESS_GAP = 12                    -- frames from one press to the next
@@ -37,7 +38,7 @@ local function hex(addr, count)
   return table.concat(parts)
 end
 
-local KEYS = { x = "x", a = "a", b = "b", u = "up", d = "down" }
+local KEYS = { x = "x", a = "a", b = "b", u = "up", d = "down", l = "left", r = "right" }
 local frames, wait, buttons, finished = 0, 0, {}, false
 local step, press = 0, 0
 local maxLag = 0
@@ -89,6 +90,7 @@ emu.addEventCallback(function()
     if wait == 40 then
       check(maxLag == 0, string.format("no lag frames in the menu (%d)", maxLag))
       check(rd(SYM.inidisp) == 0x0F, "the map is shown again")
+      print("GOLD " .. hex(SYM.gold, 4))
       print("ITEMS " .. hex(SYM.items, 16))
       for a = 0, 3 do print("ACTOR " .. (a + 1) .. " " .. hex(SYM.actors + a * 64, 16)) end
       print("SCREENSHOTmap " .. (emu.takeScreenshot():gsub(".", function(c) return string.format("%02X", c:byte()) end)))

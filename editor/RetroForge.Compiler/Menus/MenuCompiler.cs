@@ -31,7 +31,7 @@ public sealed class CompiledMenu
     /// <summary>Strip of each item's description, or <see cref="NoStrip"/>.</summary>
     public required IReadOnlyList<int> ItemDescriptionStrips { get; init; }
 
-    /// <summary>Layout scripts of the main menu screens: main, items, equipment, status (<see cref="MenuLayouts"/>).</summary>
+    /// <summary>Layout scripts of the menu screens: main, items, equipment, status, shop (<see cref="MenuLayouts"/>).</summary>
     public IReadOnlyList<byte[]> Layouts { get; set; } = [];
 
     public int StripIndex(string text) => Strips.ToList().FindIndex(s => s.Text == text);
@@ -86,7 +86,7 @@ public static class MenuCompiler
                 texts.Add((text, where));
             }
         }
-        foreach (var term in Terms.Catalog)
+        foreach (var term in Terms.Catalog.Where(t => t.IsStrip))
         {
             Add(term.Get(db.Terms), $"Database, terms: \"{term.Label}\"");
         }
@@ -148,7 +148,7 @@ public static class MenuCompiler
             Strips = strips,
             Digits = digits,
             Palettes = Palettes(skin.Palette),
-            TermStrips = [.. Terms.Catalog.Select(t => Strip(t.Get(db.Terms)))],
+            TermStrips = [.. Terms.Catalog.Select(t => t.IsStrip ? Strip(t.Get(db.Terms)) : CompiledMenu.NoStrip)],
             ActorNameStrips = [.. db.Actors.Select(a => Strip(a.Name))],
             ItemNameStrips = [.. db.Items.Select(i => Strip(i.Name))],
             ItemDescriptionStrips = [.. db.Items.Select(i => Strip(i.Description))],
@@ -157,6 +157,7 @@ public static class MenuCompiler
         [
             MenuLayouts.MainScript(menu, db.Terms), MenuLayouts.ItemsScript(menu),
             MenuLayouts.EquipScript(menu, db.Terms), MenuLayouts.StatusScript(menu, db.Terms),
+            MenuLayouts.ShopScript(menu, db.Terms),
         ];
         return menu;
     }

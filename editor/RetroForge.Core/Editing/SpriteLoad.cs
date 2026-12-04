@@ -135,26 +135,18 @@ public static class SpriteLoad
         {
             foreach (var command in commands)
             {
-                switch (command)
+                if (command is MoveRoute move && move.Target != EventTarget.Player)
                 {
-                    case MoveRoute move when move.Target != EventTarget.Player:
-                        var target = move.Target == EventTarget.This ? owner : move.Target;
-                        if (!routes.TryGetValue(target, out var list))
-                        {
-                            routes[target] = list = [];
-                        }
-                        list.Add(move.Steps);
-                        break;
-                    case ShowChoices choices:
-                        choices.Options.ForEach(o => Visit(owner, o.Commands));
-                        break;
-                    case IfCommand branch:
-                        Visit(owner, branch.Then);
-                        Visit(owner, branch.Else ?? []);
-                        break;
-                    case LoopCommand loop:
-                        Visit(owner, loop.Body);
-                        break;
+                    var target = move.Target == EventTarget.This ? owner : move.Target;
+                    if (!routes.TryGetValue(target, out var list))
+                    {
+                        routes[target] = list = [];
+                    }
+                    list.Add(move.Steps);
+                }
+                foreach (var block in CommandBlocks.Of(command))
+                {
+                    Visit(owner, block);
                 }
             }
         }

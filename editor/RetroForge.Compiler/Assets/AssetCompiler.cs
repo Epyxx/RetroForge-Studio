@@ -210,6 +210,10 @@ public static class AssetCompiler
         // events: compiled once all map indices are known (teleport targets)
         var mapIndices = maps.ToDictionary(m => m.Key, m => m.Index, StringComparer.Ordinal);
         var menu = Menus.MenuCompiler.Compile(folder, font, window, errors);
+        if (menu is not null)
+        {
+            Menus.MenuLayouts.Validate(menu, folder, errors);
+        }
         var database = DatabaseCompiler.Compile(folder, font, errors, menu);
         var codes = MessageCodes.For(folder, font);
         var selfSlot = 0;
@@ -232,7 +236,6 @@ public static class AssetCompiler
             .Concat(folder.Database.Actors.Select(a => a.Charset).OfType<string>().Where(c => c.Length > 0))
             .Distinct(StringComparer.Ordinal).ToList();
         database.SetCharsets(folder.Database, eventCharsets);
-        Menus.MenuLayouts.Validate(menu, folder, errors);
         var charsetBlobs = new List<AssetBlob>();
         for (var i = 0; i < eventCharsets.Count; i++)
         {

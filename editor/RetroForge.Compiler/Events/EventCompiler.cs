@@ -299,6 +299,39 @@ public static class EventCompiler
         }
     }
 
+    /// <summary>Frames of the inn's fades and of the night between them.</summary>
+    public const int InnFadeFrames = 30, InnNightFrames = 60;
+
+    /// <summary>
+    /// The inn as the commands it stands for: its message, the choice to stay; staying with
+    /// enough gold pays, fades out, recovers the party and fades in.
+    /// </summary>
+    public static List<EventCommand> InnCommands(Inn inn, Terms terms)
+    {
+        var notStayed = inn.NotStayed ?? [];
+        List<EventCommand> stayed =
+        [
+            .. inn.Price > 0 ? [new ChangeGold { Operation = ChangeOperation.Remove, Amount = new Operand { Value = inn.Price } }] : Array.Empty<EventCommand>(),
+            new FadeScreen { Out = true, Frames = InnFadeFrames },
+            new RecoverAll { Actor = PartyTarget.WholeParty },
+            new WaitCommand { Frames = InnNightFrames },
+            new FadeScreen { Out = false, Frames = InnFadeFrames },
+            .. inn.Stayed ?? [],
+        ];
+        List<EventCommand> stay = inn.Price > 0
+            ? [new IfCommand { Condition = new GoldCondition { Amount = inn.Price }, Then = stayed, Else = [new ShowText { Text = terms.InnNoMoney }, .. notStayed] }]
+            : stayed;
+        return
+        [
+            new ShowText { Text = terms.InnMessage(inn.Price) },
+            new ShowChoices
+            {
+                Options = [new ChoiceOption { Text = terms.InnStay, Commands = stay }, new ChoiceOption { Text = terms.InnLeave, Commands = notStayed }],
+                Cancel = 1,
+            },
+        ];
+    }
+
     /// <summary>Script bytes with forward jumps patched when their labels are placed.</summary>
     private sealed class ScriptWriter(int baseOffset)
     {
@@ -545,6 +578,12 @@ public static class EventCompiler
                     Byte(Op.MenuAccess);
                     Byte(access.Allowed ? 1 : 0);
                     break;
+                case Shop shop:
+                    Shop(shop, context);
+                    break;
+                case Inn inn:
+                    Inn(inn, context);
+                    break;
                 case ChangeName name:
                     Byte(Op.Name);
                     Byte(context.ActorId(name.Actor, "change name"));
@@ -555,6 +594,44 @@ public static class EventCompiler
                     context.Error($"unknown command {command.GetType().Name}");
                     break;
             }
+        }
+
+        private void Shop(Shop shop, Context context)
+        {
+            var goods = shop.Kind == ShopKind.SellOnly ? [] : shop.Goods;
+            if (shop.Kind != ShopKind.SellOnly && goods.Count == 0)
+            {
+                context.Error("shop: there are no goods to buy");
+            }
+            if (goods.Count > Core.Project.Shop.MaxGoods)
+            {
+                context.Error(FormattableString.Invariant($"shop: {goods.Count} goods are more than {Core.Project.Shop.MaxGoods}"));
+                goods = goods[..Core.Project.Shop.MaxGoods];
+            }
+            var twice = goods.Where(id => context.Folder.Database.Item(id) is not null).GroupBy(id => id).Where(g => g.Count() > 1)
+                .Select(g => context.Folder.Database.Item(g.Key)!.Name).ToList();
+            if (twice.Count > 0)
+            {
+                context.Error($"shop: {string.Join(", ", twice)} {(twice.Count == 1 ? "is" : "are")} listed more than once");
+            }
+            Byte(Op.Shop);
+            Byte((int)shop.Kind);
+            Byte(goods.Count);
+            foreach (var id in goods)
+            {
+                Byte(context.ItemId(id, "shop"));
+            }
+        }
+
+        private void Inn(Inn inn, Context context)
+        {
+            var price = Math.Clamp(inn.Price, 0, DatabaseData.MaxGold);
+            if (price != inn.Price)
+            {
+                context.Error(FormattableString.Invariant($"inn: the price {inn.Price} is outside 0-{DatabaseData.MaxGold:N0}"));
+            }
+            var commands = InnCommands(new Inn { Price = price, Stayed = inn.Stayed, NotStayed = inn.NotStayed }, context.Folder.Database.Terms);
+            Commands(commands, context, "inn");
         }
 
         private void Choices(ShowChoices choices, Context context)

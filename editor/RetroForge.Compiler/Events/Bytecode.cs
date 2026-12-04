@@ -69,6 +69,8 @@ public static class Op
     public const byte Name = 0x36;
     /// <summary>allowed8 (1 = the main menu opens with X).</summary>
     public const byte MenuAccess = 0x38;
+    /// <summary>kind8 (0 buy and sell, 1 buy only, 2 sell only), count8, count × item8: the shop screen.</summary>
+    public const byte Shop = 0x3A;
 
     public const byte TargetPlayer = 0xFF;
     public const byte TargetThis = 0xFE;
@@ -372,6 +374,18 @@ public static class EventDisassembler
             case Op.MenuAccess:
                 text = blob[pc++] != 0 ? "menu allowed" : "menu forbidden";
                 break;
+            case Op.Shop:
+            {
+                var kind = blob[pc++] switch { 1 => "buy only", 2 => "sell only", _ => "buy and sell" };
+                var count = blob[pc++];
+                var goods = new List<string>();
+                for (var i = 0; i < count; i++)
+                {
+                    goods.Add(Inv($"{blob[pc++]}"));
+                }
+                text = $"shop {kind} [{string.Join(" ", goods)}]";
+                break;
+            }
             default:
                 throw new InvalidDataException($"Unknown opcode ${op:X2} at {at:X4}.");
         }

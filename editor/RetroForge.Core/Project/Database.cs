@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Epyx
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Globalization;
 using System.Text.Json.Serialization;
 
 namespace RetroForge.Core.Project;
@@ -408,6 +409,25 @@ public sealed class Terms
     public string NewGame { get; set; } = "New Game";
     public string Continue { get; set; } = "Continue";
 
+    public string Buy { get; set; } = "Buy";
+    public string Sell { get; set; } = "Sell";
+    public string ShopLeave { get; set; } = "Leave";
+    public string Owned { get; set; } = "Owned";
+    public string Equipped { get; set; } = "Equipped";
+    public string ShopGreeting { get; set; } = "Welcome! What can I do for you?";
+    public string ShopHowMany { get; set; } = "How many?";
+    public string ShopThanks { get; set; } = "Thank you!";
+
+    /// <summary>The inn's message; {price} stands for the price and the currency.</summary>
+    public string InnPrompt { get; set; } = "A night's rest costs {price}. Will you stay?";
+    public string InnStay { get; set; } = "Stay";
+    public string InnLeave { get; set; } = "Leave";
+    public string InnNoMoney { get; set; } = "You don't have enough money.";
+
+    /// <summary>The inn's message for a price (the currency follows the number).</summary>
+    public string InnMessage(int price) =>
+        InnPrompt.Replace("{price}", string.Create(CultureInfo.InvariantCulture, $"{price} {Currency}"), StringComparison.Ordinal);
+
     /// <summary>Every term with its group and label, in the order the editor lists them.</summary>
     public static IReadOnlyList<TermInfo> Catalog { get; } =
     [
@@ -436,6 +456,18 @@ public sealed class Terms
         new("Menu", "Quit command", t => t.Quit, (t, v) => t.Quit = v),
         new("Title", "New game", t => t.NewGame, (t, v) => t.NewGame = v),
         new("Title", "Continue", t => t.Continue, (t, v) => t.Continue = v),
+        new("Shop", "Buy command", t => t.Buy, (t, v) => t.Buy = v),
+        new("Shop", "Sell command", t => t.Sell, (t, v) => t.Sell = v),
+        new("Shop", "Leave command", t => t.ShopLeave, (t, v) => t.ShopLeave = v),
+        new("Shop", "Owned", t => t.Owned, (t, v) => t.Owned = v),
+        new("Shop", "Equipped", t => t.Equipped, (t, v) => t.Equipped = v),
+        new("Shop", "Greeting", t => t.ShopGreeting, (t, v) => t.ShopGreeting = v, TermKind.Line),
+        new("Shop", "How many", t => t.ShopHowMany, (t, v) => t.ShopHowMany = v, TermKind.Line),
+        new("Shop", "Thanks", t => t.ShopThanks, (t, v) => t.ShopThanks = v, TermKind.Line),
+        new("Inn", "Message ({price} = price)", t => t.InnPrompt, (t, v) => t.InnPrompt = v, TermKind.Message),
+        new("Inn", "Stay", t => t.InnStay, (t, v) => t.InnStay = v, TermKind.Option),
+        new("Inn", "Leave", t => t.InnLeave, (t, v) => t.InnLeave = v, TermKind.Option),
+        new("Inn", "Not enough gold", t => t.InnNoMoney, (t, v) => t.InnNoMoney = v, TermKind.Message),
     ];
 
     public string this[Parameter parameter] => parameter switch
@@ -458,5 +490,30 @@ public sealed class Terms
     };
 }
 
+/// <summary>Where a term is shown.</summary>
+public enum TermKind
+{
+    /// <summary>A word in a menu (a pre-rendered strip).</summary>
+    Word,
+    /// <summary>A line in a menu's help window (a pre-rendered strip).</summary>
+    Line,
+    /// <summary>A message in the text window.</summary>
+    Message,
+    /// <summary>An option of a choice in the text window.</summary>
+    Option,
+}
+
 /// <summary>One entry of <see cref="Terms.Catalog"/>.</summary>
-public sealed record TermInfo(string Group, string Label, Func<Terms, string> Get, Action<Terms, string> Set);
+public sealed record TermInfo(string Group, string Label, Func<Terms, string> Get, Action<Terms, string> Set, TermKind Kind = TermKind.Word)
+{
+    /// <summary>Menus show words and lines as strips; messages and options are text window texts.</summary>
+    public bool IsStrip => Kind is TermKind.Word or TermKind.Line;
+
+    /// <summary>Characters the term may have (the pixel width is checked by the build).</summary>
+    public int MaxLength => Kind switch
+    {
+        TermKind.Line => 40,
+        TermKind.Message => 120,
+        _ => DatabaseValidator.MaxTermLength,
+    };
+}

@@ -253,6 +253,8 @@ public enum CommandKind
     Equip,
     Name,
     MenuAccess,
+    Shop,
+    Inn,
 }
 
 public sealed record CommandEntry(CommandKind Kind, string Label, string Description);
@@ -307,6 +309,8 @@ public static partial class CommandCatalog
             new(CommandKind.Items, "Change items", "Give or take items"),
             new(CommandKind.Equip, "Change equipment", "Equip an item or take one off"),
             new(CommandKind.Name, "Change name", "Give an actor another name"),
+            new(CommandKind.Shop, "Shop", "Buy and sell items"),
+            new(CommandKind.Inn, "Inn", "Pay to rest and recover the party"),
         ]),
         new("Actors",
         [
@@ -357,6 +361,8 @@ public static partial class CommandCatalog
             CommandKind.Recover => new RecoverAll(),
             CommandKind.Equip => FirstEquipment(context),
             CommandKind.MenuAccess => new MenuAccess { Allowed = false },
+            CommandKind.Shop => new Shop { Goods = context.Folder.Database.Items.Count > 0 ? [1] : [] },
+            CommandKind.Inn => new Inn(),
             CommandKind.Name => new ChangeName { Name = context.Folder.Database.Actor(1)?.Name ?? string.Empty },
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };

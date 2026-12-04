@@ -46,6 +46,7 @@
 .import Party_Gold, Party_Items, Party_Join, Party_Leave, Party_InParty
 .import Party_ChangeExp, Party_ChangeLevel, Party_ChangeHp, Party_ChangeMp, Party_Recover
 .import Party_Equip, Party_SetName
+.import req_shop, req_shop_bank
 .importzp ch_route_bank
 
 MAX_EVENTS      = 64
@@ -81,6 +82,7 @@ ST_MAP          = 10
 ST_FADE         = 12
 ST_MOVE         = 14                    ; wait for the route of CTX_T0
 ST_MOVES        = 16                    ; wait for all routes
+ST_SHOP         = 18                    ; wait until the shop is left
 CHAR_PLAYER     = MAX_EVENTS * 2        ; the player in chars.s route arrays
 MOVE_WAIT       = 4
 
@@ -175,7 +177,7 @@ OpTable:        .addr OpEnd, OpText, OpChoices, OpJump, OpJumpIfNot, OpWait, OpS
                 .addr OpVariable, OpSelfSwitch, OpTeleport, OpMove, OpWaitMoves, OpEventPosition
                 .addr OpErase, OpFade, OpPlayMusic, OpFadeMusic, OpPlaySound
                 .addr OpGold, OpItems, OpParty, OpExp, OpLevel, OpHp, OpMp, OpRecover, OpEquip, OpName
-                .addr OpMenuAccess
+                .addr OpMenuAccess, OpShop
 OP_LIMIT        = * - OpTable
 
 .segment "CODE"
@@ -813,6 +815,11 @@ next_context:
         bne :+
         jsr Chars_AnyRoute
         bcs Yield
+        bra Resume
+:       cmp #ST_SHOP
+        bne :+
+        lda a:req_shop_bank
+        bne Yield
         bra Resume
 :       jmp FadeStep
 .endproc
@@ -1653,6 +1660,30 @@ VarOps:         .addr VarSet, VarAdd, VarSub, VarMul, VarDiv, VarMod
         sta f:game_flags
         ADVANCE 2
         jmp Next
+.endproc
+
+; kind8, count8, count × item8: the main loop runs the shop (shop.s) while the
+; context waits.
+.proc OpShop
+        .a16
+        .i16
+        lda CTX_PC
+        inc a
+        sta a:req_shop
+        A8
+        lda CTX_PC + 2
+        sta a:req_shop_bank
+        A16
+        ldy #2
+        lda [CTX_PC], y
+        and #$00FF
+        clc
+        adc #3
+        adc CTX_PC
+        sta CTX_PC
+        lda #ST_SHOP
+        sta CTX_STATE
+        rts
 .endproc
 
 ; Turn switch A on and let the pages follow (e.g. a switch item used in the

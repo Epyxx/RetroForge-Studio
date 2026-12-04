@@ -17,8 +17,8 @@ public sealed class ActorState
 }
 
 /// <summary>
-/// The party, inventory and gold with the engine's rules (party.s): the reference for menu
-/// tests and later for save data.
+/// The party, inventory and gold with the engine's rules (party.s, shop.s): the reference for
+/// menu tests and later for save data.
 /// </summary>
 public sealed class GameState(DatabaseData db)
 {
@@ -122,6 +122,30 @@ public sealed class GameState(DatabaseData db)
         }
         equipment[(int)slot] = itemId;
     }
+
+    /// <summary>How many of an item can be bought: room up to 99 and as many as the gold pays for.</summary>
+    public int MaxBuy(int itemId)
+    {
+        var price = db.Item(itemId)!.Price;
+        var room = Item.MaxCount - Items[itemId];
+        return price == 0 ? room : Math.Min(room, Gold / price);
+    }
+
+    public void Buy(int itemId, int count)
+    {
+        Gold -= count * db.Item(itemId)!.Price;
+        ChangeItems(itemId, count);
+    }
+
+    /// <summary>Sells items for half their price; the gold stays within 999,999.</summary>
+    public void Sell(int itemId, int count)
+    {
+        Gold = Math.Min(DatabaseData.MaxGold, Gold + count * db.Item(itemId)!.SellPrice);
+        ChangeItems(itemId, -count);
+    }
+
+    /// <summary>How many party members have the item equipped (in any slot).</summary>
+    public int EquippedCount(int itemId) => Party.Sum(id => Actor(id).Equipment.Count(e => e == itemId));
 
     /// <summary>EXP still needed for the next level (0 at the maximum level).</summary>
     public int ExpToNext(int actorId)

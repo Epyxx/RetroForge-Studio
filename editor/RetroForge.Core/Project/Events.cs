@@ -131,6 +131,8 @@ public enum MoveStep
 [JsonDerivedType(typeof(ChangeEquipment), "equip")]
 [JsonDerivedType(typeof(ChangeName), "name")]
 [JsonDerivedType(typeof(MenuAccess), "menuAccess")]
+[JsonDerivedType(typeof(Shop), "shop")]
+[JsonDerivedType(typeof(Inn), "inn")]
 [JsonDerivedType(typeof(Comment), "comment")]
 public abstract class EventCommand;
 
@@ -416,6 +418,56 @@ public sealed class ChangeName : EventCommand
 public sealed class MenuAccess : EventCommand
 {
     public bool Allowed { get; set; } = true;
+}
+
+/// <summary>What a shop does.</summary>
+public enum ShopKind
+{
+    BuyAndSell,
+    BuyOnly,
+    SellOnly,
+}
+
+/// <summary>
+/// Opens a shop screen: the goods can be bought (as many as gold and room allow), everything
+/// carried that has a price can be sold for half of it.
+/// </summary>
+public sealed class Shop : EventCommand
+{
+    public const int MaxGoods = 32;
+
+    public ShopKind Kind { get; set; } = ShopKind.BuyAndSell;
+
+    /// <summary>Item ids in the order the shop lists them.</summary>
+    public List<int> Goods { get; set; } = [];
+}
+
+/// <summary>
+/// An inn: the inn's message with the price, the choice to stay; staying costs the price and
+/// fully recovers the party behind a fade. With branches, commands can follow staying or not.
+/// </summary>
+public sealed class Inn : EventCommand
+{
+    public int Price { get; set; } = 10;
+
+    /// <summary>Commands after staying; null: no branches.</summary>
+    public List<EventCommand>? Stayed { get; set; }
+
+    /// <summary>Commands after not staying (no or not enough gold); null: no branches.</summary>
+    public List<EventCommand>? NotStayed { get; set; }
+}
+
+/// <summary>The command lists inside commands (branches, loop bodies, options).</summary>
+public static class CommandBlocks
+{
+    public static IEnumerable<List<EventCommand>> Of(EventCommand command) => command switch
+    {
+        IfCommand branch => branch.Else is { } otherwise ? [branch.Then, otherwise] : [branch.Then],
+        LoopCommand loop => [loop.Body],
+        ShowChoices choices => choices.Options.Select(o => o.Commands),
+        Inn { Stayed: { } stayed, NotStayed: { } notStayed } => [stayed, notStayed],
+        _ => [],
+    };
 }
 
 /// <summary>A note in the command list; not compiled.</summary>

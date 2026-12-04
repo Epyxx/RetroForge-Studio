@@ -15,7 +15,7 @@ namespace RetroForge.Tests;
 public sealed class MenuTests
 {
     /// <summary>A silent starter copy with the party test database, no events on the start map and a long item list.</summary>
-    private static ProjectFolder MenuProject(string workName)
+    internal static ProjectFolder MenuProject(string workName)
     {
         var folder = InstrumentTests.WithoutAudio(ProjectTemplate.Create(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"),
             Path.Combine(TestPaths.NewWorkDirectory(workName), "Menu", "Menu.rfproj"), "Menu"));
@@ -342,7 +342,7 @@ public sealed class MenuTests
         Step("b", screens.LeaveStatus);
         var prefix = "EXPECTED = { steps = { " + steps + "} }\n";
 
-        var run = EngineBuildTests.RunScript(toolchain, result, "main_menu_test.lua", prefix);
+        var run = EngineBuildTests.RunScript(toolchain, result, "menu_steps_test.lua", prefix);
         EngineBuildTests.SaveScreenshots(run.Output, Path.GetDirectoryName(result.RomPath!)!, "main_menu");
         Assert.True(run.ExitCode == 0, $"Mesen exit code {run.ExitCode}:\n{CanvasDifferences(run.Output, expected)}\n{run.Output}");
 
@@ -359,7 +359,7 @@ public sealed class MenuTests
     }
 
     /// <summary>The cells where the dumped VRAM canvas of a failed step differs from the reference.</summary>
-    private static string CanvasDifferences(string output, List<(byte[] Tiles, byte[] Map)> expected)
+    internal static string CanvasDifferences(string output, List<(byte[] Tiles, byte[] Map)> expected)
     {
         var report = new StringBuilder();
         foreach (var line in output.Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("DUMP", StringComparison.Ordinal)))

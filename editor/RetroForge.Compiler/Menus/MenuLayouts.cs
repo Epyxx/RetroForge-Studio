@@ -55,6 +55,24 @@ public static class MenuLayouts
     public const int StatusParameterY = 14, StatusParameterRight = 13;
     public const int StatusSlotX = 16, StatusSlotY = 14, StatusSlotItemX = 22;
 
+    // --- shop ---
+    public static readonly CellRect ShopHelp = new(0, 0, 32, 4);
+    public const int ShopHelpX = 1, ShopHelpY = 1, ShopHelpCells = 30;
+    /// <summary>The list of commands, goods or the inventory: name and price per row.</summary>
+    public static readonly CellRect ShopList = new(0, 4, 32, 14);
+    public const int ShopItemX = 2, ShopItemY = 5, ShopRows = 6, ShopHighlightW = 30, PriceRight = 30, PriceDigits = 5;
+    /// <summary>The members' names, in the window palette if they can equip the item under the cursor.</summary>
+    public static readonly CellRect ShopParty = new(0, 18, 12, 10);
+    public const int ShopMemberX = 1, ShopMemberY = 19;
+    public static readonly CellRect ShopInfo = new(12, 18, 11, 10);
+    public const int InfoTermX = 13, OwnedY = 19, EquippedY = 23, InfoRight = 21, InfoDigits = 2, InfoCells = 9;
+    public static readonly CellRect ShopGold = new(23, 18, 9, 10);
+    public const int ShopCurrencyX = 24, ShopCurrencyY = 19, ShopGoldRight = 30, ShopGoldY = 21;
+    /// <summary>Over the lower part of the list (from a row's top) while the quantity is chosen.</summary>
+    public static readonly CellRect Quantity = new(0, 11, 32, 7);
+    public const int QuantityY = 12, QuantityColonX = 27, QuantityRight = 30, QuantityDigits = 2;
+    public const int TotalY = 14, TotalRight = 22, TotalDigits = 7, TotalCurrencyX = 24;
+
     /// <summary>The four parameters menus show (Max HP and Max MP appear as HP and MP).</summary>
     public static readonly Parameter[] ShownParameters = [Parameter.Attack, Parameter.Defense, Parameter.Mind, Parameter.Agility];
 
@@ -124,6 +142,23 @@ public static class MenuLayouts
         return s.End();
     }
 
+    public static byte[] ShopScript(CompiledMenu menu, Terms terms)
+    {
+        var s = new ScriptBuilder(menu);
+        s.Window(ShopHelp);
+        s.Window(ShopList);
+        s.Window(ShopParty);
+        s.Window(ShopInfo);
+        s.Strip(terms.Owned, InfoTermX, OwnedY);
+        s.Strip(terms.Equipped, InfoTermX, EquippedY);
+        s.Window(ShopGold);
+        s.Strip(terms.Currency, ShopCurrencyX, ShopCurrencyY);
+        return s.End();
+    }
+
+    /// <summary>The shop's commands, in order.</summary>
+    public static IReadOnlyList<string> ShopCommandTerms(Terms t) => [t.Buy, t.Sell, t.ShopLeave];
+
     /// <summary>
     /// Checks that every text fits its field; the messages name the text, its width and the room.
     /// </summary>
@@ -151,6 +186,16 @@ public static class MenuLayouts
         Fit(t.Exp, StatusTermCells, "Database, terms: \"Experience\"");
         Fit(t.Next, StatusTermCells, "Database, terms: \"Next level\"");
         Fit(t.Remove, EquipItemHighlightW - 2, "Database, terms: \"Remove equipment\"");
+        foreach (var (label, text) in new[] { ("Buy command", t.Buy), ("Sell command", t.Sell), ("Leave command", t.ShopLeave) })
+        {
+            Fit(text, ShopHighlightW - 2, $"Database, terms: \"{label}\"");
+        }
+        Fit(t.Owned, InfoCells, "Database, terms: \"Owned\"");
+        Fit(t.Equipped, InfoCells, "Database, terms: \"Equipped\"");
+        foreach (var (label, text) in new[] { ("Greeting", t.ShopGreeting), ("How many", t.ShopHowMany), ("Thanks", t.ShopThanks) })
+        {
+            Fit(text, ShopHelpCells, $"Database, terms: \"{label}\"");
+        }
         foreach (var parameter in ShownParameters)
         {
             Fit(t[parameter], ParameterTermCells, $"Database, terms: \"{parameter}\"");

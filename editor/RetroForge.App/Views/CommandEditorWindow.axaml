@@ -368,6 +368,39 @@
       </StackPanel>
     </DataTemplate>
 
+    <!-- Shop -->
+    <DataTemplate DataType="vm:ShopEditorViewModel">
+      <StackPanel Spacing="8">
+        <ComboBox Width="200" ItemsSource="{Binding KindChoices}" SelectedItem="{Binding Kind}" />
+        <Grid ColumnDefinitions="300,12,*" IsVisible="{Binding HasGoods}">
+          <ListBox ItemsSource="{Binding Goods}" SelectedIndex="{Binding SelectedIndex}" Height="220" Background="#16161C" />
+          <StackPanel Grid.Column="2" Spacing="6">
+            <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Items}" SelectedItem="{Binding ItemToAdd}" />
+            <Button Content="Add" Command="{Binding AddCommand}" />
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <Button Content="Remove" Command="{Binding RemoveCommand}" />
+              <Button Content="Up" Command="{Binding UpCommand}" />
+              <Button Content="Down" Command="{Binding DownCommand}" />
+            </StackPanel>
+          </StackPanel>
+        </Grid>
+        <TextBlock Classes="hint" Text="{Binding Hint}" TextWrapping="Wrap" />
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- Inn -->
+    <DataTemplate DataType="vm:InnEditorViewModel">
+      <StackPanel Spacing="8">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Classes="label" Text="Price" VerticalAlignment="Center" />
+          <NumericUpDown Value="{Binding Price}" Minimum="0" Maximum="{Binding MaxPrice}" Increment="10" FormatString="0" Width="170" />
+          <TextBlock Text="{Binding Currency}" VerticalAlignment="Center" />
+        </StackPanel>
+        <CheckBox Content="Branches for staying and not staying" IsChecked="{Binding Branches}" />
+        <TextBlock Classes="hint" Text="{Binding Hint}" TextWrapping="Wrap" MaxWidth="520" />
+      </StackPanel>
+    </DataTemplate>
+
     <!-- Comment -->
     <DataTemplate DataType="vm:CommentEditorViewModel">
       <StackPanel Spacing="6">

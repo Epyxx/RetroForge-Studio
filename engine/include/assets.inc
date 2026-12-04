@@ -33,11 +33,11 @@ SOUND_NONE          = $FF
 
 ; AssetVmCost (bank $80): event VM costs in units of 16 master clocks (VmCosts.cs).
 ; Words indexed by opcode, then the extra charges of expensive variants.
-VMCOST_MULTIPLY     = $3A
-VMCOST_DIVIDE       = $3C
-VMCOST_RANDOM       = $3E
-VMCOST_LEVEL        = $40     ; per level an actor gains or loses by an EXP change
-VMCOST_PARTY        = $42     ; extra for the whole party: words for EXP, level, HP, MP, recovery
+VMCOST_MULTIPLY     = $3C
+VMCOST_DIVIDE       = $3E
+VMCOST_RANDOM       = $40
+VMCOST_LEVEL        = $42     ; per level an actor gains or loses by an EXP change
+VMCOST_PARTY        = $44     ; extra for the whole party: words for EXP, level, HP, MP, recovery
 OP_EXP              = $2A     ; the first of those opcodes
 
 ; AssetDatabase (bank $80): the game database (DatabaseCompiler.cs)

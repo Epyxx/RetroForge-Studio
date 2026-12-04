@@ -125,6 +125,13 @@ public static class CommandList
                     Add(rows, loop.Body, depth + 1, describer);
                     rows.Add(new CommandRow(depth, ":Repeat", CommandRowKind.End, command, list, i, list, i + 1));
                     break;
+                case Inn { Stayed: { } stayed, NotStayed: { } notStayed }:
+                    rows.Add(new CommandRow(depth, ":When staying", CommandRowKind.Branch, command, list, i, stayed, 0));
+                    Add(rows, stayed, depth + 1, describer);
+                    rows.Add(new CommandRow(depth, ":When not staying", CommandRowKind.Branch, command, list, i, notStayed, 0));
+                    Add(rows, notStayed, depth + 1, describer);
+                    rows.Add(new CommandRow(depth, ":End", CommandRowKind.End, command, list, i, list, i + 1));
+                    break;
             }
         }
         rows.Add(new CommandRow(depth, CommandMark, CommandRowKind.Insert, null, null, -1, list, list.Count));
@@ -263,8 +270,26 @@ public sealed class CommandDescriber(SystemData system, IReadOnlyDictionary<stri
                                  (equip.Item == 0 ? "(nothing)" : Item(equip.Item)),
         ChangeName name => $"Change name: {Actor(name.Actor)} → \"{name.Name}\"",
         MenuAccess access => access.Allowed ? "Allow the main menu" : "Forbid the main menu",
+        Shop shop => Shop(shop),
+        Inn inn => Invariant($"Inn: {inn.Price:N0} {_db.Terms.Currency}"),
         _ => command.GetType().Name,
     };
+
+    private string Shop(Shop shop)
+    {
+        var kind = shop.Kind switch
+        {
+            ShopKind.BuyOnly => "buy only",
+            ShopKind.SellOnly => "sell only",
+            _ => "buy and sell",
+        };
+        if (shop.Kind == ShopKind.SellOnly)
+        {
+            return $"Shop ({kind})";
+        }
+        var goods = shop.Goods.Select(id => _db.Item(id)?.Name ?? (id < 0 ? "(removed item)" : Invariant($"item {id:D3} (missing)")));
+        return $"Shop ({kind}): {(shop.Goods.Count == 0 ? "(no goods)" : string.Join(", ", goods))}";
+    }
 
     private static string Sign(ChangeOperation operation) => operation == ChangeOperation.Add ? "+" : "-";
 

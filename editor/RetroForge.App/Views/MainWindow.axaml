@@ -764,10 +764,10 @@
                   <ItemsControl ItemsSource="{Binding Database.TermRows}" HorizontalAlignment="Left">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="vm:TermRow">
-                        <Grid ColumnDefinitions="100,170,240" Margin="0,0,0,6">
+                        <Grid ColumnDefinitions="100,190,Auto" Margin="0,0,0,6">
                           <TextBlock Classes="hint" VerticalAlignment="Center" Text="{Binding Group}" />
                           <TextBlock Classes="label" Grid.Column="1" Text="{Binding Label}" />
-                          <TextBox Grid.Column="2" Text="{Binding Text}" MaxLength="16" />
+                          <TextBox Grid.Column="2" Text="{Binding Text}" MaxLength="{Binding MaxLength}" Width="{Binding BoxWidth}" />
                         </Grid>
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>

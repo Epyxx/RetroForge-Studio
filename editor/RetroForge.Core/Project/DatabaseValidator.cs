@@ -73,9 +73,9 @@ public static class DatabaseValidator
             {
                 Error($"Database, terms: \"{term.Label}\" is empty.");
             }
-            else if (text.Length > MaxTermLength)
+            else if (text.Length > term.MaxLength)
             {
-                Error(Invariant($"Database, terms: \"{term.Label}\" has {text.Length} characters; at most {MaxTermLength} fit into the menus."));
+                Error(Invariant($"Database, terms: \"{term.Label}\" has {text.Length} characters; at most {term.MaxLength} are allowed."));
             }
         }
         return problems;

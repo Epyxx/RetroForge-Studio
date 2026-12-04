@@ -281,6 +281,8 @@ internal static class UiScreenshots
         new ChangeEquipment { Actor = 1, Slot = EquipSlot.Weapon, Item = 3 },
         new ChangeName { Actor = 2, Name = "Mia the Brave" },
         new MenuAccess { Allowed = false },
+        new Shop { Goods = [1, 3, 2] },
+        new Inn { Price = 30, Stayed = [], NotStayed = [] },
         new Comment { Text = "A note for the developer." },
     ];
 

@@ -29,7 +29,7 @@
 .import Sound_Init, Sound_Update, Sound_MapMusic
 .importzp text_state, pl_moving
 .import Events_Init, Events_Load, Events_Update, Events_Busy
-.import Party_NewGame, MainMenu_Run
+.import Party_NewGame, MainMenu_Run, Shop_Run, req_shop_bank
 .exportzp req_map, req_x, req_y, req_facing, req_text, req_text_bank
 .export Main_FadeOut, Main_FadeIn, req_menu, req_menu_bank
 .import Menu_Test
@@ -201,7 +201,10 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
 @move:
         jsr Player_Update
 :       jsr OpenMenu
-        lda req_map
+        lda req_shop_bank
+        beq :+
+        jsr Shop_Run                    ; (requested by the event VM)
+:       lda req_map
         inc a
         beq :+                          ; $FFFF: no request
         jsr ChangeMap

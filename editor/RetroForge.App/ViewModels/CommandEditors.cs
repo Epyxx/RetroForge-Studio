@@ -69,6 +69,8 @@ public static class CommandEditors
         ChangeEquipment c => new EquipmentEditorViewModel(context, c),
         ChangeName c => new NameEditorViewModel(context, c),
         MenuAccess c => new MenuAccessEditorViewModel(context, c),
+        Shop c => new ShopEditorViewModel(context, c),
+        Inn c => new InnEditorViewModel(context, c),
         Comment c => new CommentEditorViewModel(context, c),
         _ => null,
     };
@@ -1343,6 +1345,162 @@ public sealed class NameEditorViewModel : CommandEditorViewModel
     }
 
     public override EventCommand Build() => new ChangeName { Actor = _actor, Name = _name };
+}
+
+public sealed class ShopEditorViewModel : CommandEditorViewModel
+{
+    public static IReadOnlyList<Choice<ShopKind>> Kinds { get; } =
+        [new(ShopKind.BuyAndSell, "Buy and sell"), new(ShopKind.BuyOnly, "Buy only"), new(ShopKind.SellOnly, "Sell only")];
+
+    private ShopKind _kind;
+    private int _selected = -1;
+    private int _toAdd;
+
+    public ShopEditorViewModel(EventEditorContext context, Shop command) : base(context, "Shop")
+    {
+        _kind = command.Kind;
+        Items = context.Items(0);
+        _toAdd = Items.Count > 0 ? Items[0].Value : 0;
+        foreach (var id in command.Goods)
+        {
+            Goods.Add(context.Items(id).FirstOrDefault(c => c.Value == id) ?? new Choice<int>(id, context.Describer.Item(id)));
+        }
+        AddCommand = new RelayCommand(Add, () => Items.Count > 0 && Goods.Count < Shop.MaxGoods);
+        RemoveCommand = new RelayCommand(Remove, () => _selected >= 0 && _selected < Goods.Count);
+        UpCommand = new RelayCommand(() => Move(-1), () => _selected > 0 && _selected < Goods.Count);
+        DownCommand = new RelayCommand(() => Move(1), () => _selected >= 0 && _selected < Goods.Count - 1);
+    }
+
+    public IReadOnlyList<Choice<ShopKind>> KindChoices => Kinds;
+
+    public Choice<ShopKind>? Kind
+    {
+        get => Find(Kinds, _kind);
+        set
+        {
+            _kind = value?.Value ?? _kind;
+            OnPropertyChanged(nameof(HasGoods));
+            Validate();
+        }
+    }
+
+    public bool HasGoods => _kind != ShopKind.SellOnly;
+    public List<Choice<int>> Items { get; }
+    public Choice<int>? ItemToAdd { get => Find(Items, _toAdd); set => _toAdd = value?.Value ?? _toAdd; }
+    public ObservableCollection<Choice<int>> Goods { get; } = [];
+    public RelayCommand AddCommand { get; }
+    public RelayCommand RemoveCommand { get; }
+    public RelayCommand UpCommand { get; }
+    public RelayCommand DownCommand { get; }
+
+    public int SelectedIndex
+    {
+        get => _selected;
+        set
+        {
+            if (SetField(ref _selected, value))
+            {
+                Refresh();
+            }
+        }
+    }
+
+    public string Hint => Invariant($"Up to {Shop.MaxGoods} goods. Everything the party carries with a price can be sold for half of it.");
+
+    public override string? Problem
+    {
+        get
+        {
+            if (Items.Count == 0)
+            {
+                return "The database has no items (Database tab).";
+            }
+            if (_kind != ShopKind.SellOnly && Goods.Count == 0)
+            {
+                return "Add the goods the shop sells.";
+            }
+            return Goods.GroupBy(g => g.Value).FirstOrDefault(g => g.Count() > 1) is { } twice
+                ? $"{twice.First().Label} is listed twice."
+                : null;
+        }
+    }
+
+    public override EventCommand Build() => new Shop
+    {
+        Kind = _kind,
+        Goods = _kind == ShopKind.SellOnly ? [] : [.. Goods.Select(g => g.Value)],
+    };
+
+    private void Add()
+    {
+        if (Find(Items, _toAdd) is not { } item || Goods.Count >= Shop.MaxGoods)
+        {
+            return;
+        }
+        var index = _selected >= 0 && _selected < Goods.Count ? _selected + 1 : Goods.Count;
+        Goods.Insert(index, item);
+        SelectedIndex = index;
+        Refresh();
+    }
+
+    private void Remove()
+    {
+        if (_selected < 0 || _selected >= Goods.Count)
+        {
+            return;
+        }
+        var index = _selected;
+        Goods.RemoveAt(index);
+        SelectedIndex = Math.Min(index, Goods.Count - 1);
+        Refresh();
+    }
+
+    private void Move(int delta)
+    {
+        var target = _selected + delta;
+        if (_selected < 0 || target < 0 || target >= Goods.Count)
+        {
+            return;
+        }
+        Goods.Move(_selected, target);
+        SelectedIndex = target;
+        Refresh();
+    }
+
+    private void Refresh()
+    {
+        AddCommand.RaiseCanExecuteChanged();
+        RemoveCommand.RaiseCanExecuteChanged();
+        UpCommand.RaiseCanExecuteChanged();
+        DownCommand.RaiseCanExecuteChanged();
+        Validate();
+    }
+}
+
+public sealed class InnEditorViewModel(EventEditorContext context, Inn command) : CommandEditorViewModel(context, "Inn")
+{
+    private int _price = command.Price;
+    private bool _branches = command.Stayed is not null;
+
+    public int Price { get => _price; set { if (SetField(ref _price, value)) Validate(); } }
+    public static int MaxPrice => DatabaseData.MaxGold;
+    public bool Branches { get => _branches; set => SetField(ref _branches, value); }
+    public string Currency => Context.Folder.Database.Terms.Currency;
+
+    public string Hint =>
+        "The inn's message and choices are terms of the database (Terms page, Inn). Staying pays, fades out, " +
+        "fully recovers the party and fades in; without enough gold the party cannot stay.";
+
+    public override string? Problem => _price is < 0 or > DatabaseData.MaxGold
+        ? Invariant($"The price must be 0-{DatabaseData.MaxGold:N0}.")
+        : null;
+
+    public override EventCommand Build() => new Inn
+    {
+        Price = _price,
+        Stayed = _branches ? command.Stayed ?? [] : null,
+        NotStayed = _branches ? command.NotStayed ?? [] : null,
+    };
 }
 
 public sealed class MenuAccessEditorViewModel(EventEditorContext context, MenuAccess command) : CommandEditorViewModel(context, "Menu access")

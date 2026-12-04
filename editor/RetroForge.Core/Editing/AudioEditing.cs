@@ -72,14 +72,7 @@ public static class AudioEditing
         foreach (var command in commands)
         {
             yield return command;
-            var nested = command switch
-            {
-                IfCommand branch => Flatten(branch.Then.Concat(branch.Else ?? [])),
-                LoopCommand loop => Flatten(loop.Body),
-                ShowChoices choices => Flatten(choices.Options.SelectMany(o => o.Commands)),
-                _ => [],
-            };
-            foreach (var inner in nested)
+            foreach (var inner in Flatten(CommandBlocks.Of(command).SelectMany(b => b)))
             {
                 yield return inner;
             }

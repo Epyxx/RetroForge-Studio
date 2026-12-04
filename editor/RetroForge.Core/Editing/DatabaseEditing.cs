@@ -232,6 +232,7 @@ public static partial class DatabaseEditing
                 case ChangeItems c: c.Item = Event(c.Item); break;
                 case ChangeEquipment c: c.Item = Event(c.Item); break;
                 case IfCommand { Condition: ItemCondition c }: c.Item = Event(c.Item); break;
+                case Shop c: c.Goods = [.. c.Goods.Select(Event)]; break;
             }
             foreach (var operand in Operands(command).Where(o => o.Kind == OperandKind.ItemCount))
             {

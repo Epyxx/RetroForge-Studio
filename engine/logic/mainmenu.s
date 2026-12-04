@@ -25,6 +25,8 @@
 .include "party.inc"
 
 .export MainMenu_Run
+.export DrawLayout, Number, StripAt, TermAt, ItemNameAt, Buzzer, Confirm, BuildInventory   ; for shop.s
+.export mm_ids, mm_count
 
 .import Menu_Enter, Menu_Show, Menu_Close, Menu_Update, Menu_Draw, Menu_ClearCanvas, Menu_Swap, Menu_Frame
 .import Menu_Window, Menu_Clear, Menu_Strip, Menu_Number, Menu_Palette, Menu_Char
