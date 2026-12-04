@@ -21,5 +21,6 @@ ACT_MP          = 8                     ; word
 ACT_EQUIP       = 10                    ; 5 bytes: weapon, shield, helmet, armor, accessory
 ACT_NAME        = 16                    ; up to 16 characters, $00-terminated
 NAME_LENGTH     = 16
+ACT_NAME_STRIP  = 34                    ; word: menu strip of the name
 
 .endif

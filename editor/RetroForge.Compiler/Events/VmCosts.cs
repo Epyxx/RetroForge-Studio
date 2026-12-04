@@ -74,7 +74,7 @@ public static class VmCosts
         [Op.Mp] = 3700,               // one actor, add
         [Op.Recover] = 2494,          // one actor
         [Op.Equip] = 1904,            // take an item off
-        [Op.Name] = 1444,             // + NameClocksPerChar per character
+        [Op.Name] = 1844,             // + NameClocksPerChar per character (and the strip)
     };
 
     /// <summary>
@@ -102,7 +102,7 @@ public static class VmCosts
         [Op.Mp] = (-52, -292),
     };
 
-    public const int NameClocksPerChar = 152;
+    public const int NameClocksPerChar = 147;
     /// <summary>A variable instead of a constant amount.</summary>
     public const int VariableAmountDeltaClocks = 10;
 

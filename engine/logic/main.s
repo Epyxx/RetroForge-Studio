@@ -30,6 +30,8 @@
 .import Events_Init, Events_Load, Events_Update, Events_Busy
 .import Party_NewGame
 .exportzp req_map, req_x, req_y, req_facing, req_text, req_text_bank
+.export Main_FadeOut, Main_FadeIn, req_menu, req_menu_bank
+.import Menu_Test
 
 ; Logic_Main is declared global in core_api.inc
 
@@ -61,6 +63,8 @@ req_text:       .res 2                  ; message request: address
 req_text_bank:  .res 2                  ; bank, 0 = none
 
 .segment "BSS"
+req_menu:       .res 2                  ; menu test request (Menu_Test): script address
+req_menu_bank:  .res 2                  ; bank, 0 = none
 hud_line:       .res HUD_COLS * 2       ; one tilemap row
 
 .segment "CODE"
@@ -207,6 +211,9 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         ldx req_text
         stz req_text_bank
         jsr Text_Show
+:       lda req_menu_bank
+        beq :+
+        jsr Menu_Test                   ; (tests: a menu screen from a script in WRAM)
 :       jsr Camera_Update
         jsr Chars_Draw
         jsr Text_Update
@@ -234,26 +241,7 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
 .proc ChangeMap
         .a16
         .i16
-        lda #15
-        sta fade_level
-@out:
-        lda fade_level
-        sec
-        sbc #FADE_STEP
-        sta fade_level
-        A8
-        sta shadow_inidisp
-        A16
-        jsl Core_WaitFrame
-        lda fade_level
-        bne @out
-
-        A8
-        lda #$80                        ; forced blank from the next V-blank on
-        sta shadow_inidisp
-        A16
-        jsl Core_WaitFrame
-
+        jsr Main_FadeOut
         lda req_map
         jsr Map_Load
         lda req_map
@@ -270,7 +258,38 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         sta req_map
         stz core_lag_frames
         stz core_perf_max
+        jmp Main_FadeIn
+.endproc
 
+; Fade to black, then forced blank from the next V-blank on (5 + 1 frames). AXY16.
+.proc Main_FadeOut
+        .a16
+        .i16
+        lda #15
+        sta fade_level
+@out:
+        lda fade_level
+        sec
+        sbc #FADE_STEP
+        sta fade_level
+        A8
+        sta shadow_inidisp
+        A16
+        jsl Core_WaitFrame
+        lda fade_level
+        bne @out
+        A8
+        lda #$80
+        sta shadow_inidisp
+        A16
+        jsl Core_WaitFrame
+        rts
+.endproc
+
+; Fade in from black (5 frames). AXY16.
+.proc Main_FadeIn
+        .a16
+        .i16
 @in:
         lda fade_level
         clc

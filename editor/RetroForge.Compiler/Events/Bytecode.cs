@@ -65,7 +65,7 @@ public static class Op
     public const byte Recover = 0x32;
     /// <summary>actor8, slot8, item8 (0 = take off).</summary>
     public const byte Equip = 0x34;
-    /// <summary>actor8, name (Latin-1, $00-terminated).</summary>
+    /// <summary>actor8, name (Latin-1, $00-terminated), strip16 (its menu strip).</summary>
     public const byte Name = 0x36;
 
     public const byte TargetPlayer = 0xFF;
@@ -363,7 +363,8 @@ public static class EventDisassembler
             case Op.Name:
             {
                 var actor = blob[pc++];
-                text = Inv($"name {actor} \"{ReadString(blob, ref pc)}\"");
+                var name = ReadString(blob, ref pc);
+                text = Inv($"name {actor} \"{name}\" strip {Read16(blob, ref pc)}");
                 break;
             }
             default:

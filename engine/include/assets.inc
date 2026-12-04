@@ -10,7 +10,7 @@
 RF_ASSETS_INC = 1
 
 .global AssetMapCount, AssetMapTable, AssetTilesetTable, AssetCharsetTable, AssetPlayerInfo, AssetStart, AssetText
-.global AssetVmCost, AssetDatabase, AssetLevelTables
+.global AssetVmCost, AssetDatabase, AssetLevelTables, AssetMenu
 .global AssetAudio, AssetAudioUploads, AssetSongs, AssetSongAddress, AssetSystemSounds
 
 ; AssetAudio: far address of the sound driver in IPL ROM data blocks (length, address, data).
@@ -55,6 +55,7 @@ LEVEL_MAX_HP        = 4     ; words: Max HP, Max MP, Attack, Defense, Mind, Agil
 LEVEL_MAX_MP        = 6
 ; actor record
 ACTR_SIZE           = 32
+ACTR_NAME_STRIP     = 0     ; word: menu strip of the name
 ACTR_INIT_LEVEL     = 3     ; byte
 ACTR_MAX_LEVEL      = 4     ; byte
 ACTR_EQUIP          = 5     ; 5 bytes: weapon, shield, helmet, armor, accessory
@@ -72,6 +73,22 @@ ITEM_SWITCH         = 12    ; word
 ITEM_BONUSES        = 14    ; 4 signed words: attack, defense, mind, agility
 ITEM_EQUIPPABLE     = 22    ; dword: bit n = actor n + 1 can equip it
 ITEMKIND_WEAPON     = 4     ; weapon .. accessory = 4 .. 8 (slot = kind - 4)
+
+; AssetMenu (bank $80): menu texts and digits (MenuCompiler.cs)
+MENU_STRIPS         = 0     ; word address (bank $80): per strip a far address of its tiles and its width in cells (+ STRIP_RFLZ)
+MENU_STRIP_COUNT    = 2     ; word
+MENU_DIGITS         = 4     ; far address: per character of "0123456789 -/:" 2 tiles (upper, lower)
+MENU_PALETTES       = 7     ; word address: 8 colors for BG3 palettes 2 (cursor row) and 3 (not available)
+MENU_TERMS          = 9     ; word address: strip of each term (Terms.Catalog order)
+MENU_ITEM_NAMES     = 11    ; word address: strip of each item's name (id - 1)
+MENU_ITEM_DESCS     = 13    ; word address: strip of each description, NO_STRIP if empty
+STRIP_ENTRY_SIZE    = 4
+STRIP_RFLZ          = $80   ; the tiles are RFLZ-compressed (wide strips)
+NO_STRIP            = $FFFF
+DIGIT_SPACE         = 10
+DIGIT_MINUS         = 11
+DIGIT_SLASH         = 12
+DIGIT_COLON         = 13
 
 ; AssetMapCount: word. AssetMapTable: one word address per map index,
 ; pointing to a map descriptor:

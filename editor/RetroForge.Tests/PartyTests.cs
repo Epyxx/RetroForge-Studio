@@ -22,7 +22,7 @@ public sealed class PartyTests
     private static Operand Var(int id) => new() { Kind = OperandKind.Variable, Value = id };
 
     /// <summary>Four actors (Alex, Bo, Cy, Di) and five items (Potion, Old key, Sword, Shield, Ring).</summary>
-    private static void AddDatabase(ProjectFolder folder)
+    internal static void AddDatabase(ProjectFolder folder)
     {
         var db = folder.Database;
         db.Actors.Add(new Actor

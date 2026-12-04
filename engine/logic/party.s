@@ -169,6 +169,9 @@ done:
         sta f:game_actors + ACT_NAME, x
         A16
         ldx pt_state
+        ldy #ACTR_NAME_STRIP
+        lda [pt_rec], y
+        sta f:game_actors + ACT_NAME_STRIP, x
         lda f:game_actors + ACT_LEVEL, x
         jsr LevelEntry
         ldx pt_state
@@ -801,11 +804,13 @@ done:
 .endproc
 
 ; Actor A takes the name at X (bank core_arg_bank, $00-terminated, at most 16
-; characters). Out: A = bytes read including the $00.
+; characters, followed by the word of its menu strip). Out: A = bytes read
+; including the $00 and the strip.
 .proc Party_SetName
         .a16
         .i16
         stx pt_ptr
+        sta pt_id
         tax
         A8
         lda core_arg_bank
@@ -833,6 +838,13 @@ done:
         bra @skip
 @end:
         A16
+        iny
+        lda pt_id
+        jsr Party_ActorOffset
+        tax
+        lda [pt_ptr], y
+        sta f:game_actors + ACT_NAME_STRIP, x
+        iny
         iny
         tya
         rts

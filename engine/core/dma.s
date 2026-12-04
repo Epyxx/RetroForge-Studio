@@ -263,8 +263,9 @@ dmaq_tail:  .res 2                      ; byte offset of the next free entry
         rtl
 .endproc
 
-; Immediate copy from ROM (or WRAM in bank $7E/$7F) to WRAM through WMDATA.
-; Any time outside V-blank uploads. JSL with A/X/Y 16-bit:
+; Immediate copy from ROM to WRAM through WMDATA (the hardware cannot DMA from
+; WRAM to WRAM). Uses DMA channel 1, which the NMI never touches, so it is safe
+; while the display is on. JSL with A/X/Y 16-bit:
 ;   A = byte count, X = source address, core_arg_bank = source bank,
 ;   Y = destination address, core_arg_mode = destination bank ($7E or $7F).
 .proc Core_CopyToWram
@@ -276,20 +277,20 @@ dmaq_tail:  .res 2                      ; byte offset of the next free entry
         SET_DP $0000
         SET_DBR $80
         sty WMADDL                      ; WMADDL/WMADDM
-        stx A1T0L
+        stx A1T0L + $10
         pla
-        sta DAS0L
+        sta DAS0L + $10
         A8
         lda core_arg_mode
         and #$01                        ; $7E -> 0, $7F -> 1
         sta WMADDH
         lda core_arg_bank
-        sta A1B0
+        sta A1B0 + $10
         lda #DMAP_1REG
-        sta DMAP0
+        sta DMAP0 + $10
         lda #<WMDATA
-        sta BBAD0
-        lda #$01
+        sta BBAD0 + $10
+        lda #$02                        ; channel 1: the NMI never uses it
         sta MDMAEN
         plb
         pld

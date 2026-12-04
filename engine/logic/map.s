@@ -26,6 +26,7 @@
 .export Map_Init, Map_Load, Map_FillWindow, Camera_Update, Map_CellIndex
 .exportzp map_w, map_h, map_index, map_tileset, map_info, cam_x, cam_y, win_mx0, win_my0, mt_mx, mt_my
 .export map_lower, map_upper, map_collision, meta_table
+.export Map_RestoreTileset, unpack_buf
 
 .importzp pl_px, pl_py
 
@@ -65,6 +66,7 @@ mt_immediate:   .res 2                  ; non-zero: write VRAM now (forced blank
 fill_row:       .res 2                  ; Map_FillWindow's own row counter
 
 .segment "BSS"
+map_chr_size:   .res 2                  ; bytes of the tileset graphics at VRAM $0000
 ; Build buffers in low WRAM (bank $00 mirror, reachable with DBR = $80).
 col_buf_lower:  .res 128                ; left tile column (32 words), right column (32 words)
 col_buf_upper:  .res 128
@@ -174,6 +176,19 @@ map_collision:  .res MAP_MAX_CELLS
         rts
 .endproc
 
+; Upload the graphics of the loaded map's tileset again if a menu screen used
+; VRAM $2000 and up (tilesets with more than 512 tiles). Forced blank only. AXY16.
+.proc Map_RestoreTileset
+        .a16
+        .i16
+        lda map_chr_size
+        cmp #$4000 + 1
+        bcc :+
+        lda map_tileset
+        jmp LoadTileset
+:       rts
+.endproc
+
 ; Upload tileset A: graphics to VRAM, palettes to CGRAM, metatile table to
 ; WRAM. Forced blank only. AXY16.
 .proc LoadTileset
@@ -185,6 +200,7 @@ map_collision:  .res MAP_MAX_CELLS
         sta tileset_info
 
         UNPACK tileset_info, TSINFO_CHR, unpack_buf
+        sta map_chr_size
         pha                             ; decoded size
         A8
         lda #^unpack_buf

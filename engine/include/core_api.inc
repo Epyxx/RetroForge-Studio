@@ -28,7 +28,8 @@ RF_CORE_API_INC = 1
 ; Queue a CGRAM upload (A = bytes, X = source, Y = color index, core_arg_bank).
 .global Core_QueueCgram
 
-; Immediate DMA into WRAM (not during V-blank uploads).
+; Immediate DMA into WRAM (DMA channel 1, safe while the display is on; the source
+; must not be WRAM).
 ;   A = bytes, X = source address, core_arg_bank = source bank,
 ;   Y = destination address, core_arg_mode = destination bank ($7E/$7F).
 .global Core_CopyToWram

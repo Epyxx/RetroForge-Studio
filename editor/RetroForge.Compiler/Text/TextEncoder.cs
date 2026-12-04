@@ -331,7 +331,7 @@ public static class VwfRenderer
                     pen = TextLayout.PenStart;
                     continue;
             }
-            DrawGlyph(page, font, code, line, pen);
+            DrawGlyph(page, TextLayout.Columns, font, code, line * TextLayout.LineHeight + TextLayout.GlyphTop, pen);
             pen += font.Advances[code];
         }
         pages.Add(page);
@@ -345,28 +345,68 @@ public static class VwfRenderer
         return page;
     }
 
-    private static void DrawGlyph(byte[] page, CompiledFont font, byte code, int line, int pen)
+    /// <summary>
+    /// One text line as a strip of 2bpp tiles for menus: <c>cells</c> tiles for the upper 8 pixel
+    /// rows, then <c>cells</c> tiles for the lower 8, drawn from pen 0 with the glyph box at
+    /// <see cref="TextLayout.GlyphTop"/> on a background of color 3, exactly as the message window
+    /// draws a line. The strip is as wide as the text's advances (at least one cell).
+    /// </summary>
+    public static (byte[] Tiles, int Cells) RenderStrip(byte[] text, CompiledFont font)
+    {
+        var width = text.Sum(c => font.Advances[c]);
+        var cells = Math.Max(1, (width + 7) / 8);
+        var tiles = new byte[2 * cells * TextLayout.TileBytes];
+        Array.Fill(tiles, (byte)0xFF);
+        var pen = 0;
+        foreach (var code in text)
+        {
+            DrawGlyph(tiles, cells, font, code, TextLayout.GlyphTop, pen);
+            pen += font.Advances[code];
+        }
+        return (tiles, cells);
+    }
+
+    /// <summary>
+    /// The glyph of <paramref name="code"/> centered in one cell, 2 tiles high (upper, lower) as
+    /// in <see cref="RenderStrip"/>: the fixed-width digits of menus. Pixels beyond the cell are cut.
+    /// </summary>
+    public static byte[] RenderCell(byte code, CompiledFont font)
+    {
+        var tiles = new byte[2 * TextLayout.TileBytes];
+        Array.Fill(tiles, (byte)0xFF);
+        if (font.Has(code))
+        {
+            DrawGlyph(tiles, 1, font, code, TextLayout.GlyphTop, Math.Max(0, (8 - font.Advances[code]) / 2));
+        }
+        return tiles;
+    }
+
+    /// <summary>
+    /// Draws a glyph into tiles laid out as rows of <paramref name="columns"/> tiles, with the
+    /// glyph box's top row at pixel row <paramref name="top"/> and its left edge at <paramref name="pen"/>.
+    /// </summary>
+    private static void DrawGlyph(byte[] tiles, int columns, CompiledFont font, byte code, int top, int pen)
     {
         var column = pen >> 3;
         var shift = pen & 7;
         for (var row = 0; row < CompiledFont.CellHeight; row++)
         {
             var (text, shadow) = font.Row(code, row);
-            var y = line * TextLayout.LineHeight + TextLayout.GlyphTop + row;
+            var y = top + row;
             var textBits = (text << 8) >> shift;
             var shadowBits = (shadow << 8) >> shift;
             for (var part = 0; part < 2; part++)
             {
                 var col = column + part;
-                if (col >= TextLayout.Columns)
+                if (col >= columns)
                 {
                     break;
                 }
                 var t = (byte)(part == 0 ? textBits >> 8 : textBits);
                 var s = (byte)(part == 0 ? shadowBits >> 8 : shadowBits);
-                var offset = ((y >> 3) * TextLayout.Columns + col) * TextLayout.TileBytes + (y & 7) * 2;
-                page[offset] &= (byte)~s;            // plane 0 off where the shadow (color 2) is
-                page[offset + 1] &= (byte)~t;        // plane 1 off where the text (color 1) is
+                var offset = ((y >> 3) * columns + col) * TextLayout.TileBytes + (y & 7) * 2;
+                tiles[offset] &= (byte)~s;           // plane 0 off where the shadow (color 2) is
+                tiles[offset + 1] &= (byte)~t;       // plane 1 off where the text (color 1) is
             }
         }
     }

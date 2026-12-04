@@ -51,6 +51,7 @@ public sealed class CompiledAssets
     public required WindowSkin Window { get; init; }
     public required int TextSpeed { get; init; }
     public required CompiledDatabase Database { get; init; }
+    public required Menus.CompiledMenu Menu { get; init; }
     public required CompiledMap StartMap { get; init; }
     public required int StartX { get; init; }
     public required int StartY { get; init; }
@@ -208,7 +209,8 @@ public static class AssetCompiler
 
         // events: compiled once all map indices are known (teleport targets)
         var mapIndices = maps.ToDictionary(m => m.Key, m => m.Index, StringComparer.Ordinal);
-        var database = DatabaseCompiler.Compile(folder, font, errors);
+        var menu = Menus.MenuCompiler.Compile(folder, font, window, errors);
+        var database = DatabaseCompiler.Compile(folder, font, errors, menu);
         var codes = MessageCodes.For(folder, font);
         var selfSlot = 0;
         foreach (var map in maps)
@@ -220,7 +222,7 @@ public static class AssetCompiler
         {
             errors.Add($"The project has {selfSlot} events; at most {MaxEvents} are supported.");
         }
-        if (errors.Count > errorCount || database is null)
+        if (errors.Count > errorCount || database is null || menu is null)
         {
             return null;
         }
@@ -271,6 +273,7 @@ public static class AssetCompiler
         blobs.Add(new AssetBlob("window_tiles", window.Tiles));
         blobs.Add(new AssetBlob("window_palette", PaletteBytes([window.Palette])));
         blobs.AddRange(database.Blobs());
+        blobs.AddRange(menu.Blobs());
 
         return new CompiledAssets
         {
@@ -282,6 +285,7 @@ public static class AssetCompiler
             Window = window,
             TextSpeed = text.Speed,
             Database = database,
+            Menu = menu,
             StartMap = startMap,
             StartX = start.X,
             StartY = start.Y,
@@ -453,7 +457,7 @@ public static class AssetCompiler
         Line("");
         Line(".export AssetMapCount, AssetMapTable, AssetTilesetTable, AssetCharsetTable, AssetPlayerInfo, AssetStart, AssetText");
         Line(".export AssetVmCost, AssetAudio, AssetAudioUploads, AssetSongs, AssetSongAddress, AssetSystemSounds");
-        Line(".export AssetDatabase, AssetLevelTables");
+        Line(".export AssetDatabase, AssetLevelTables, AssetMenu");
         foreach (var group in placements.GroupBy(p => p.Bank).OrderBy(g => g.Key))
         {
             Line("");
@@ -573,6 +577,26 @@ public static class AssetCompiler
         {
             Line(Invariant($"        .faraddr Blob_{CompiledDatabase.LevelBlob(i)}"));
         }
+        var menuAssets = assets.Menu;
+        Line("AssetMenu:                      ; strips, count, digits, palettes, strips of terms, item names, descriptions");
+        Line(Invariant($"        .addr MenuStrips, {menuAssets.Strips.Count}"));
+        Line("        .faraddr Blob_menu_digits");
+        Line("        .addr MenuPalettes, MenuTerms, MenuItemNames, MenuItemDescriptions");
+        Line("MenuStrips:                     ; far address, cells (+ $80: RFLZ-compressed)");
+        for (var i = 0; i < menuAssets.Strips.Count; i++)
+        {
+            Line(Invariant($"        .faraddr Blob_{Menus.CompiledMenu.StripBlob(i)}"));
+            var flag = Menus.CompiledMenu.IsCompressed(menuAssets.Strips[i]) ? Menus.CompiledMenu.CompressedFlag : 0;
+            Line(Invariant($"        .byte {menuAssets.Strips[i].Cells | flag}             ; {Comment(menuAssets.Strips[i].Text)}"));
+        }
+        Line("MenuPalettes:                   ; BG3 palettes 2 and 3");
+        Line("        .word " + string.Join(", ", menuAssets.Palettes.Select(c => Invariant($"${c:X4}"))));
+        Line("MenuTerms:");
+        Line(Words(menuAssets.TermStrips));
+        Line("MenuItemNames:");
+        Line(Words(menuAssets.ItemNameStrips));
+        Line("MenuItemDescriptions:");
+        Line(Words(menuAssets.ItemDescriptionStrips));
         Line("AssetVmCost:                    ; VmCosts.EngineTable (units of 16 master clocks)");
         var costs = VmCosts.EngineTable();
         Line("        .word " + string.Join(", ", Enumerable.Range(0, costs.Length / 2)
@@ -584,6 +608,13 @@ public static class AssetCompiler
     }
 
     private static string Invariant(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>A .word line (or a comment for an empty list).</summary>
+    private static string Words(IEnumerable<int> values)
+    {
+        var list = values.ToList();
+        return list.Count == 0 ? "        ; (none)" : "        .word " + string.Join(", ", list.Select(v => v.ToString(CultureInfo.InvariantCulture)));
+    }
 
     private static string Comment(string text) =>
         new(text.Select(c => c is < ' ' or '"' or > '~' ? '?' : c).ToArray());

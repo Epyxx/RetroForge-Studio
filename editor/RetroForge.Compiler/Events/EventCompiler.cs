@@ -545,6 +545,7 @@ public static class EventCompiler
                     Byte(Op.Name);
                     Byte(context.ActorId(name.Actor, "change name"));
                     Bytes0(NameText(name.Name, context));
+                    Word(Menus.MenuCompiler.StripIndex(context.Folder, name.Name));
                     break;
                 default:
                     context.Error($"unknown command {command.GetType().Name}");

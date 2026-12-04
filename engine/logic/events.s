@@ -1627,7 +1627,7 @@ VarOps:         .addr VarSet, VarAdd, VarSub, VarMul, VarDiv, VarMod
         ldy #1
         lda [CTX_PC], y
         and #$00FF                      ; actor
-        CALL_CORE Party_SetName         ; A = bytes of the name with its $00
+        CALL_CORE Party_SetName         ; A = bytes of the name with its $00 and strip
         clc
         adc #2
         adc CTX_PC

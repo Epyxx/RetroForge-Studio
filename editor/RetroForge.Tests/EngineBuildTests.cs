@@ -1144,7 +1144,7 @@ public sealed partial class EngineBuildTests
     }
 
     /// <summary>Writes the PNGs a script printed as "SCREENSHOT&lt;n&gt; &lt;hex&gt;" to &lt;name&gt;_&lt;n&gt;.png.</summary>
-    private static void SaveScreenshots(string output, string directory, string name)
+    internal static void SaveScreenshots(string output, string directory, string name)
     {
         foreach (var line in output.Split('\n').Where(l => l.StartsWith("SCREENSHOT", StringComparison.Ordinal)))
         {

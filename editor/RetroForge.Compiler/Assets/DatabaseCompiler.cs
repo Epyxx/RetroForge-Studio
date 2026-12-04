@@ -10,7 +10,8 @@ namespace RetroForge.Compiler.Assets;
 /// <summary>Layout of the database tables in ROM (engine/include/assets.inc).</summary>
 public static class DatabaseLayout
 {
-    public const int ActorSize = 32;            // bytes 0-2 reserved; the level tables are in AssetLevelTables
+    public const int ActorSize = 32;            // the level tables are in AssetLevelTables
+    public const int ActorNameStrip = 0;        // word: menu strip of the name
     public const int ActorInitialLevel = 3;     // byte
     public const int ActorMaxLevel = 4;         // byte
     public const int ActorEquipment = 5;        // 5 bytes: weapon, shield, helmet, armor, accessory
@@ -77,7 +78,8 @@ public sealed class CompiledDatabase
 /// </summary>
 public static class DatabaseCompiler
 {
-    public static CompiledDatabase? Compile(ProjectFolder folder, CompiledFont font, ICollection<string> errors)
+    public static CompiledDatabase? Compile(ProjectFolder folder, CompiledFont font, ICollection<string> errors,
+        Menus.CompiledMenu? menu = null)
     {
         var db = folder.Database;
         var errorCount = errors.Count;
@@ -91,6 +93,7 @@ public static class DatabaseCompiler
                 errors.Add(FormattableString.Invariant($"Database, actor {i + 1} ({actor.Name}): the font has no glyph for '{c}'."));
             }
             var record = i * DatabaseLayout.ActorSize;
+            Put16(actors, record + DatabaseLayout.ActorNameStrip, menu?.ActorNameStrips[i] ?? Menus.CompiledMenu.NoStrip);
             var maxLevel = Math.Clamp(actor.MaxLevel, 1, Actor.LevelLimit);
             actors[record + DatabaseLayout.ActorInitialLevel] = (byte)Math.Clamp(actor.InitialLevel, 1, maxLevel);
             actors[record + DatabaseLayout.ActorMaxLevel] = (byte)maxLevel;
