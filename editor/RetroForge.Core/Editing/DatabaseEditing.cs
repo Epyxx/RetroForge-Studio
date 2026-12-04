@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Epyx
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Globalization;
+using System.Text.RegularExpressions;
 using RetroForge.Core.Project;
 
 namespace RetroForge.Core.Editing;
@@ -8,10 +10,15 @@ namespace RetroForge.Core.Editing;
 /// <summary>
 /// Adding, copying, removing and moving database entries. Actors and items are numbered by
 /// their position, so every change of order updates all references: the start party, initial
-/// equipment and the "equippable by" lists.
+/// equipment, the "equippable by" lists and every event command, condition, operand and
+/// message that names an actor or item. References to a removed entry become
+/// <see cref="Removed"/> in events (the build reports them) and "?" in messages.
 /// </summary>
-public static class DatabaseEditing
+public static partial class DatabaseEditing
 {
+    /// <summary>The id event commands keep when the actor or item they name is removed.</summary>
+    public const int Removed = -1;
+
     /// <summary>Appends a new actor; it can equip every item that all other actors can equip. Returns its id.</summary>
     public static int AddActor(ProjectFolder folder, Actor? actor = null)
     {
@@ -187,6 +194,24 @@ public static class DatabaseEditing
         {
             item.EquippableBy = [.. item.EquippableBy!.Select(map).Where(a => a != 0).Order()];
         }
+        int Event(int id) => id <= 0 ? id : map(id) is var n && n != 0 ? n : Removed;  // 0 = whole party stays
+        foreach (var command in AudioEditing.Commands(folder))
+        {
+            switch (command)
+            {
+                case ChangeParty c: c.Actor = Event(c.Actor); break;
+                case ActorAmountCommand c: c.Actor = Event(c.Actor); break;
+                case RecoverAll c: c.Actor = Event(c.Actor); break;
+                case ChangeEquipment c: c.Actor = Event(c.Actor); break;
+                case ChangeName c: c.Actor = Event(c.Actor); break;
+                case IfCommand { Condition: ActorCondition c }: c.Actor = Event(c.Actor); break;
+                case ShowText text: text.Text = NameCodes().Replace(text.Text, m => NameCode(m, map)); break;
+            }
+            foreach (var operand in Operands(command).Where(o => o.Kind is OperandKind.ActorLevel or OperandKind.ActorHp))
+            {
+                operand.Value = Event(operand.Value);
+            }
+        }
     }
 
     /// <summary>Applies a new numbering of items (0 = removed) to every reference.</summary>
@@ -199,6 +224,43 @@ public static class DatabaseEditing
                 actor.Equipment[slot] = map(actor.Equipment[slot]);
             }
         }
+        int Event(int id) => id <= 0 ? id : map(id) is var n && n != 0 ? n : Removed;
+        foreach (var command in AudioEditing.Commands(folder))
+        {
+            switch (command)
+            {
+                case ChangeItems c: c.Item = Event(c.Item); break;
+                case ChangeEquipment c: c.Item = Event(c.Item); break;
+                case IfCommand { Condition: ItemCondition c }: c.Item = Event(c.Item); break;
+            }
+            foreach (var operand in Operands(command).Where(o => o.Kind == OperandKind.ItemCount))
+            {
+                operand.Value = Event(operand.Value);
+            }
+        }
+    }
+
+    /// <summary>Operands of a command that can name an actor or item.</summary>
+    private static IEnumerable<Operand> Operands(EventCommand command) => command switch
+    {
+        SetVariable set => [set.Operand],
+        IfCommand { Condition: VariableCondition v } => [v.Operand],
+        _ => [],
+    };
+
+    [GeneratedRegex(@"\\[nN]\[(\d+)\]")]
+    private static partial Regex NameCodes();
+
+    /// <summary>A name code with the new number of its actor (0, the party leader, stays), or "?" if it was removed.</summary>
+    private static string NameCode(Match match, Func<int, int> map)
+    {
+        var id = int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
+        if (id == 0)
+        {
+            return match.Value;
+        }
+        var mapped = map(id);
+        return mapped == 0 ? "?" : match.Value[..3] + mapped.ToString(CultureInfo.InvariantCulture) + "]";
     }
 
     private static string CopyName(string name)

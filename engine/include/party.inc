@@ -1,0 +1,25 @@
+; SPDX-FileCopyrightText: 2026 Epyx
+; SPDX-License-Identifier: Zlib
+;
+; Game state of the party (engine/logic/party.s), in bank $7E.
+
+.ifndef RF_PARTY_INC
+RF_PARTY_INC = 1
+
+.global game_gold: far, game_party: far, game_party_size: far, game_items: far, game_actors: far
+.global pt_amount, pt_steps
+
+MAX_ACTORS      = 32
+MAX_PARTY       = 4
+
+; game_actors: ACTOR_SIZE bytes per actor (index = id - 1)
+ACTOR_SIZE      = 64
+ACT_LEVEL       = 0                     ; word
+ACT_EXP         = 2                     ; 3 bytes + 0
+ACT_HP          = 6                     ; word
+ACT_MP          = 8                     ; word
+ACT_EQUIP       = 10                    ; 5 bytes: weapon, shield, helmet, armor, accessory
+ACT_NAME        = 16                    ; up to 16 characters, $00-terminated
+NAME_LENGTH     = 16
+
+.endif

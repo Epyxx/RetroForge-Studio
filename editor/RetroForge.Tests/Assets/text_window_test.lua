@@ -2,8 +2,9 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
 --
 -- Headless Mesen 2 test for the message window. The C# test puts
--- EXPECTED in front of this script: the encoded message bytes and, per page, an FNV-1a
--- hash of the text tiles rendered by VwfRenderer. The script writes the message to
+-- EXPECTED in front of this script: the encoded message bytes, per page an FNV-1a hash of
+-- the text tiles rendered by VwfRenderer and optional WRAM writes (address, byte) for the
+-- values the message shows. The script writes the message to
 -- unused WRAM, requests it, compares each finished page in VRAM, presses A to go on,
 -- and checks closing, the release wait and that the player cannot move meanwhile.
 -- Double-brace symbol placeholders are replaced with addresses from the ld65 debug file.
@@ -61,6 +62,7 @@ emu.addEventCallback(function()
 
   if phase == "start" then
     if frames == 60 then
+      for _, wr in ipairs(EXPECTED.writes or {}) do emu.write(w(wr[1]), wr[2], wram) end   -- values the message shows
       for i, b in ipairs(EXPECTED.message) do emu.write(w(MESSAGE_ADDR) + i - 1, b, wram) end
       emu.writeWord(w(SYM.req_text), MESSAGE_ADDR & 0xFFFF, wram)
       emu.writeWord(w(SYM.req_bank), MESSAGE_ADDR >> 16, wram)

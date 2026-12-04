@@ -11,12 +11,12 @@
     <ItemsControl x:Name="GroupList">
       <ItemsControl.ItemsPanel>
         <ItemsPanelTemplate>
-          <UniformGrid Columns="2" />
+          <UniformGrid Columns="4" />
         </ItemsPanelTemplate>
       </ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate>
         <DataTemplate x:DataType="vm:CommandGroup">
-          <StackPanel Margin="0,0,16,10" Width="300">
+          <StackPanel Margin="0,0,14,10" Width="280">
             <TextBlock Classes="section" Text="{Binding Title}" Margin="0,0,0,4" />
             <ItemsControl ItemsSource="{Binding Entries}">
               <ItemsControl.ItemTemplate>

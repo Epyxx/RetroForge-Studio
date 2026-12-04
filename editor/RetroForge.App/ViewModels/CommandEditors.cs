@@ -61,6 +61,13 @@ public static class CommandEditors
         PlayMusic c => new PlayMusicEditorViewModel(context, c),
         FadeOutMusic c => new FadeMusicEditorViewModel(context, c),
         PlaySound c => new PlaySoundEditorViewModel(context, c),
+        ChangeGold c => new GoldEditorViewModel(context, c),
+        ChangeItems c => new ItemsEditorViewModel(context, c),
+        ChangeParty c => new PartyEditorViewModel(context, c),
+        ActorAmountCommand c => new ActorAmountEditorViewModel(context, c),
+        RecoverAll c => new RecoverEditorViewModel(context, c),
+        ChangeEquipment c => new EquipmentEditorViewModel(context, c),
+        ChangeName c => new NameEditorViewModel(context, c),
         Comment c => new CommentEditorViewModel(context, c),
         _ => null,
     };
@@ -72,6 +79,9 @@ public static class CommandEditors
 
     public static IReadOnlyList<Choice<Facing>> Facings { get; } =
         [new(Facing.Down, "Down"), new(Facing.Left, "Left"), new(Facing.Right, "Right"), new(Facing.Up, "Up")];
+
+    public static IReadOnlyList<Choice<ChangeOperation>> Operations { get; } =
+        [new(ChangeOperation.Add, "Increase"), new(ChangeOperation.Remove, "Decrease")];
 }
 
 // --- Show text -------------------------------------------------------------------------------
@@ -271,21 +281,34 @@ public sealed class ChoicesEditorViewModel : CommandEditorViewModel
 public sealed class OperandEditor : ViewModelBase
 {
     private readonly Action _changed;
+    private readonly IReadOnlyList<Choice<OperandKind>> _kinds;
     private OperandKind _kind;
     private decimal _value;
     private int _variable;
     private decimal _min;
     private decimal _max;
+    private int _item;
+    private int _actor;
 
-    public OperandEditor(EventEditorContext context, Operand operand, Action changed)
+    /// <summary>
+    /// A value for variables and conditions, or with <paramref name="amountMax"/> above 0 an
+    /// amount of a party command: a number from 0 to that maximum or a variable.
+    /// </summary>
+    public OperandEditor(EventEditorContext context, Operand operand, Action changed, int amountMax = 0)
     {
         _changed = changed;
-        _kind = operand.Kind;
+        _kinds = amountMax > 0 ? [Kinds[0], Kinds[1]] : Kinds;
+        _kind = _kinds.Any(k => k.Value == operand.Kind) ? operand.Kind : OperandKind.Constant;
         _value = operand.Kind == OperandKind.Constant ? operand.Value : 0;
         _variable = operand.Kind == OperandKind.Variable ? Math.Max(1, operand.Value) : 1;
         _min = operand.Kind == OperandKind.Random ? operand.Value : 1;
         _max = operand.Kind == OperandKind.Random ? operand.Max : 6;
+        _item = operand.Kind == OperandKind.ItemCount ? operand.Value : 1;
+        _actor = operand.Kind is OperandKind.ActorLevel or OperandKind.ActorHp ? operand.Value : 1;
+        (ValueMinimum, ValueMaximum) = amountMax > 0 ? (0, amountMax) : (short.MinValue, short.MaxValue);
         Variables = context.Variables(_variable);
+        Items = context.Items(_item);
+        Actors = context.Actors(_actor, wholeParty: false);
     }
 
     public static IReadOnlyList<Choice<OperandKind>> Kinds { get; } =
@@ -297,14 +320,23 @@ public sealed class OperandEditor : ViewModelBase
         new(OperandKind.PlayerY, "Player Y"),
         new(OperandKind.PlayerFacing, "Player facing (0 down, 1 left, 2 right, 3 up)"),
         new(OperandKind.MapIndex, "Map index"),
+        new(OperandKind.Gold, "Gold (at most 32767)"),
+        new(OperandKind.ItemCount, "Number of an item carried"),
+        new(OperandKind.PartySize, "Party size"),
+        new(OperandKind.ActorLevel, "Level of an actor"),
+        new(OperandKind.ActorHp, "HP of an actor"),
     ];
 
-    public IReadOnlyList<Choice<OperandKind>> KindChoices => Kinds;
+    public IReadOnlyList<Choice<OperandKind>> KindChoices => _kinds;
     public IReadOnlyList<Choice<int>> Variables { get; }
+    public IReadOnlyList<Choice<int>> Items { get; }
+    public IReadOnlyList<Choice<int>> Actors { get; }
+    public decimal ValueMinimum { get; }
+    public decimal ValueMaximum { get; }
 
     public Choice<OperandKind>? Kind
     {
-        get => Kinds.FirstOrDefault(k => k.Value == _kind);
+        get => _kinds.FirstOrDefault(k => k.Value == _kind);
         set
         {
             if (value is not null && value.Value != _kind)
@@ -314,6 +346,8 @@ public sealed class OperandEditor : ViewModelBase
                 OnPropertyChanged(nameof(IsConstant));
                 OnPropertyChanged(nameof(IsVariable));
                 OnPropertyChanged(nameof(IsRandom));
+                OnPropertyChanged(nameof(IsItem));
+                OnPropertyChanged(nameof(IsActor));
                 _changed();
             }
         }
@@ -322,6 +356,36 @@ public sealed class OperandEditor : ViewModelBase
     public bool IsConstant => _kind == OperandKind.Constant;
     public bool IsVariable => _kind == OperandKind.Variable;
     public bool IsRandom => _kind == OperandKind.Random;
+    public bool IsItem => _kind == OperandKind.ItemCount;
+    public bool IsActor => _kind is OperandKind.ActorLevel or OperandKind.ActorHp;
+
+    public Choice<int>? Item
+    {
+        get => Items.FirstOrDefault(i => i.Value == _item);
+        set
+        {
+            if (value is not null && value.Value != _item)
+            {
+                _item = value.Value;
+                OnPropertyChanged();
+                _changed();
+            }
+        }
+    }
+
+    public Choice<int>? Actor
+    {
+        get => Actors.FirstOrDefault(a => a.Value == _actor);
+        set
+        {
+            if (value is not null && value.Value != _actor)
+            {
+                _actor = value.Value;
+                OnPropertyChanged();
+                _changed();
+            }
+        }
+    }
 
     public decimal Value { get => _value; set => Set(ref _value, value); }
     public decimal Min { get => _min; set => Set(ref _min, value); }
@@ -343,15 +407,21 @@ public sealed class OperandEditor : ViewModelBase
 
     public bool IsConstantZero => _kind == OperandKind.Constant && _value == 0;
 
-    public string? Problem => _kind == OperandKind.Random && _min > _max
-        ? "The random number's minimum is larger than its maximum."
-        : null;
+    public string? Problem => _kind switch
+    {
+        OperandKind.Random when _min > _max => "The random number's minimum is larger than its maximum.",
+        OperandKind.ItemCount when Items.Count == 0 => "The database has no items.",
+        OperandKind.ActorLevel or OperandKind.ActorHp when Actors.Count == 0 => "The database has no actors.",
+        _ => null,
+    };
 
     public Operand Build() => _kind switch
     {
         OperandKind.Constant => new Operand { Kind = _kind, Value = (int)_value },
         OperandKind.Variable => new Operand { Kind = _kind, Value = _variable },
         OperandKind.Random => new Operand { Kind = _kind, Value = (int)_min, Max = (int)_max },
+        OperandKind.ItemCount => new Operand { Kind = _kind, Value = _item },
+        OperandKind.ActorLevel or OperandKind.ActorHp => new Operand { Kind = _kind, Value = _actor },
         _ => new Operand { Kind = _kind },
     };
 
@@ -372,6 +442,9 @@ public enum ConditionKind
     Variable,
     SelfSwitch,
     Facing,
+    Gold,
+    Item,
+    Actor,
 }
 
 public sealed class IfEditorViewModel : CommandEditorViewModel
@@ -385,6 +458,12 @@ public sealed class IfEditorViewModel : CommandEditorViewModel
     private string _self = "A";
     private bool _selfOn = true;
     private Facing _facing;                     // down
+    private bool _goldAtLeast = true;
+    private decimal _gold;
+    private int _item = 1;
+    private bool _held = true;
+    private int _actor = 1;
+    private bool _inParty = true;
     private bool _hasElse;
 
     public IfEditorViewModel(EventEditorContext context, IfCommand command) : base(context, "Conditional branch")
@@ -405,12 +484,45 @@ public sealed class IfEditorViewModel : CommandEditorViewModel
             case FacingCondition f:
                 (_kind, _facing) = (ConditionKind.Facing, f.Facing);
                 break;
+            case GoldCondition g:
+                (_kind, _goldAtLeast, _gold) = (ConditionKind.Gold, g.AtLeast, g.Amount);
+                break;
+            case ItemCondition i:
+                (_kind, _item, _held) = (ConditionKind.Item, i.Item, i.Held);
+                break;
+            case ActorCondition a:
+                (_kind, _actor, _inParty) = (ConditionKind.Actor, a.Actor, a.InParty);
+                break;
         }
         _hasElse = command.Else is not null;
         Switches = context.Switches(_switch);
         Variables = context.Variables(_variable);
+        Items = context.Items(_item);
+        Actors = context.Actors(_actor, wholeParty: false);
         Operand = new OperandEditor(context, operand, Validate);
     }
+
+    public IReadOnlyList<Choice<int>> Items { get; }
+    public IReadOnlyList<Choice<int>> Actors { get; }
+
+    public static IReadOnlyList<Choice<bool>> AtLeastChoices { get; } = [new(true, "at least"), new(false, "at most")];
+    public static IReadOnlyList<Choice<bool>> HeldChoices { get; } = [new(true, "is carried"), new(false, "is not carried")];
+    public static IReadOnlyList<Choice<bool>> InPartyChoices { get; } = [new(true, "is in the party"), new(false, "is not in the party")];
+
+    public IReadOnlyList<Choice<bool>> AtLeastList => AtLeastChoices;
+    public IReadOnlyList<Choice<bool>> HeldList => HeldChoices;
+    public IReadOnlyList<Choice<bool>> InPartyList => InPartyChoices;
+
+    public bool IsGold { get => _kind == ConditionKind.Gold; set => SetKind(ConditionKind.Gold, value); }
+    public bool IsItem { get => _kind == ConditionKind.Item; set => SetKind(ConditionKind.Item, value); }
+    public bool IsActor { get => _kind == ConditionKind.Actor; set => SetKind(ConditionKind.Actor, value); }
+
+    public Choice<bool>? GoldAtLeast { get => Find(AtLeastChoices, _goldAtLeast); set => Set(ref _goldAtLeast, value); }
+    public decimal Gold { get => _gold; set => SetField(ref _gold, value); }
+    public Choice<int>? Item { get => Find(Items, _item); set => Set(ref _item, value); }
+    public Choice<bool>? Held { get => Find(HeldChoices, _held); set => Set(ref _held, value); }
+    public Choice<int>? Actor { get => Find(Actors, _actor); set => Set(ref _actor, value); }
+    public Choice<bool>? InParty { get => Find(InPartyChoices, _inParty); set => Set(ref _inParty, value); }
 
     public IReadOnlyList<Choice<int>> Switches { get; }
     public IReadOnlyList<Choice<int>> Variables { get; }
@@ -449,7 +561,13 @@ public sealed class IfEditorViewModel : CommandEditorViewModel
         }
     }
 
-    public override string? Problem => IsVariable ? Operand.Problem : null;
+    public override string? Problem => _kind switch
+    {
+        ConditionKind.Variable => Operand.Problem,
+        ConditionKind.Item when Items.Count == 0 => "The database has no items.",
+        ConditionKind.Actor when Actors.Count == 0 => "The database has no actors.",
+        _ => null,
+    };
 
     public override string? Warning => !_hasElse && _original.Else is { Count: > 0 } removed
         ? Invariant($"The else branch and its {removed.Count} command(s) will be removed.")
@@ -462,6 +580,9 @@ public sealed class IfEditorViewModel : CommandEditorViewModel
             ConditionKind.Switch => new SwitchCondition { Id = _switch, On = _switchOn },
             ConditionKind.Variable => new VariableCondition { Id = _variable, Compare = _compare, Operand = Operand.Build() },
             ConditionKind.SelfSwitch => new SelfSwitchCondition { Name = _self, On = _selfOn },
+            ConditionKind.Gold => new GoldCondition { AtLeast = _goldAtLeast, Amount = (int)_gold },
+            ConditionKind.Item => new ItemCondition { Item = _item, Held = _held },
+            ConditionKind.Actor => new ActorCondition { Actor = _actor, InParty = _inParty },
             _ => new FacingCondition { Facing = _facing },
         },
         Then = _original.Then,
@@ -477,6 +598,9 @@ public sealed class IfEditorViewModel : CommandEditorViewModel
             OnPropertyChanged(nameof(IsVariable));
             OnPropertyChanged(nameof(IsSelfSwitch));
             OnPropertyChanged(nameof(IsFacing));
+            OnPropertyChanged(nameof(IsGold));
+            OnPropertyChanged(nameof(IsItem));
+            OnPropertyChanged(nameof(IsActor));
             Validate();
         }
     }
@@ -934,4 +1058,288 @@ public sealed class MoveRouteEditorViewModel : CommandEditorViewModel
         SelectedIndex = Math.Min(index, Steps.Count - 1);
         Validate();
     }
+}
+
+// --- Party and actors ----------------------------------------------------------------------------
+
+public sealed class GoldEditorViewModel : CommandEditorViewModel
+{
+    private ChangeOperation _operation;
+
+    public GoldEditorViewModel(EventEditorContext context, ChangeGold command) : base(context, "Change gold")
+    {
+        _operation = command.Operation;
+        Amount = new OperandEditor(context, command.Amount, Validate, DatabaseData.MaxGold);
+    }
+
+    public IReadOnlyList<Choice<ChangeOperation>> Operations => CommandEditors.Operations;
+    public Choice<ChangeOperation>? Operation { get => Find(Operations, _operation); set => _operation = value?.Value ?? _operation; }
+    public OperandEditor Amount { get; }
+    public string Currency => Context.Folder.Database.Terms.Currency;
+    public string Hint => Invariant($"Gold stays within 0 and {DatabaseData.MaxGold:N0}.");
+
+    public override string? Problem => Amount.Problem;
+
+    public override EventCommand Build() => new ChangeGold { Operation = _operation, Amount = Amount.Build() };
+}
+
+public sealed class ItemsEditorViewModel : CommandEditorViewModel
+{
+    private int _item;
+    private ChangeOperation _operation;
+
+    public ItemsEditorViewModel(EventEditorContext context, ChangeItems command) : base(context, "Change items")
+    {
+        (_item, _operation) = (command.Item, command.Operation);
+        Items = context.Items(_item);
+        Amount = new OperandEditor(context, command.Amount, Validate, Core.Project.Item.MaxCount);
+    }
+
+    public IReadOnlyList<Choice<int>> Items { get; }
+    public Choice<int>? Item { get => Find(Items, _item); set => _item = value?.Value ?? _item; }
+    public IReadOnlyList<Choice<ChangeOperation>> Operations => CommandEditors.Operations;
+    public Choice<ChangeOperation>? Operation { get => Find(Operations, _operation); set => _operation = value?.Value ?? _operation; }
+    public OperandEditor Amount { get; }
+    public string Hint => Invariant($"The party carries at most {Core.Project.Item.MaxCount} of each item.");
+
+    public override string? Problem => Items.Count == 0 ? "The database has no items (Database tab)." : Amount.Problem;
+
+    public override EventCommand Build() => new ChangeItems { Item = _item, Operation = _operation, Amount = Amount.Build() };
+}
+
+public sealed class PartyEditorViewModel : CommandEditorViewModel
+{
+    private int _actor;
+    private ChangeOperation _operation;
+
+    public PartyEditorViewModel(EventEditorContext context, ChangeParty command) : base(context, "Change party")
+    {
+        (_actor, _operation) = (command.Actor, command.Operation);
+        Actors = context.Actors(_actor, wholeParty: false);
+    }
+
+    public IReadOnlyList<Choice<int>> Actors { get; }
+    public Choice<int>? Actor { get => Find(Actors, _actor); set => _actor = value?.Value ?? _actor; }
+
+    public static IReadOnlyList<Choice<ChangeOperation>> JoinLeave { get; } =
+        [new(ChangeOperation.Add, "joins the party"), new(ChangeOperation.Remove, "leaves the party")];
+
+    public IReadOnlyList<Choice<ChangeOperation>> Operations => JoinLeave;
+    public Choice<ChangeOperation>? Operation { get => Find(JoinLeave, _operation); set => _operation = value?.Value ?? _operation; }
+    public string Hint => Invariant($"A party has at most {DatabaseData.MaxPartySize} members; a full party takes nobody in.");
+
+    public override string? Problem => Actors.Count == 0 ? "The database has no actors (Database tab)." : null;
+
+    public override EventCommand Build() => new ChangeParty { Actor = _actor, Operation = _operation };
+}
+
+/// <summary>Change EXP, level, HP or MP of one actor or the whole party.</summary>
+public sealed class ActorAmountEditorViewModel : CommandEditorViewModel
+{
+    private readonly ActorAmountCommand _command;
+    private int _actor;
+    private ChangeOperation _operation;
+
+    public ActorAmountEditorViewModel(EventEditorContext context, ActorAmountCommand command) : base(context, Name(command))
+    {
+        _command = command;
+        (_actor, _operation) = (command.Actor, command.Operation);
+        Targets = context.Actors(_actor, wholeParty: true);
+        Amount = new OperandEditor(context, command.Amount, Validate, Maximum(command));
+    }
+
+    public IReadOnlyList<Choice<int>> Targets { get; }
+    public Choice<int>? Target { get => Find(Targets, _actor); set => _actor = value?.Value ?? _actor; }
+    public IReadOnlyList<Choice<ChangeOperation>> Operations => CommandEditors.Operations;
+    public Choice<ChangeOperation>? Operation { get => Find(Operations, _operation); set => _operation = value?.Value ?? _operation; }
+    public OperandEditor Amount { get; }
+
+    public string Hint => _command switch
+    {
+        ChangeExp => "The level follows the EXP (up to the actor's maximum level); HP and MP change with their maximum.",
+        ChangeLevel => "EXP become the total of the new level; HP and MP change with their maximum.",
+        ChangeHp => "HP stay within 1 and Max HP.",
+        _ => "MP stay within 0 and Max MP.",
+    };
+
+    public override string? Problem => Targets.Count <= 1 ? "The database has no actors (Database tab)." : Amount.Problem;
+
+    public override EventCommand Build()
+    {
+        ActorAmountCommand result = _command switch
+        {
+            ChangeExp => new ChangeExp(),
+            ChangeLevel => new ChangeLevel(),
+            ChangeHp => new ChangeHp(),
+            _ => new ChangeMp(),
+        };
+        (result.Actor, result.Operation, result.Amount) = (_actor, _operation, Amount.Build());
+        return result;
+    }
+
+    private static string Name(ActorAmountCommand command) => command switch
+    {
+        ChangeExp => "Change EXP",
+        ChangeLevel => "Change level",
+        ChangeHp => "Change HP",
+        _ => "Change MP",
+    };
+
+    private static int Maximum(ActorAmountCommand command) => command switch
+    {
+        ChangeExp => ExpCurve.MaxTotal,
+        ChangeLevel => Core.Project.Actor.LevelLimit - 1,
+        ChangeHp => ActorParameters.Limit(Parameter.MaxHp),
+        _ => ActorParameters.Limit(Parameter.MaxMp),
+    };
+}
+
+public sealed class RecoverEditorViewModel : CommandEditorViewModel
+{
+    private int _actor;
+
+    public RecoverEditorViewModel(EventEditorContext context, RecoverAll command) : base(context, "Full recovery")
+    {
+        _actor = command.Actor;
+        Targets = context.Actors(_actor, wholeParty: true);
+    }
+
+    public IReadOnlyList<Choice<int>> Targets { get; }
+    public Choice<int>? Target { get => Find(Targets, _actor); set => _actor = value?.Value ?? _actor; }
+
+    public override EventCommand Build() => new RecoverAll { Actor = _actor };
+}
+
+public sealed class EquipmentEditorViewModel : CommandEditorViewModel
+{
+    private int _actor;
+    private EquipSlot _slot;
+    private int _item;
+
+    public EquipmentEditorViewModel(EventEditorContext context, ChangeEquipment command) : base(context, "Change equipment")
+    {
+        (_actor, _slot, _item) = (command.Actor, command.Slot, command.Item);
+        Actors = context.Actors(_actor, wholeParty: false);
+        Slots = [.. Enum.GetValues<EquipSlot>().Select(s => new Choice<EquipSlot>(s, context.Folder.Database.Terms[s]))];
+        ItemChoices = Fitting();
+    }
+
+    public IReadOnlyList<Choice<int>> Actors { get; }
+    public IReadOnlyList<Choice<EquipSlot>> Slots { get; }
+    public IReadOnlyList<Choice<int>> ItemChoices { get; private set; }
+
+    public Choice<int>? Actor
+    {
+        get => Find(Actors, _actor);
+        set
+        {
+            if (value is not null && value.Value != _actor)
+            {
+                _actor = value.Value;
+                Refit();
+            }
+        }
+    }
+
+    public Choice<EquipSlot>? Slot
+    {
+        get => Find(Slots, _slot);
+        set
+        {
+            if (value is not null && value.Value != _slot)
+            {
+                _slot = value.Value;
+                Refit();
+            }
+        }
+    }
+
+    public Choice<int>? Item
+    {
+        get => Find(ItemChoices, _item);
+        set
+        {
+            if (value is not null)
+            {
+                _item = value.Value;
+            }
+        }
+    }
+
+    public string Hint => "Only items of the slot that the actor can equip are offered. The item comes out of the " +
+                          "inventory if it is there; the item taken off goes into it.";
+
+    public override string? Problem => Actors.Count == 0 ? "The database has no actors (Database tab)." : null;
+
+    public override EventCommand Build() => new ChangeEquipment { Actor = _actor, Slot = _slot, Item = _item };
+
+    /// <summary>"(nothing)" and the items of the slot the actor can equip.</summary>
+    private List<Choice<int>> Fitting()
+    {
+        var db = Context.Folder.Database;
+        return
+        [
+            new Choice<int>(0, "(nothing – take it off)"),
+            .. db.Items.Select((item, n) => (item, id: n + 1))
+                .Where(e => e.item.Slot == _slot && e.item.EquippableBy?.Contains(_actor) == true)
+                .Select(e => new Choice<int>(e.id, Invariant($"{e.id:D3}: {e.item.Name}"))),
+        ];
+    }
+
+    private void Refit()
+    {
+        ItemChoices = Fitting();
+        if (ItemChoices.All(c => c.Value != _item))
+        {
+            _item = 0;
+        }
+        OnPropertyChanged(nameof(ItemChoices));
+        OnPropertyChanged(nameof(Item));
+    }
+}
+
+public sealed class NameEditorViewModel : CommandEditorViewModel
+{
+    private int _actor;
+    private string _name;
+
+    public NameEditorViewModel(EventEditorContext context, ChangeName command) : base(context, "Change name")
+    {
+        (_actor, _name) = (command.Actor, command.Name);
+        Actors = context.Actors(_actor, wholeParty: false);
+    }
+
+    public IReadOnlyList<Choice<int>> Actors { get; }
+    public Choice<int>? Actor { get => Find(Actors, _actor); set => _actor = value?.Value ?? _actor; }
+
+    public string NewName
+    {
+        get => _name;
+        set
+        {
+            if (SetField(ref _name, value))
+            {
+                Validate();
+            }
+        }
+    }
+
+    public override string? Problem
+    {
+        get
+        {
+            if (Actors.Count == 0)
+            {
+                return "The database has no actors (Database tab).";
+            }
+            if (_name.Trim().Length == 0)
+            {
+                return "Enter the new name.";
+            }
+            var missing = _name.FirstOrDefault(c => c is < ' ' or > (char)0xFF || Context.Text?.Has(c) == false);
+            return missing != default ? $"The font has no glyph for '{missing}'." : null;
+        }
+    }
+
+    public override EventCommand Build() => new ChangeName { Actor = _actor, Name = _name };
 }

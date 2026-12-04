@@ -33,8 +33,10 @@ public static class EventCompiler
     public const int MaxBlobSize = 0x8000;
 
     public static CompiledMapEvents? Compile(ProjectFolder folder, string mapKey, GameMap map,
-        IReadOnlyDictionary<string, int> mapIndices, CompiledFont font, int firstSelfSlot, ICollection<string> errors)
+        IReadOnlyDictionary<string, int> mapIndices, CompiledFont font, int firstSelfSlot, ICollection<string> errors,
+        MessageCodes? codes = null)
     {
+        codes ??= MessageCodes.For(folder, font);
         var errorCount = errors.Count;
         var events = map.Events;
         if (events.Count > MaxEventsPerMap)
@@ -90,7 +92,7 @@ public static class EventCompiler
             Put16(header, record + EventLayout.EventFirstPage, firstPage + page * EventLayout.PageSize);
             for (var p = 0; p < e.Pages.Count; p++, page++)
             {
-                var context = new Context(folder, mapKey, map, mapIndices, font, indexById, errors,
+                var context = new Context(folder, mapKey, map, mapIndices, font, codes, indexById, errors,
                     $"Map '{mapKey}' event {e.Id} '{e.Name}' page {p + 1}");
                 WritePage(header, firstPage + page * EventLayout.PageSize, e.Pages[p], context, writer, charsets);
             }
@@ -199,8 +201,39 @@ public static class EventCompiler
 
     /// <summary>Where we are (for error messages) and what we can refer to.</summary>
     private sealed record Context(ProjectFolder Folder, string MapKey, GameMap Map, IReadOnlyDictionary<string, int> MapIndices,
-        CompiledFont Font, IReadOnlyDictionary<int, int> EventIndexById, ICollection<string> Errors, string Where)
+        CompiledFont Font, MessageCodes Codes, IReadOnlyDictionary<int, int> EventIndexById, ICollection<string> Errors, string Where)
     {
+        private DatabaseData Db => Folder.Database;
+
+        /// <summary>An actor id (or 0 for the whole party where <paramref name="allowParty"/>).</summary>
+        public byte ActorId(int id, string what, bool allowParty = false)
+        {
+            if (allowParty && id == PartyTarget.WholeParty)
+            {
+                return Op.WholeParty;
+            }
+            if (Db.Actor(id) is null)
+            {
+                Error(id < 0
+                    ? $"{what}: the actor was removed from the database"
+                    : FormattableString.Invariant($"{what}: actor {id} does not exist (the database has {Db.Actors.Count})"));
+                return 1;
+            }
+            return (byte)id;
+        }
+
+        public byte ItemId(int id, string what)
+        {
+            if (Db.Item(id) is null)
+            {
+                Error(id < 0
+                    ? $"{what}: the item was removed from the database"
+                    : FormattableString.Invariant($"{what}: item {id} does not exist (the database has {Db.Items.Count})"));
+                return 1;
+            }
+            return (byte)id;
+        }
+
         public void Error(string message) => Errors.Add($"{Where}: {message}.");
 
         public Context At(string path) => this with { Where = $"{Where}, {path}" };
@@ -315,7 +348,7 @@ public static class EventCompiler
                     break;
                 case ShowText text:
                 {
-                    var encoded = TextEncoder.Encode(text.Text, context.Font, context.Where + " (text)", context.Errors);
+                    var encoded = TextEncoder.Encode(text.Text, context.Font, context.Where + " (text)", context.Errors, context.Codes);
                     Byte(Op.Text);
                     Bytes0(encoded ?? [TextEncoder.End]);
                     break;
@@ -470,6 +503,49 @@ public static class EventCompiler
                     Byte(Math.Max(0, effect));
                     break;
                 }
+                case ChangeGold gold:
+                    Byte(Op.Gold);
+                    Byte((int)gold.Operation);
+                    Amount(gold.Amount, DatabaseData.MaxGold, context, "change gold");
+                    break;
+                case ChangeItems items:
+                    Byte(Op.Items);
+                    Byte(context.ItemId(items.Item, "change items"));
+                    Byte((int)items.Operation);
+                    Amount(items.Amount, Item.MaxCount, context, "change items");
+                    break;
+                case ChangeParty party:
+                    Byte(Op.Party);
+                    Byte(context.ActorId(party.Actor, "change party"));
+                    Byte((int)party.Operation);
+                    break;
+                case ActorAmountCommand change:
+                {
+                    var (op, max, what) = change switch
+                    {
+                        ChangeExp => (Op.Exp, ExpCurve.MaxTotal, "change EXP"),
+                        ChangeLevel => (Op.Level, Actor.LevelLimit - 1, "change level"),
+                        ChangeHp => (Op.Hp, ActorParameters.Limit(Parameter.MaxHp), "change HP"),
+                        _ => (Op.Mp, ActorParameters.Limit(Parameter.MaxMp), "change MP"),
+                    };
+                    Byte(op);
+                    Byte(context.ActorId(change.Actor, what, allowParty: true));
+                    Byte((int)change.Operation);
+                    Amount(change.Amount, max, context, what);
+                    break;
+                }
+                case RecoverAll recover:
+                    Byte(Op.Recover);
+                    Byte(context.ActorId(recover.Actor, "full recovery", allowParty: true));
+                    break;
+                case ChangeEquipment equip:
+                    Equipment(equip, context);
+                    break;
+                case ChangeName name:
+                    Byte(Op.Name);
+                    Byte(context.ActorId(name.Actor, "change name"));
+                    Bytes0(NameText(name.Name, context));
+                    break;
                 default:
                     context.Error($"unknown command {command.GetType().Name}");
                     break;
@@ -535,6 +611,84 @@ public static class EventCompiler
             return [.. bytes, 0];
         }
 
+        /// <summary>
+        /// A party amount: a constant from 0 to <paramref name="max"/> (24 bits) or a variable.
+        /// </summary>
+        private void Amount(Operand amount, int max, Context context, string what)
+        {
+            switch (amount.Kind)
+            {
+                case OperandKind.Constant:
+                    if (amount.Value < 0 || amount.Value > max)
+                    {
+                        context.Error(FormattableString.Invariant($"{what}: {amount.Value} is outside 0-{max:N0}"));
+                    }
+                    var value = Math.Clamp(amount.Value, 0, max);
+                    Byte(AmountCode.Constant);
+                    Byte(value);
+                    Byte(value >> 8);
+                    Byte(value >> 16);
+                    break;
+                case OperandKind.Variable:
+                    Byte(AmountCode.Variable);
+                    Word(context.VariableId(amount.Value, what));
+                    break;
+                default:
+                    context.Error($"{what}: the amount must be a number or a variable");
+                    Byte(AmountCode.Constant);
+                    Byte(0);
+                    Word(0);
+                    break;
+            }
+        }
+
+        private void Equipment(ChangeEquipment equip, Context context)
+        {
+            Byte(Op.Equip);
+            var actor = context.ActorId(equip.Actor, "change equipment");
+            Byte(actor);
+            if (!Enum.IsDefined(equip.Slot))
+            {
+                context.Error($"change equipment: slot {(int)equip.Slot} does not exist");
+            }
+            Byte((int)equip.Slot);
+            if (equip.Item == 0)
+            {
+                Byte(0);
+                return;
+            }
+            var itemId = context.ItemId(equip.Item, "change equipment");
+            var item = context.Folder.Database.Item(itemId);
+            var actorName = context.Folder.Database.Actor(actor)?.Name;
+            if (item is not null && item.Slot != equip.Slot)
+            {
+                context.Error($"change equipment: {item.Name} does not fit the {context.Folder.Database.Terms[equip.Slot]} slot");
+            }
+            else if (item is not null && actorName is not null && item.EquippableBy?.Contains(equip.Actor) != true)
+            {
+                context.Error($"change equipment: {actorName} cannot equip {item.Name}");
+            }
+            Byte(itemId);
+        }
+
+        /// <summary>An actor name: 1-16 characters the font has, $00-terminated.</summary>
+        private static byte[] NameText(string name, Context context)
+        {
+            if (name.Length is < 1 or > DatabaseValidator.MaxNameLength)
+            {
+                context.Error($"change name: a name needs 1-{DatabaseValidator.MaxNameLength} characters");
+            }
+            foreach (var c in name)
+            {
+                if (c is < ' ' or > (char)0xFF || !context.Font.Has((byte)c))
+                {
+                    context.Error($"change name: the font has no glyph for '{c}'");
+                    return [0];
+                }
+            }
+            return [.. Encoding.Latin1.GetBytes(name), 0];
+        }
+
         private void Teleport(Teleport teleport, Context context)
         {
             Byte(Op.Teleport);
@@ -591,6 +745,27 @@ public static class EventCompiler
                     Byte(Cond.Facing);
                     Byte((int)f.Facing);
                     break;
+                case GoldCondition gold:
+                {
+                    if (gold.Amount is < 0 or > DatabaseData.MaxGold)
+                    {
+                        context.Error(FormattableString.Invariant($"condition: {gold.Amount} gold is outside 0-{DatabaseData.MaxGold:N0}"));
+                    }
+                    var amount = Math.Clamp(gold.Amount, 0, DatabaseData.MaxGold);
+                    Byte(gold.AtLeast ? Cond.GoldAtLeast : Cond.GoldAtMost);
+                    Byte(amount);
+                    Byte(amount >> 8);
+                    Byte(amount >> 16);
+                    break;
+                }
+                case ItemCondition item:
+                    Byte(item.Held ? Cond.ItemHeld : Cond.ItemNotHeld);
+                    Byte(context.ItemId(item.Item, "condition"));
+                    break;
+                case ActorCondition actor:
+                    Byte(actor.InParty ? Cond.InParty : Cond.NotInParty);
+                    Byte(context.ActorId(actor.Actor, "condition"));
+                    break;
                 default:
                     context.Error($"unknown condition {condition.GetType().Name}");
                     Byte(Cond.SwitchOn);
@@ -631,6 +806,24 @@ public static class EventCompiler
                     break;
                 case OperandKind.MapIndex:
                     Byte(OperandCode.MapIndex);
+                    break;
+                case OperandKind.Gold:
+                    Byte(OperandCode.Gold);
+                    break;
+                case OperandKind.ItemCount:
+                    Byte(OperandCode.ItemCount);
+                    Word(context.ItemId(operand.Value, "operand"));
+                    break;
+                case OperandKind.PartySize:
+                    Byte(OperandCode.PartySize);
+                    break;
+                case OperandKind.ActorLevel:
+                    Byte(OperandCode.ActorLevel);
+                    Word(context.ActorId(operand.Value, "operand"));
+                    break;
+                case OperandKind.ActorHp:
+                    Byte(OperandCode.ActorHp);
+                    Word(context.ActorId(operand.Value, "operand"));
                     break;
                 default:
                     context.Error($"unknown operand kind {operand.Kind}");

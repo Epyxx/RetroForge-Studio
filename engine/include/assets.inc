@@ -10,7 +10,7 @@
 RF_ASSETS_INC = 1
 
 .global AssetMapCount, AssetMapTable, AssetTilesetTable, AssetCharsetTable, AssetPlayerInfo, AssetStart, AssetText
-.global AssetVmCost
+.global AssetVmCost, AssetDatabase, AssetLevelTables
 .global AssetAudio, AssetAudioUploads, AssetSongs, AssetSongAddress, AssetSystemSounds
 
 ; AssetAudio: far address of the sound driver in IPL ROM data blocks (length, address, data).
@@ -33,9 +33,45 @@ SOUND_NONE          = $FF
 
 ; AssetVmCost (bank $80): event VM costs in units of 16 master clocks (VmCosts.cs).
 ; Words indexed by opcode, then the extra charges of expensive variants.
-VMCOST_MULTIPLY     = $24
-VMCOST_DIVIDE       = $26
-VMCOST_RANDOM       = $28
+VMCOST_MULTIPLY     = $38
+VMCOST_DIVIDE       = $3A
+VMCOST_RANDOM       = $3C
+VMCOST_LEVEL        = $3E     ; per level an actor gains or loses by an EXP change
+VMCOST_PARTY        = $40     ; extra for the whole party: words for EXP, level, HP, MP, recovery
+OP_EXP              = $2A     ; the first of those opcodes
+
+; AssetDatabase (bank $80): the game database (DatabaseCompiler.cs)
+DB_ACTORS           = 0     ; far address: actor records (ACTR_*), 0 without actors
+DB_ITEMS            = 3     ; far address: item records (ITEM_*), 0 without items
+DB_ACTOR_COUNT      = 6     ; word
+DB_ITEM_COUNT       = 8     ; word
+DB_START_GOLD       = 10    ; dword
+DB_START_PARTY      = 14    ; 4 bytes: actor ids, 0 = empty
+; AssetLevelTables (bank $80): far address per actor (id - 1) of its level table:
+; per level from 1 a 16-byte entry
+LEVEL_SIZE          = 16
+LEVEL_EXP           = 0     ; 3 bytes + 0: total EXP to reach the level
+LEVEL_MAX_HP        = 4     ; words: Max HP, Max MP, Attack, Defense, Mind, Agility
+LEVEL_MAX_MP        = 6
+; actor record
+ACTR_SIZE           = 32
+ACTR_INIT_LEVEL     = 3     ; byte
+ACTR_MAX_LEVEL      = 4     ; byte
+ACTR_EQUIP          = 5     ; 5 bytes: weapon, shield, helmet, armor, accessory
+ACTR_NAME           = 16    ; 16 bytes, $00-padded
+; item record
+ITEM_SIZE           = 32
+ITEM_KIND           = 0     ; byte: common, medicine, key, switch, weapon, shield, helmet, armor, accessory
+ITEM_FLAGS          = 1     ; byte: bit 0 whole party, bit 1 reusable
+ITEM_PRICE          = 2     ; 3 bytes + 0
+ITEM_HP             = 6     ; word
+ITEM_MP             = 8     ; word
+ITEM_HP_PERCENT     = 10    ; byte
+ITEM_MP_PERCENT     = 11    ; byte
+ITEM_SWITCH         = 12    ; word
+ITEM_BONUSES        = 14    ; 4 signed words: attack, defense, mind, agility
+ITEM_EQUIPPABLE     = 22    ; dword: bit n = actor n + 1 can equip it
+ITEMKIND_WEAPON     = 4     ; weapon .. accessory = 4 .. 8 (slot = kind - 4)
 
 ; AssetMapCount: word. AssetMapTable: one word address per map index,
 ; pointing to a map descriptor:

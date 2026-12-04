@@ -29,6 +29,7 @@
 .include "macros.inc"
 .include "core_api.inc"
 .include "assets.inc"
+.include "party.inc"
 
 .export Events_Init, Events_Load, Events_Update, Events_Busy
 .export Events_Action, Events_Blocking, Events_Arrived
@@ -42,6 +43,9 @@
 .import Sound_PlaySong, Sound_FadeSong, Sound_PlaySfx
 .import shadow_inidisp
 .import Chars_PageChanged, Chars_SetRoute, Chars_RouteActive, Chars_AnyRoute, Chars_FacePlayer
+.import Party_Gold, Party_Items, Party_Join, Party_Leave, Party_InParty
+.import Party_ChangeExp, Party_ChangeLevel, Party_ChangeHp, Party_ChangeMp, Party_Recover
+.import Party_Equip, Party_SetName
 .importzp ch_route_bank
 
 MAX_EVENTS      = 64
@@ -170,6 +174,7 @@ FacingDy:       .word 1, 0, 0, .loword(-1)
 OpTable:        .addr OpEnd, OpText, OpChoices, OpJump, OpJumpIfNot, OpWait, OpSwitch
                 .addr OpVariable, OpSelfSwitch, OpTeleport, OpMove, OpWaitMoves, OpEventPosition
                 .addr OpErase, OpFade, OpPlayMusic, OpFadeMusic, OpPlaySound
+                .addr OpGold, OpItems, OpParty, OpExp, OpLevel, OpHp, OpMp, OpRecover, OpEquip, OpName
 OP_LIMIT        = * - OpTable
 
 .segment "CODE"
@@ -1399,6 +1404,237 @@ VarOps:         .addr VarSet, VarAdd, VarSub, VarMul, VarDiv, VarMod
         rts
 .endproc
 
+; --- party commands ------------------------------------------------------------------
+
+; Read the amount at CTX_PC + Y into pt_amount (unsigned; a negative variable
+; counts as 0). Out: Y = offset after it.
+.proc Amount
+        .a16
+        .i16
+        lda [CTX_PC], y
+        and #$00FF
+        iny
+        cmp #0
+        bne @variable
+        lda [CTX_PC], y                 ; constant: 24 bits
+        sta a:pt_amount
+        iny
+        iny
+        lda [CTX_PC], y
+        and #$00FF
+        sta a:pt_amount + 2
+        iny
+        rts
+@variable:
+        lda [CTX_PC], y
+        iny
+        iny
+        asl a
+        tax
+        lda f:game_vars, x
+        bpl :+
+        lda #0
+:       sta a:pt_amount
+        stz a:pt_amount + 2
+        rts
+.endproc
+
+; CTX_PC += CTX_T0, then the next instruction.
+.proc AdvanceT0
+        .a16
+        .i16
+        lda CTX_T0
+        clc
+        adc CTX_PC
+        sta CTX_PC
+        jmp Next
+.endproc
+
+; Charge VMCOST_LEVEL for every level the last EXP change crossed.
+.proc ChargeLevels
+        .a16
+        .i16
+        ldx a:pt_steps
+        beq @done
+:       VM_CHARGE VMCOST_LEVEL
+        dex
+        bne :-
+@done:
+        rts
+.endproc
+
+.proc OpGold
+        .a16
+        .i16
+        ldy #2
+        jsr Amount
+        sty CTX_T0
+        ldy #1
+        lda [CTX_PC], y
+        and #$00FF                      ; operation
+        CALL_CORE Party_Gold
+        jmp AdvanceT0
+.endproc
+
+.proc OpItems
+        .a16
+        .i16
+        ldy #3
+        jsr Amount
+        sty CTX_T0
+        ldy #1
+        lda [CTX_PC], y                 ; item (low), operation (high)
+        sta CTX_T1
+        and #$00FF
+        tax
+        lda CTX_T1
+        xba
+        and #$00FF
+        CALL_CORE Party_Items
+        jmp AdvanceT0
+.endproc
+
+.proc OpParty
+        .a16
+        .i16
+        ldy #1
+        lda [CTX_PC], y                 ; actor (low), operation (high)
+        sta CTX_T1
+        and #$FF00
+        bne @leave
+        lda CTX_T1
+        and #$00FF
+        CALL_CORE Party_Join
+        bra @next
+@leave:
+        lda CTX_T1
+        and #$00FF
+        CALL_CORE Party_Leave
+@next:
+        ADVANCE 3
+        jmp Next
+.endproc
+
+; The whole party (A = 0): charge the extra cost of the other members
+; (AssetVmCost + VMCOST_PARTY + opcode - OP_EXP, see VmCosts.cs). Keeps A.
+.proc ChargeParty
+        .a16
+        .i16
+        cmp #0
+        bne @done
+        ldx CTX_OP
+        lda CTX_BUDGET
+        sec
+        sbc AssetVmCost + VMCOST_PARTY - OP_EXP, x
+        sta CTX_BUDGET
+        lda #0
+@done:
+        rts
+.endproc
+
+; actor8, operation8, amount: call routine with A = actor (0 = party), X = operation.
+.macro ACTOR_AMOUNT routine, levels
+        ldy #3
+        jsr Amount
+        sty CTX_T0
+        ldy #1
+        lda [CTX_PC], y
+        sta CTX_T1
+        and #$00FF
+        jsr ChargeParty
+        lda CTX_T1
+        xba
+        and #$00FF
+        tax
+        lda CTX_T1
+        and #$00FF
+        CALL_CORE routine
+        .if levels
+        jsr ChargeLevels
+        .endif
+        jmp AdvanceT0
+.endmacro
+
+.proc OpExp
+        .a16
+        .i16
+        ACTOR_AMOUNT Party_ChangeExp, 1
+.endproc
+
+.proc OpLevel
+        .a16
+        .i16
+        ACTOR_AMOUNT Party_ChangeLevel, 0     ; no search: its cost does not grow with the levels
+.endproc
+
+.proc OpHp
+        .a16
+        .i16
+        ACTOR_AMOUNT Party_ChangeHp, 0
+.endproc
+
+.proc OpMp
+        .a16
+        .i16
+        ACTOR_AMOUNT Party_ChangeMp, 0
+.endproc
+
+.proc OpRecover
+        .a16
+        .i16
+        ldy #1
+        lda [CTX_PC], y
+        and #$00FF
+        jsr ChargeParty
+        CALL_CORE Party_Recover
+        ADVANCE 2
+        jmp Next
+.endproc
+
+.proc OpEquip
+        .a16
+        .i16
+        ldy #1
+        lda [CTX_PC], y
+        and #$00FF
+        sta CTX_T0                      ; actor
+        iny
+        lda [CTX_PC], y                 ; slot (low), item (high)
+        sta CTX_T1
+        and #$00FF
+        tax
+        lda CTX_T1
+        xba
+        and #$00FF
+        tay
+        lda CTX_T0
+        CALL_CORE Party_Equip
+        ADVANCE 4
+        jmp Next
+.endproc
+
+.proc OpName
+        .a16
+        .i16
+        A8
+        lda CTX_PC + 2
+        sta a:core_arg_bank
+        A16
+        lda CTX_PC
+        clc
+        adc #2
+        tax                             ; the name
+        ldy #1
+        lda [CTX_PC], y
+        and #$00FF                      ; actor
+        CALL_CORE Party_SetName         ; A = bytes of the name with its $00
+        clc
+        adc #2
+        adc CTX_PC
+        sta CTX_PC
+        jmp Next
+.endproc
+
 ; Read the operand at CTX_PC + Y. Out: A = value, Y = offset after it.
 .proc Operand
         .a16
@@ -1413,6 +1649,7 @@ VarOps:         .addr VarSet, VarAdd, VarSub, VarMul, VarDiv, VarMod
 
 .segment "RODATA"
 OperandKinds:   .addr OpdConst, OpdVariable, OpdRandom, OpdPlayerX, OpdPlayerY, OpdFacing, OpdMap
+                .addr OpdGold, OpdItemCount, OpdPartySize, OpdActorLevel, OpdActorHp
 .segment "CODE"
 
 .proc OpdConst
@@ -1484,6 +1721,72 @@ OperandKinds:   .addr OpdConst, OpdVariable, OpdRandom, OpdPlayerX, OpdPlayerY, 
         rts
 .endproc
 
+; Gold, at most 32767 (variables are signed 16-bit).
+.proc OpdGold
+        .a16
+        .i16
+        lda f:game_gold + 2
+        bne @max
+        lda f:game_gold
+        bpl :+
+@max:
+        lda #$7FFF
+:       rts
+.endproc
+
+.proc OpdItemCount
+        .a16
+        .i16
+        lda [CTX_PC], y
+        iny
+        iny
+        tax
+        lda f:game_items, x
+        and #$00FF
+        rts
+.endproc
+
+.proc OpdPartySize
+        .a16
+        .i16
+        lda f:game_party_size
+        rts
+.endproc
+
+; X = state offset of the actor whose id is at CTX_PC + Y; Y advanced.
+.proc ActorState
+        .a16
+        .i16
+        lda [CTX_PC], y
+        iny
+        iny
+        dec a
+        asl a
+        asl a
+        asl a
+        asl a
+        asl a
+        asl a
+        tax
+        rts
+.endproc
+
+.proc OpdActorLevel
+        .a16
+        .i16
+        jsr ActorState
+        lda f:game_actors + ACT_LEVEL, x
+        rts
+.endproc
+
+.proc OpdActorHp
+        .a16
+        .i16
+        jsr ActorState
+        lda f:game_actors + ACT_HP, x
+        rts
+.endproc
+
 ; Evaluate the condition at CTX_PC + Y. Out: carry set = true, Y = offset after it.
 .proc Condition
         .a16
@@ -1498,6 +1801,7 @@ OperandKinds:   .addr OpdConst, OpdVariable, OpdRandom, OpdPlayerX, OpdPlayerY, 
 
 .segment "RODATA"
 ConditionKinds: .addr CondSwitchOn, CondSwitchOff, CondVariable, CondSelfOn, CondSelfOff, CondFacing
+                .addr CondGoldAtLeast, CondGoldAtMost, CondItemHeld, CondItemNotHeld, CondInParty, CondNotInParty
 CompareKinds:   .addr CmpEq, CmpNe, CmpLt, CmpLe, CmpGt, CmpGe
 .segment "CODE"
 
@@ -1651,6 +1955,82 @@ CompareKinds:   .addr CmpEq, CmpNe, CmpLt, CmpLe, CmpGt, CmpGe
         cmp a:pl_facing
         beq True
         bra False
+.endproc
+
+; Read value24 at CTX_PC + Y into CTX_M0 (low word) and CTX_M1 (high byte).
+.proc Value24
+        .a16
+        .i16
+        lda [CTX_PC], y
+        sta CTX_M0
+        iny
+        iny
+        lda [CTX_PC], y
+        and #$00FF
+        sta CTX_M1
+        iny
+        rts
+.endproc
+
+.proc CondGoldAtLeast
+        .a16
+        .i16
+        jsr Value24
+        lda f:game_gold
+        cmp CTX_M0
+        lda f:game_gold + 2
+        sbc CTX_M1                      ; carry: gold >= value
+        rts
+.endproc
+
+.proc CondGoldAtMost
+        .a16
+        .i16
+        jsr Value24
+        lda CTX_M0
+        cmp f:game_gold
+        lda CTX_M1
+        sbc f:game_gold + 2             ; carry: value >= gold
+        rts
+.endproc
+
+.proc CondItemHeld
+        .a16
+        .i16
+        lda [CTX_PC], y
+        iny
+        and #$00FF
+        tax
+        lda f:game_items, x
+        and #$00FF
+        cmp #1                          ; carry: at least one
+        rts
+.endproc
+
+.proc CondItemNotHeld
+        .a16
+        .i16
+        jsr CondItemHeld
+        jmp Invert
+.endproc
+
+.proc CondInParty
+        .a16
+        .i16
+        lda [CTX_PC], y
+        iny
+        and #$00FF
+        phy
+        CALL_CORE Party_InParty
+        ply
+        rts
+.endproc
+
+.proc CondNotInParty
+        .a16
+        .i16
+        jsr CondInParty
+        jmp Invert
 .endproc
 
 ; --- software arithmetic (D = context, CPU-neutral) --------------------------------------

@@ -1049,6 +1049,46 @@ public sealed partial class EngineBuildTests
                                     new PlayMusic(),
                                     new PlaySound { Sound = "blip" },
                                     new FadeOutMusic { Seconds = 1 },
+                                    new ChangeGold { Amount = Const(100) },
+                                    new ChangeGold { Operation = ChangeOperation.Remove, Amount = Const(100) },
+                                    new ChangeGold { Amount = new Operand { Kind = OperandKind.Variable, Value = 3 } },
+                                    new ChangeItems { Item = 1, Amount = Const(1) },
+                                    new ChangeItems { Item = 1, Operation = ChangeOperation.Remove, Amount = Const(1) },
+                                    new ChangeParty { Actor = 4, Operation = ChangeOperation.Remove },
+                                    new ChangeParty { Actor = 4 },
+                                    new ChangeExp { Actor = 1, Amount = Const(30) },
+                                    new ChangeExp { Actor = 1, Operation = ChangeOperation.Remove, Amount = Const(30) },
+                                    new ChangeExp { Amount = Const(30) },
+                                    new ChangeExp { Operation = ChangeOperation.Remove, Amount = Const(30) },
+                                    new ChangeLevel { Actor = 1, Amount = Const(1) },
+                                    new ChangeLevel { Actor = 1, Operation = ChangeOperation.Remove, Amount = Const(1) },
+                                    new ChangeLevel { Amount = Const(1) },
+                                    new ChangeLevel { Operation = ChangeOperation.Remove, Amount = Const(1) },
+                                    new ChangeHp { Actor = 1, Operation = ChangeOperation.Remove, Amount = Const(10) },
+                                    new ChangeHp { Actor = 1, Amount = Const(10) },
+                                    new ChangeHp { Operation = ChangeOperation.Remove, Amount = Const(10) },
+                                    new ChangeHp { Amount = Const(10) },
+                                    new ChangeMp { Actor = 1, Operation = ChangeOperation.Remove, Amount = Const(5) },
+                                    new ChangeMp { Actor = 1, Amount = Const(5) },
+                                    new ChangeMp { Operation = ChangeOperation.Remove, Amount = Const(5) },
+                                    new ChangeMp { Amount = Const(5) },
+                                    new RecoverAll { Actor = 1 },
+                                    new RecoverAll(),
+                                    new ChangeEquipment { Actor = 1, Slot = EquipSlot.Weapon, Item = 2 },
+                                    new ChangeEquipment { Actor = 1, Slot = EquipSlot.Weapon },
+                                    new ChangeName { Actor = 1, Name = "Alexander" },
+                                    new ChangeName { Actor = 1, Name = "Al" },
+                                    If(new GoldCondition { Amount = 100 }),
+                                    If(new GoldCondition { AtLeast = false, Amount = 100 }),
+                                    If(new ItemCondition { Item = 1 }),
+                                    If(new ItemCondition { Item = 1, Held = false }),
+                                    If(new ActorCondition { Actor = 2 }),
+                                    If(new ActorCondition { Actor = 2, InParty = false }),
+                                    Var(4, VariableOperation.Set, new Operand { Kind = OperandKind.Gold }),
+                                    Var(4, VariableOperation.Set, new Operand { Kind = OperandKind.ItemCount, Value = 1 }),
+                                    Var(4, VariableOperation.Set, new Operand { Kind = OperandKind.PartySize }),
+                                    Var(4, VariableOperation.Set, new Operand { Kind = OperandKind.ActorLevel, Value = 1 }),
+                                    Var(4, VariableOperation.Set, new Operand { Kind = OperandKind.ActorHp, Value = 1 }),
                                 ],
                             },
                         ],
@@ -1091,6 +1131,14 @@ public sealed partial class EngineBuildTests
                 ],
             },
         ];
+        // four equal actors in the party, so EXP +/-30 and level +/-1 cross exactly one level each
+        for (var i = 1; i <= 4; i++)
+        {
+            folder.Database.Actors.Add(new Actor { Name = $"Actor {i}", Exp = { Base = 30, Increase = 20 } });
+        }
+        folder.Database.Items.Add(new Item { Name = "Potion", Kind = ItemKind.Medicine, Hp = 50 });
+        folder.Database.Items.Add(new Item { Name = "Sword", Kind = ItemKind.Weapon, EquippableBy = [1, 2, 3, 4] });
+        folder.Database.StartParty = [1, 2, 3, 4];
         folder.Save();
         return folder;
     }

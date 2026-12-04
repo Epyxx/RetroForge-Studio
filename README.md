@@ -13,14 +13,15 @@ down to 65816 assembly at any time.
 > editor has a map editor (tileset palette, two layers, drawing tools, walls and "above" flags,
 > start position, several maps, undo/redo), an RPG-Maker-style event editor (pages with
 > conditions, graphics, triggers and movement; messages with a live preview, choices, switches
-> and variables, branches, loops, teleports, move routes, music and sound effects), an audio
-> editor (WAV instruments with an encoder report and envelope curve, MML songs and sound effects
-> with live errors and preview, MIDI import, WAV/SPC export, ARAM map) and a database (actors
-> with level and parameter curves and initial equipment, items, the start party and the menu
-> terms). The map panel shows the estimated CPU time per frame and a sprites-per-line heatmap.
-> *Build* turns the project into a ROM; the starter template contains a short 3-map adventure
-> with its own music and sound effects that a headless Mesen 2 test plays through at 60 fps.
-> Menus, saving and battles follow in the next steps.
+> and variables, branches, loops, teleports, move routes, music and sound effects, party, items,
+> gold, EXP, levels, HP/MP, equipment and names; messages can show variables, actor names and
+> gold), an audio editor (WAV instruments with an encoder report and envelope curve, MML songs
+> and sound effects with live errors and preview, MIDI import, WAV/SPC export, ARAM map) and a
+> database (actors with level and parameter curves and initial equipment, items, the start party
+> and the menu terms). The map panel shows the estimated CPU time per frame and a
+> sprites-per-line heatmap. *Build* turns the project into a ROM; the starter template contains
+> a short 3-map adventure with its own music and sound effects that a headless Mesen 2 test
+> plays through at 60 fps. Menus, saving and battles follow in the next steps.
 
 ## Getting started (developers)
 

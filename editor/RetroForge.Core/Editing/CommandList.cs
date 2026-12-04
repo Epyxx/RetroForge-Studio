@@ -132,11 +132,14 @@ public static class CommandList
 }
 
 /// <summary>
-/// Human-readable text for commands, conditions and operands, with switch, variable, map
-/// and event names.
+/// Human-readable text for commands, conditions and operands, with switch, variable, map,
+/// event, actor and item names.
 /// </summary>
-public sealed class CommandDescriber(SystemData system, IReadOnlyDictionary<string, GameMap> maps, IReadOnlyList<MapEvent> events)
+public sealed class CommandDescriber(SystemData system, IReadOnlyDictionary<string, GameMap> maps, IReadOnlyList<MapEvent> events,
+    DatabaseData? database = null)
 {
+    private readonly DatabaseData _db = database ?? new DatabaseData();
+
     /// <summary>A line that stands for a page break in the message editor.</summary>
     public const string PageMarker = "[page]";
 
@@ -248,8 +251,41 @@ public sealed class CommandDescriber(SystemData system, IReadOnlyDictionary<stri
         PlayMusic music => music.Song is null ? "Stop the music" : $"Play music: {music.Song}",
         FadeOutMusic fadeMusic => Invariant($"Fade out the music over {fadeMusic.Seconds:0.##} s"),
         PlaySound sound => $"Play sound: {(sound.Sound.Length == 0 ? "(none)" : sound.Sound)}",
+        ChangeGold gold => $"Change gold: {Sign(gold.Operation)}{Amount(gold.Amount)} {_db.Terms.Currency}",
+        ChangeItems items => $"Change items: {Item(items.Item)} {Sign(items.Operation)}{Amount(items.Amount)}",
+        ChangeParty party => $"Change party: {(party.Operation == ChangeOperation.Add ? "add" : "remove")} {Actor(party.Actor)}",
+        ChangeExp change => $"Change EXP: {Target(change)} {Sign(change.Operation)}{Amount(change.Amount)}",
+        ChangeLevel change => $"Change level: {Target(change)} {Sign(change.Operation)}{Amount(change.Amount)}",
+        ChangeHp change => $"Change HP: {Target(change)} {Sign(change.Operation)}{Amount(change.Amount)}",
+        ChangeMp change => $"Change MP: {Target(change)} {Sign(change.Operation)}{Amount(change.Amount)}",
+        RecoverAll recover => $"Full recovery: {PartyMember(recover.Actor)}",
+        ChangeEquipment equip => $"Change equipment: {Actor(equip.Actor)}, {_db.Terms[equip.Slot]} = " +
+                                 (equip.Item == 0 ? "(nothing)" : Item(equip.Item)),
+        ChangeName name => $"Change name: {Actor(name.Actor)} → \"{name.Name}\"",
         _ => command.GetType().Name,
     };
+
+    private static string Sign(ChangeOperation operation) => operation == ChangeOperation.Add ? "+" : "-";
+
+    /// <summary>An amount: a number or a variable.</summary>
+    public string Amount(Operand amount) => amount.Kind == OperandKind.Variable
+        ? $"variable [{Variable(amount.Value)}]"
+        : Invariant($"{amount.Value:N0}");
+
+    private string Target(ActorAmountCommand change) => PartyMember(change.Actor);
+
+    /// <summary>An actor, or "the whole party" for 0.</summary>
+    public string PartyMember(int id) => id == PartyTarget.WholeParty ? "the whole party" : Actor(id);
+
+    /// <summary>"001: Alex", or a note if the actor is missing.</summary>
+    public string Actor(int id) => _db.Actor(id) is { } actor
+        ? Invariant($"{id:D3}: {actor.Name}")
+        : id < 0 ? "(removed actor)" : Invariant($"actor {id:D3} (missing)");
+
+    /// <summary>"003: Potion", or a note if the item is missing.</summary>
+    public string Item(int id) => _db.Item(id) is { } item
+        ? Invariant($"{id:D3}: {item.Name}")
+        : id < 0 ? "(removed item)" : Invariant($"item {id:D3} (missing)");
 
     public string Condition(EventCondition condition) => condition switch
     {
@@ -257,6 +293,9 @@ public sealed class CommandDescriber(SystemData system, IReadOnlyDictionary<stri
         VariableCondition v => $"variable [{Variable(v.Id)}] {ComparisonSymbol(v.Compare)} {Operand(v.Operand)}",
         SelfSwitchCondition s => $"self switch {s.Name} is {(s.On ? "ON" : "OFF")}",
         FacingCondition f => $"the player faces {Lower(f.Facing)}",
+        GoldCondition g => Invariant($"gold {(g.AtLeast ? "≥" : "≤")} {g.Amount:N0}"),
+        ItemCondition i => $"{Item(i.Item)} is {(i.Held ? "" : "not ")}carried",
+        ActorCondition a => $"{Actor(a.Actor)} is {(a.InParty ? "" : "not ")}in the party",
         _ => condition.GetType().Name,
     };
 
@@ -269,6 +308,11 @@ public sealed class CommandDescriber(SystemData system, IReadOnlyDictionary<stri
         OperandKind.PlayerY => "player Y",
         OperandKind.PlayerFacing => "player facing",
         OperandKind.MapIndex => "map index",
+        OperandKind.Gold => "gold",
+        OperandKind.ItemCount => $"number of {Item(operand.Value)}",
+        OperandKind.PartySize => "party size",
+        OperandKind.ActorLevel => $"level of {Actor(operand.Value)}",
+        OperandKind.ActorHp => $"HP of {Actor(operand.Value)}",
         _ => operand.Kind.ToString(),
     };
 

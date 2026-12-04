@@ -50,6 +50,7 @@ public sealed class CompiledAssets
     public required CompiledFont Font { get; init; }
     public required WindowSkin Window { get; init; }
     public required int TextSpeed { get; init; }
+    public required CompiledDatabase Database { get; init; }
     public required CompiledMap StartMap { get; init; }
     public required int StartX { get; init; }
     public required int StartY { get; init; }
@@ -207,17 +208,19 @@ public static class AssetCompiler
 
         // events: compiled once all map indices are known (teleport targets)
         var mapIndices = maps.ToDictionary(m => m.Key, m => m.Index, StringComparer.Ordinal);
+        var database = DatabaseCompiler.Compile(folder, font, errors);
+        var codes = MessageCodes.For(folder, font);
         var selfSlot = 0;
         foreach (var map in maps)
         {
-            map.Events = EventCompiler.Compile(folder, map.Key, map.Map, mapIndices, font, selfSlot, errors);
+            map.Events = EventCompiler.Compile(folder, map.Key, map.Map, mapIndices, font, selfSlot, errors, codes);
             selfSlot += map.Events?.EventCount ?? 0;
         }
         if (selfSlot > MaxEvents)
         {
             errors.Add($"The project has {selfSlot} events; at most {MaxEvents} are supported.");
         }
-        if (errors.Count > errorCount)
+        if (errors.Count > errorCount || database is null)
         {
             return null;
         }
@@ -267,6 +270,7 @@ public static class AssetCompiler
         blobs.Add(new AssetBlob("text_advances", font.Advances));
         blobs.Add(new AssetBlob("window_tiles", window.Tiles));
         blobs.Add(new AssetBlob("window_palette", PaletteBytes([window.Palette])));
+        blobs.AddRange(database.Blobs());
 
         return new CompiledAssets
         {
@@ -277,6 +281,7 @@ public static class AssetCompiler
             Font = font,
             Window = window,
             TextSpeed = text.Speed,
+            Database = database,
             StartMap = startMap,
             StartX = start.X,
             StartY = start.Y,
@@ -448,6 +453,7 @@ public static class AssetCompiler
         Line("");
         Line(".export AssetMapCount, AssetMapTable, AssetTilesetTable, AssetCharsetTable, AssetPlayerInfo, AssetStart, AssetText");
         Line(".export AssetVmCost, AssetAudio, AssetAudioUploads, AssetSongs, AssetSongAddress, AssetSystemSounds");
+        Line(".export AssetDatabase, AssetLevelTables");
         foreach (var group in placements.GroupBy(p => p.Bank).OrderBy(g => g.Key))
         {
             Line("");
@@ -554,6 +560,19 @@ public static class AssetCompiler
         }
         Line("AssetSystemSounds:              ; cursor, confirm, cancel ($FF = none)");
         Line("        .byte " + string.Join(", ", assets.SystemSounds.Select(n => Invariant($"${n:X2}"))));
+        var db = assets.Database;
+        Line("AssetDatabase:                  ; actors, items, counts, start gold, start party");
+        Line(db.ActorCount > 0 ? "        .faraddr Blob_db_actors" : "        .faraddr 0");
+        Line(db.ItemCount > 0 ? "        .faraddr Blob_db_items" : "        .faraddr 0");
+        Line(Invariant($"        .word {db.ActorCount}, {db.ItemCount}"));
+        Line(Invariant($"        .dword {db.StartGold}"));
+        Line("        .byte " + string.Join(", ", Enumerable.Range(0, DatabaseData.MaxPartySize)
+            .Select(i => (i < db.StartParty.Count ? db.StartParty[i] : 0).ToString(CultureInfo.InvariantCulture))));
+        Line("AssetLevelTables:               ; far address of each actor's level table");
+        for (var i = 0; i < db.Levels.Count; i++)
+        {
+            Line(Invariant($"        .faraddr Blob_{CompiledDatabase.LevelBlob(i)}"));
+        }
         Line("AssetVmCost:                    ; VmCosts.EngineTable (units of 16 master clocks)");
         var costs = VmCosts.EngineTable();
         Line("        .word " + string.Join(", ", Enumerable.Range(0, costs.Length / 2)

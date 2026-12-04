@@ -28,6 +28,7 @@
 .import Sound_Init, Sound_Update, Sound_MapMusic
 .importzp text_state, pl_moving
 .import Events_Init, Events_Load, Events_Update, Events_Busy
+.import Party_NewGame
 .exportzp req_map, req_x, req_y, req_facing, req_text, req_text_bank
 
 ; Logic_Main is declared global in core_api.inc
@@ -73,6 +74,7 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         stz req_text_bank
         jsr Map_Init
         jsr Events_Init
+        jsr Party_NewGame               ; party, items and gold of a new game
 
         ; --- player graphics ---
         A8

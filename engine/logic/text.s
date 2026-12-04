@@ -14,6 +14,10 @@
 ; - Message bytes (encoded by TextEncoder.cs): $20-$FF characters, $0A new
 ;   line, $0C new page (wait for A), $00 end (wait for A, close, then wait
 ;   until A and B are released so the press does not trigger anything else).
+; - Values (MessageCodes in TextEncoder.cs): $01 lo hi variable (id = lo & $7F
+;   | (hi - 1) << 7), $02 n actor name (n - 1, 0 = party leader), $03 gold.
+;   The value is written as text into text_insert, ended by CODE_RETURN, and
+;   typed from there; the build reserved its widest width in the line.
 ; - Choices: 2-4 one-line options with the skin's cursor drawn into the text
 ;   tiles; up/down move, A selects, B cancels if allowed. text_choice holds
 ;   the result once text_state is 0 again. The options are drawn like fast
@@ -30,8 +34,10 @@
 .include "macros.inc"
 .include "core_api.inc"
 .include "assets.inc"
+.include "party.inc"
 
 .import Sound_PlaySfx
+.import game_vars: far
 .export Text_Init, Text_Show, Text_Choices, Text_Update
 .exportzp text_state, text_choice
 .export text_tiles
@@ -50,8 +56,13 @@ CURSOR_TOP      = 4                     ; cursor rows within a line
 FAST_CHARS      = 4                     ; characters per frame when fast
 
 CODE_END        = $00
+CODE_VARIABLE   = $01
+CODE_NAME       = $02
+CODE_GOLD       = $03
 CODE_NEWLINE    = $0A
 CODE_PAGE       = $0C
+CODE_RETURN     = $1F                   ; end of an inserted value
+INSERT_SIZE     = 20
 
 VRAM_BG3_CHR    = $4000
 VRAM_BG3_MAP    = $4800
@@ -114,10 +125,15 @@ text_ccount:    .res 2
 text_ccancel:   .res 2                  ; $FF: B does nothing
 text_cursor:    .res 3                  ; cursor tile in the skin (ROM)
 
+.segment "BSS"
+text_saved:     .res 3                  ; message position while a value is typed
+text_number:    .res 4                  ; number being written
+
 .segment "BSS7E" : far
 text_tiles:     .res TEXT_BYTES
 text_map:       .res MAP_BYTES
 text_blank:     .res MAP_BYTES              ; stays zero (WRAM is cleared at reset)
+text_insert:    .res INSERT_SIZE            ; an inserted value as text
 
 .segment "RODATA"
 RowOffset:      .repeat TEXT_TILE_ROWS, i
@@ -507,7 +523,24 @@ RowTile:        .repeat TEXT_TILE_ROWS, i
         inc text_ptr
         cmp #$20
         bcs @glyph
+        cmp #CODE_RETURN
+        bne :+
+        lda text_saved                  ; the value is done: back to the message
+        sta text_ptr
+        A8
+        lda text_saved + 2
+        sta text_ptr + 2
+        A16
+        clc
+        rts
+:       cmp #CODE_GOLD + 1
+        bcs :+
         cmp #CODE_END
+        beq :+
+        jsr InsertValue
+        clc
+        rts
+:       cmp #CODE_END
         bne :+
         lda #STATE_END
         bra @stop
@@ -533,6 +566,162 @@ RowTile:        .repeat TEXT_TILE_ROWS, i
         clc
         rts
 .endproc
+
+; Write the value of code A (text_ptr after the code) into text_insert and
+; continue typing there; text_saved holds where the message goes on. AXY16.
+.proc InsertValue
+        .a16
+        .i16
+        ldx #0                          ; output position
+        cmp #CODE_GOLD
+        beq @gold
+        cmp #CODE_NAME
+        beq @name
+        lda [text_ptr]                  ; variable: lo, hi
+        inc text_ptr
+        inc text_ptr
+        sta text_tmp
+        and #$007F
+        sta text_number
+        lda text_tmp
+        xba
+        and #$00FF
+        dec a
+        asl a
+        asl a
+        asl a
+        asl a
+        asl a
+        asl a
+        asl a
+        ora text_number
+        asl a
+        tax
+        lda f:game_vars, x
+        ldx #0
+        stz text_number + 2
+        cmp #0
+        bpl :+
+        eor #$FFFF                      ; negative: "-" and the magnitude
+        inc a
+        sta text_number
+        A8
+        lda #'-'
+        sta f:text_insert
+        A16
+        inx
+        bra @number
+:       sta text_number
+        bra @number
+@gold:
+        lda f:game_gold
+        sta text_number
+        lda f:game_gold + 2
+        sta text_number + 2
+@number:
+        jsr WriteNumber
+        bra @done
+@name:
+        stz text_tmp                    ; output position
+        A8
+        lda [text_ptr]
+        A16
+        inc text_ptr
+        and #$00FF
+        dec a                           ; actor id, 0 = leader
+        bne :+
+        lda f:game_party
+        and #$00FF
+        beq @done                       ; no party: nothing
+:       dec a
+        asl a
+        asl a
+        asl a
+        asl a
+        asl a
+        asl a
+        tay                             ; state offset
+        A8
+:       tyx
+        lda f:game_actors + ACT_NAME, x
+        beq :+
+        ldx text_tmp
+        sta f:text_insert, x
+        inx
+        stx text_tmp
+        iny
+        bra :-
+:       A16
+        ldx text_tmp
+@done:
+        A8
+        lda #CODE_RETURN
+        sta f:text_insert, x
+        A16
+        lda text_ptr                    ; continue in the buffer
+        sta text_saved
+        A8
+        lda text_ptr + 2
+        sta text_saved + 2
+        lda #^text_insert
+        sta text_ptr + 2
+        A16
+        lda #.loword(text_insert)
+        sta text_ptr
+        rts
+.endproc
+
+; Decimal digits of text_number (unsigned, below 1,000,000) into text_insert
+; from X on, without leading zeros. Out: X after the last digit. AXY16.
+.proc WriteNumber
+        .a16
+        .i16
+        ldy #0                          ; power of ten (× 2)
+        stz text_tmp                    ; digits written
+@power:
+        lda #'0'
+        sta text_cnt
+@subtract:
+        lda text_number
+        sec
+        sbc PowersLow, y
+        sta text_tbits
+        lda text_number + 2
+        sbc PowersHigh, y
+        bcc @digit
+        sta text_number + 2
+        lda text_tbits
+        sta text_number
+        inc text_cnt
+        bra @subtract
+@digit:
+        lda text_cnt
+        cmp #'0'
+        bne @write
+        lda text_tmp
+        bne @write                      ; a zero after other digits
+        cpy #(POWERS - 1) * 2
+        bne @next                       ; a leading zero
+@write:
+        lda text_cnt
+        A8
+        sta f:text_insert, x
+        A16
+        inx
+        inc text_tmp
+@next:
+        iny
+        iny
+        cpy #POWERS * 2
+        bne @power
+        rts
+.endproc
+
+.segment "RODATA"
+PowersLow:      .word .loword(100000), .loword(10000), 1000, 100, 10, 1
+PowersHigh:     .word ^100000, 0, 0, 0, 0, 0
+POWERS          = 6
+.segment "CODE"
 
 ; Draw character A at (text_pen, text_line) into text_tiles. AXY16.
 .proc DrawGlyph

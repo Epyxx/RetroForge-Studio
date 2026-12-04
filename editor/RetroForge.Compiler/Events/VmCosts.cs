@@ -29,10 +29,16 @@ public static class VmCosts
     public const int BudgetClocks = BudgetUnits * ClocksPerUnit;
 
     // Offsets of the extra charges in the engine table (after the opcodes, see assets.inc).
-    public const int ExtraMultiplyOffset = 0x24;
-    public const int ExtraDivideOffset = 0x26;
-    public const int ExtraRandomOffset = 0x28;
-    public const int TableBytes = 0x2A;
+    public const int ExtraMultiplyOffset = 0x38;
+    public const int ExtraDivideOffset = 0x3A;
+    public const int ExtraRandomOffset = 0x3C;
+    public const int ExtraLevelOffset = 0x3E;
+    /// <summary>Extra for a command on the whole party: a word each for EXP, level, HP, MP and recovery.</summary>
+    public const int ExtraPartyOffset = 0x40;
+    public const int TableBytes = 0x4A;
+
+    /// <summary>Party size the model assumes for commands on the whole party (the largest).</summary>
+    public const int ModelPartySize = 4;
 
     /// <summary>
     /// Base cost per opcode in master clocks, measured in Mesen 2.1.1 (worst case of 40 clocks
@@ -59,7 +65,46 @@ public static class VmCosts
         [Op.PlayMusic] = 1136,        // a new song: the upload starts in Sound_Update
         [Op.FadeMusic] = 1696,
         [Op.PlaySound] = 1504,
+        [Op.Gold] = 1752,             // add, constant
+        [Op.Items] = 1852,            // add, constant
+        [Op.Party] = 1940,            // add (the actor is not yet in the party)
+        [Op.Exp] = 7894,              // one actor, add, constant; + ExtraLevelClocks per level step
+        [Op.Level] = 6402,            // one actor, add (any number of levels)
+        [Op.Hp] = 3736,               // one actor, add
+        [Op.Mp] = 3700,               // one actor, add
+        [Op.Recover] = 2494,          // one actor
+        [Op.Equip] = 1904,            // take an item off
+        [Op.Name] = 1444,             // + NameClocksPerChar per character
     };
+
+    /// <summary>
+    /// Extra cost of a command on the whole party (<see cref="ModelPartySize"/> members) over one
+    /// actor; the engine charges it when the target is the whole party.
+    /// </summary>
+    private static readonly Dictionary<byte, int> PartyClocks = new()
+    {
+        [Op.Exp] = 19794,             // + ExtraLevelClocks per level step of each member
+        [Op.Level] = 15638,
+        [Op.Hp] = 7742,
+        [Op.Mp] = 7634,
+        [Op.Recover] = 6122,
+    };
+
+    /// <summary>"Remove" instead of "add" for one actor (or gold, items, party), and in addition for the whole party.</summary>
+    private static readonly Dictionary<byte, (int One, int Party)> RemoveClocks = new()
+    {
+        [Op.Gold] = (-12, 0),
+        [Op.Items] = (-12, 0),
+        [Op.Party] = (-88, 0),
+        [Op.Exp] = (-1306, -4118),
+        [Op.Level] = (-252, -762),
+        [Op.Hp] = (-86, -258),
+        [Op.Mp] = (-52, -292),
+    };
+
+    public const int NameClocksPerChar = 152;
+    /// <summary>A variable instead of a constant amount.</summary>
+    public const int VariableAmountDeltaClocks = 10;
 
     /// <summary>"Stop music" queues a driver command instead of starting an upload.</summary>
     public const int StopMusicDeltaClocks = 352;
@@ -68,6 +113,13 @@ public static class VmCosts
     public const int ExtraMultiplyClocks = 2184;
     public const int ExtraDivideClocks = 4854;
     public const int ExtraRandomClocks = 5510;
+    /// <summary>
+    /// Charged by the engine per level an actor gains or loses through an EXP change (the search
+    /// for the level); measured as the difference between "EXP +80" (two levels) and "EXP +30"
+    /// (one level) for an actor with 30 EXP for level 2 and 20 more per level. The model of
+    /// <see cref="Clocks"/> assumes one level per actor.
+    /// </summary>
+    public const int ExtraLevelClocks = 1766;
 
     /// <summary>The engine's cost table (words in units, indexed by opcode, then the extras).</summary>
     public static byte[] EngineTable()
@@ -86,6 +138,11 @@ public static class VmCosts
         Put(ExtraMultiplyOffset, ExtraMultiplyClocks);
         Put(ExtraDivideOffset, ExtraDivideClocks);
         Put(ExtraRandomOffset, ExtraRandomClocks);
+        Put(ExtraLevelOffset, ExtraLevelClocks);
+        foreach (var (op, clocks) in PartyClocks)
+        {
+            Put(ExtraPartyOffset + op - Op.Exp, clocks);
+        }
         return table;
     }
 
@@ -116,6 +173,14 @@ public static class VmCosts
         {
             units += ChargedUnits(ExtraRandomClocks);
         }
+        if (op == Op.Exp)
+        {
+            units += Actors(blob[pc + 1]) * ChargedUnits(ExtraLevelClocks);     // one level step each (model)
+        }
+        if (op is >= Op.Exp and <= Op.Recover && blob[pc + 1] == Op.WholeParty)
+        {
+            units += ChargedUnits(PartyClocks[op]);
+        }
         return units;
     }
 
@@ -125,8 +190,17 @@ public static class VmCosts
     private static readonly int[] OperationDelta =                          // set, add, sub, mul, div, mod
         [0, 40, 40, ExtraMultiplyClocks, ExtraDivideClocks, ExtraDivideClocks];
     private static readonly int[] OperandDelta =                            // OperandCode
-        [0, 40, ExtraRandomClocks, -78, -78, -78, -78];
-    private static readonly int[] ConditionDelta = [0, 174, 466, 0, 98, -346]; // Cond
+        [0, 40, ExtraRandomClocks, -78, -78, -78, -78, 0, 70, -72, 176, 216];
+    private static readonly int[] ConditionDelta = [0, 174, 466, 0, 98, -346, -60, -66, -316, -182, 228, 362]; // Cond
+
+    /// <summary>The difference of "remove" (operation byte not 0) against "add".</summary>
+    private static int Remove(byte op, byte operation, bool party) =>
+        operation == 0 ? 0 : RemoveClocks[op].One + (party ? RemoveClocks[op].Party : 0);
+
+    private static int Amount(byte kind) => kind == AmountCode.Variable ? VariableAmountDeltaClocks : 0;
+
+    /// <summary>Actors a party command affects in the model: one, or <see cref="ModelPartySize"/> for the whole party.</summary>
+    private static int Actors(byte target) => target == Op.WholeParty ? ModelPartySize : 1;
 
     /// <summary>
     /// Model cost in master clocks of the instruction at <paramref name="pc"/>, from its
@@ -149,6 +223,34 @@ public static class VmCosts
                 break;
             case Op.PlayMusic when blob[pc + 1] == Op.StopMusic:
                 clocks += StopMusicDeltaClocks;
+                break;
+            case Op.Gold:
+                clocks += Remove(op, blob[pc + 1], false) + Amount(blob[pc + 2]);
+                break;
+            case Op.Items:
+                clocks += Remove(op, blob[pc + 2], false) + Amount(blob[pc + 3]);
+                break;
+            case Op.Party:
+                clocks += Remove(op, blob[pc + 2], false);
+                break;
+            case Op.Exp or Op.Level or Op.Hp or Op.Mp:
+            {
+                var party = blob[pc + 1] == Op.WholeParty;
+                clocks += (party ? PartyClocks[op] : 0) + Remove(op, blob[pc + 2], party) + Amount(blob[pc + 3]);
+                if (op == Op.Exp)
+                {
+                    clocks += Actors(blob[pc + 1]) * ExtraLevelClocks;
+                }
+                break;
+            }
+            case Op.Recover when blob[pc + 1] == Op.WholeParty:
+                clocks += PartyClocks[op];
+                break;
+            case Op.Name:
+                for (var i = pc + 2; i < blob.Length && blob[i] != 0; i++)
+                {
+                    clocks += NameClocksPerChar;
+                }
                 break;
             case Op.JumpIfNot:
                 var condition = blob[pc + 1];

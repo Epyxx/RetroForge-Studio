@@ -120,6 +120,16 @@ public enum MoveStep
 [JsonDerivedType(typeof(PlayMusic), "music")]
 [JsonDerivedType(typeof(FadeOutMusic), "fadeMusic")]
 [JsonDerivedType(typeof(PlaySound), "sound")]
+[JsonDerivedType(typeof(ChangeGold), "gold")]
+[JsonDerivedType(typeof(ChangeItems), "items")]
+[JsonDerivedType(typeof(ChangeParty), "party")]
+[JsonDerivedType(typeof(ChangeExp), "exp")]
+[JsonDerivedType(typeof(ChangeLevel), "level")]
+[JsonDerivedType(typeof(ChangeHp), "hp")]
+[JsonDerivedType(typeof(ChangeMp), "mp")]
+[JsonDerivedType(typeof(RecoverAll), "recover")]
+[JsonDerivedType(typeof(ChangeEquipment), "equip")]
+[JsonDerivedType(typeof(ChangeName), "name")]
 [JsonDerivedType(typeof(Comment), "comment")]
 public abstract class EventCommand;
 
@@ -208,6 +218,15 @@ public enum OperandKind
     PlayerY,
     PlayerFacing,
     MapIndex,
+    /// <summary>The party's gold (at most 32767 fits into a variable).</summary>
+    Gold,
+    /// <summary>How many of item <see cref="Operand.Value"/> the party carries.</summary>
+    ItemCount,
+    PartySize,
+    /// <summary>Level of actor <see cref="Operand.Value"/>.</summary>
+    ActorLevel,
+    /// <summary>HP of actor <see cref="Operand.Value"/>.</summary>
+    ActorHp,
 }
 
 /// <summary>A value: a constant, a variable (Value = id), a random number or a game value.</summary>
@@ -296,6 +315,102 @@ public sealed class PlaySound : EventCommand
     public string Sound { get; set; } = string.Empty;
 }
 
+// --- party and actors ---
+
+public enum ChangeOperation
+{
+    Add,
+    Remove,
+}
+
+/// <summary>Actor targets of the party commands.</summary>
+public static class PartyTarget
+{
+    /// <summary>Every member of the party at the time the command runs.</summary>
+    public const int WholeParty = 0;
+}
+
+/// <summary>Gives or takes gold (0-999,999).</summary>
+public sealed class ChangeGold : EventCommand
+{
+    public ChangeOperation Operation { get; set; }
+
+    /// <summary>A constant or a variable (negative values count as 0).</summary>
+    public Operand Amount { get; set; } = new() { Value = 100 };
+}
+
+/// <summary>Gives or takes items (at most 99 of each are carried).</summary>
+public sealed class ChangeItems : EventCommand
+{
+    /// <summary>Item id in the database.</summary>
+    public int Item { get; set; } = 1;
+
+    public ChangeOperation Operation { get; set; }
+
+    public Operand Amount { get; set; } = new() { Value = 1 };
+}
+
+/// <summary>An actor joins the party (if it has room) or leaves it.</summary>
+public sealed class ChangeParty : EventCommand
+{
+    public int Actor { get; set; } = 1;
+
+    public ChangeOperation Operation { get; set; }
+}
+
+/// <summary>A change of an actor's (or the whole party's) EXP, level, HP or MP.</summary>
+public abstract class ActorAmountCommand : EventCommand
+{
+    /// <summary>Actor id, or <see cref="PartyTarget.WholeParty"/>.</summary>
+    public int Actor { get; set; } = PartyTarget.WholeParty;
+
+    public ChangeOperation Operation { get; set; }
+
+    public Operand Amount { get; set; } = new() { Value = 1 };
+}
+
+/// <summary>Changes EXP; the level follows (up to the maximum level).</summary>
+public sealed class ChangeExp : ActorAmountCommand;
+
+/// <summary>Changes the level; EXP is set to the total of the new level.</summary>
+public sealed class ChangeLevel : ActorAmountCommand;
+
+/// <summary>Restores or takes HP (an actor keeps at least 1 HP).</summary>
+public sealed class ChangeHp : ActorAmountCommand;
+
+/// <summary>Restores or takes MP.</summary>
+public sealed class ChangeMp : ActorAmountCommand;
+
+/// <summary>Restores all HP and MP.</summary>
+public sealed class RecoverAll : EventCommand
+{
+    /// <summary>Actor id, or <see cref="PartyTarget.WholeParty"/>.</summary>
+    public int Actor { get; set; } = PartyTarget.WholeParty;
+}
+
+/// <summary>
+/// Equips an item (or nothing) in one slot of an actor. The item comes out of the inventory if
+/// it is there; the item taken off goes into the inventory. Items the actor cannot equip are
+/// refused by the build.
+/// </summary>
+public sealed class ChangeEquipment : EventCommand
+{
+    public int Actor { get; set; } = 1;
+
+    public EquipSlot Slot { get; set; }
+
+    /// <summary>Item id, or 0 to take the slot's item off.</summary>
+    public int Item { get; set; }
+}
+
+/// <summary>Gives an actor another name.</summary>
+public sealed class ChangeName : EventCommand
+{
+    public int Actor { get; set; } = 1;
+
+    public string Name { get; set; } = string.Empty;
+}
+
 /// <summary>A note in the command list; not compiled.</summary>
 public sealed class Comment : EventCommand
 {
@@ -309,6 +424,9 @@ public sealed class Comment : EventCommand
 [JsonDerivedType(typeof(VariableCondition), "variable")]
 [JsonDerivedType(typeof(SelfSwitchCondition), "selfSwitch")]
 [JsonDerivedType(typeof(FacingCondition), "facing")]
+[JsonDerivedType(typeof(GoldCondition), "gold")]
+[JsonDerivedType(typeof(ItemCondition), "item")]
+[JsonDerivedType(typeof(ActorCondition), "actor")]
 public abstract class EventCondition;
 
 public sealed class SwitchCondition : EventCondition
@@ -343,6 +461,30 @@ public sealed class SelfSwitchCondition : EventCondition
 public sealed class FacingCondition : EventCondition
 {
     public Facing Facing { get; set; } = Facing.Down;
+}
+
+/// <summary>The party has at least (or at most) an amount of gold.</summary>
+public sealed class GoldCondition : EventCondition
+{
+    public bool AtLeast { get; set; } = true;
+
+    public int Amount { get; set; }
+}
+
+/// <summary>The party carries (or does not carry) an item; equipped items do not count.</summary>
+public sealed class ItemCondition : EventCondition
+{
+    public int Item { get; set; } = 1;
+
+    public bool Held { get; set; } = true;
+}
+
+/// <summary>An actor is (or is not) in the party.</summary>
+public sealed class ActorCondition : EventCondition
+{
+    public int Actor { get; set; } = 1;
+
+    public bool InParty { get; set; } = true;
 }
 
 // --- system data ------------------------------------------------------------------------------

@@ -17,7 +17,7 @@
         <TextBox x:Name="FirstInput" Text="{Binding Text}" AcceptsReturn="True" TextWrapping="NoWrap" Height="132"
                  FontFamily="Cascadia Mono,Consolas,Menlo,monospace" />
         <TextBlock Classes="hint"
-                   Text="Lines wrap automatically and a new page starts after 4 lines. A line with only [page] starts a new page." />
+                   Text="Lines wrap automatically and a new page starts after 4 lines. A line with only [page] starts a new page. Values: \v[n] variable n, \n[n] name of actor n (0 = party leader), \g gold; the preview shows them as at the start of a new game." />
         <TextBlock Text="Preview" FontWeight="SemiBold" Margin="0,4,0,0" />
         <ScrollViewer MaxHeight="312" VerticalScrollBarVisibility="Auto">
           <ItemsControl ItemsSource="{Binding Pages}">
@@ -56,9 +56,11 @@
     <DataTemplate DataType="vm:OperandEditor">
       <StackPanel Spacing="6">
         <ComboBox ItemsSource="{Binding KindChoices}" SelectedItem="{Binding Kind}" Width="330" />
-        <NumericUpDown IsVisible="{Binding IsConstant}" Value="{Binding Value}" Minimum="-32768" Maximum="32767"
-                       Increment="1" FormatString="0" Width="170" HorizontalAlignment="Left" />
+        <NumericUpDown IsVisible="{Binding IsConstant}" Value="{Binding Value}" Minimum="{Binding ValueMinimum}"
+                       Maximum="{Binding ValueMaximum}" Increment="1" FormatString="0" Width="170" HorizontalAlignment="Left" />
         <ComboBox IsVisible="{Binding IsVariable}" ItemsSource="{Binding Variables}" SelectedItem="{Binding Variable}" Width="330" />
+        <ComboBox IsVisible="{Binding IsItem}" ItemsSource="{Binding Items}" SelectedItem="{Binding Item}" Width="330" />
+        <ComboBox IsVisible="{Binding IsActor}" ItemsSource="{Binding Actors}" SelectedItem="{Binding Actor}" Width="330" />
         <StackPanel IsVisible="{Binding IsRandom}" Orientation="Horizontal" Spacing="8">
           <TextBlock Text="from" VerticalAlignment="Center" />
           <NumericUpDown Value="{Binding Min}" Minimum="-32768" Maximum="32767" Increment="1" FormatString="0" Width="140" />
@@ -71,7 +73,7 @@
     <!-- Conditional branch -->
     <DataTemplate DataType="vm:IfEditorViewModel">
       <StackPanel Spacing="12">
-        <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="10">
+        <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
           <RadioButton Grid.Row="0" GroupName="condition" Content="Switch" IsChecked="{Binding IsSwitch}" />
           <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="8" IsEnabled="{Binding IsSwitch}">
             <ComboBox ItemsSource="{Binding Switches}" SelectedItem="{Binding Switch}" Width="270" />
@@ -95,6 +97,21 @@
           <RadioButton Grid.Row="3" GroupName="condition" Content="Player faces" IsChecked="{Binding IsFacing}" />
           <ComboBox Grid.Row="3" Grid.Column="1" ItemsSource="{Binding Facings}" SelectedItem="{Binding Facing}" Width="120"
                     IsEnabled="{Binding IsFacing}" />
+          <RadioButton Grid.Row="4" GroupName="condition" Content="Gold" IsChecked="{Binding IsGold}" />
+          <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" Spacing="8" IsEnabled="{Binding IsGold}">
+            <ComboBox ItemsSource="{Binding AtLeastList}" SelectedItem="{Binding GoldAtLeast}" Width="110" />
+            <NumericUpDown Value="{Binding Gold}" Minimum="0" Maximum="999999" Increment="10" FormatString="0" Width="170" />
+          </StackPanel>
+          <RadioButton Grid.Row="5" GroupName="condition" Content="Item" IsChecked="{Binding IsItem}" />
+          <StackPanel Grid.Row="5" Grid.Column="1" Orientation="Horizontal" Spacing="8" IsEnabled="{Binding IsItem}">
+            <ComboBox ItemsSource="{Binding Items}" SelectedItem="{Binding Item}" Width="230" />
+            <ComboBox ItemsSource="{Binding HeldList}" SelectedItem="{Binding Held}" Width="150" />
+          </StackPanel>
+          <RadioButton Grid.Row="6" GroupName="condition" Content="Actor" IsChecked="{Binding IsActor}" />
+          <StackPanel Grid.Row="6" Grid.Column="1" Orientation="Horizontal" Spacing="8" IsEnabled="{Binding IsActor}">
+            <ComboBox ItemsSource="{Binding Actors}" SelectedItem="{Binding Actor}" Width="200" />
+            <ComboBox ItemsSource="{Binding InPartyList}" SelectedItem="{Binding InParty}" Width="180" />
+          </StackPanel>
         </Grid>
         <CheckBox Content="Else branch (commands for when the condition does not hold)" IsChecked="{Binding HasElse}" />
       </StackPanel>
@@ -258,6 +275,88 @@
         <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Sounds}" SelectedItem="{Binding Sound}" />
         <TextBlock Classes="hint" Grid.Row="1" Grid.ColumnSpan="2"
                    Text="Sound effects play on voices 6 and 7; a new one replaces one of no higher priority." />
+      </Grid>
+    </DataTemplate>
+
+    <!-- Change gold -->
+    <DataTemplate DataType="vm:GoldEditorViewModel">
+      <Grid ColumnDefinitions="90,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
+        <TextBlock Classes="label" Text="Operation" />
+        <ComboBox Grid.Column="1" Width="200" ItemsSource="{Binding Operations}" SelectedItem="{Binding Operation}" />
+        <TextBlock Classes="label" Grid.Row="1" Text="Amount" VerticalAlignment="Top" Margin="0,6,0,0" />
+        <ContentControl Grid.Row="1" Grid.Column="1" Content="{Binding Amount}" />
+        <TextBlock Classes="hint" Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding Hint}" />
+      </Grid>
+    </DataTemplate>
+
+    <!-- Change items -->
+    <DataTemplate DataType="vm:ItemsEditorViewModel">
+      <Grid ColumnDefinitions="90,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
+        <TextBlock Classes="label" Text="Item" />
+        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Items}" SelectedItem="{Binding Item}" />
+        <TextBlock Classes="label" Grid.Row="1" Text="Operation" />
+        <ComboBox Grid.Row="1" Grid.Column="1" Width="200" ItemsSource="{Binding Operations}" SelectedItem="{Binding Operation}" />
+        <TextBlock Classes="label" Grid.Row="2" Text="Amount" VerticalAlignment="Top" Margin="0,6,0,0" />
+        <ContentControl Grid.Row="2" Grid.Column="1" Content="{Binding Amount}" />
+        <TextBlock Classes="hint" Grid.Row="3" Grid.ColumnSpan="2" Text="{Binding Hint}" />
+      </Grid>
+    </DataTemplate>
+
+    <!-- Change party -->
+    <DataTemplate DataType="vm:PartyEditorViewModel">
+      <Grid ColumnDefinitions="90,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
+        <TextBlock Classes="label" Text="Actor" />
+        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Actors}" SelectedItem="{Binding Actor}" />
+        <TextBlock Classes="label" Grid.Row="1" Text="" />
+        <ComboBox Grid.Row="1" Grid.Column="1" Width="220" ItemsSource="{Binding Operations}" SelectedItem="{Binding Operation}" />
+        <TextBlock Classes="hint" Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding Hint}" />
+      </Grid>
+    </DataTemplate>
+
+    <!-- Change EXP / level / HP / MP -->
+    <DataTemplate DataType="vm:ActorAmountEditorViewModel">
+      <Grid ColumnDefinitions="90,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
+        <TextBlock Classes="label" Text="Actor" />
+        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Targets}" SelectedItem="{Binding Target}" />
+        <TextBlock Classes="label" Grid.Row="1" Text="Operation" />
+        <ComboBox Grid.Row="1" Grid.Column="1" Width="200" ItemsSource="{Binding Operations}" SelectedItem="{Binding Operation}" />
+        <TextBlock Classes="label" Grid.Row="2" Text="Amount" VerticalAlignment="Top" Margin="0,6,0,0" />
+        <ContentControl Grid.Row="2" Grid.Column="1" Content="{Binding Amount}" />
+        <TextBlock Classes="hint" Grid.Row="3" Grid.ColumnSpan="2" Text="{Binding Hint}" />
+      </Grid>
+    </DataTemplate>
+
+    <!-- Full recovery -->
+    <DataTemplate DataType="vm:RecoverEditorViewModel">
+      <Grid ColumnDefinitions="90,*" RowDefinitions="Auto,Auto" RowSpacing="8">
+        <TextBlock Classes="label" Text="Actor" />
+        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Targets}" SelectedItem="{Binding Target}" />
+        <TextBlock Classes="hint" Grid.Row="1" Grid.ColumnSpan="2" Text="HP and MP go back to their maximum." />
+      </Grid>
+    </DataTemplate>
+
+    <!-- Change equipment -->
+    <DataTemplate DataType="vm:EquipmentEditorViewModel">
+      <Grid ColumnDefinitions="90,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
+        <TextBlock Classes="label" Text="Actor" />
+        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Actors}" SelectedItem="{Binding Actor}" />
+        <TextBlock Classes="label" Grid.Row="1" Text="Slot" />
+        <ComboBox Grid.Row="1" Grid.Column="1" Width="200" ItemsSource="{Binding Slots}" SelectedItem="{Binding Slot}" />
+        <TextBlock Classes="label" Grid.Row="2" Text="Item" />
+        <ComboBox Grid.Row="2" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding ItemChoices}" SelectedItem="{Binding Item}" />
+        <TextBlock Classes="hint" Grid.Row="3" Grid.ColumnSpan="2" Text="{Binding Hint}" />
+      </Grid>
+    </DataTemplate>
+
+    <!-- Change name -->
+    <DataTemplate DataType="vm:NameEditorViewModel">
+      <Grid ColumnDefinitions="90,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
+        <TextBlock Classes="label" Text="Actor" />
+        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Actors}" SelectedItem="{Binding Actor}" />
+        <TextBlock Classes="label" Grid.Row="1" Text="New name" />
+        <TextBox Grid.Row="1" Grid.Column="1" x:Name="FirstInput" Text="{Binding NewName}" MaxLength="16" />
+        <TextBlock Classes="hint" Grid.Row="2" Grid.ColumnSpan="2"
+                   Text="Messages show names with \n[1] (actor 1) or \n[0] (the party leader); their width is reserved for the longest name an actor can get." />
       </Grid>
     </DataTemplate>
 

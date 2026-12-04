@@ -47,6 +47,26 @@ public static class Op
     public const byte FadeMusic = 0x20;
     /// <summary>effect8.</summary>
     public const byte PlaySound = 0x22;
+    /// <summary>operation8 (0 add, 1 remove), amount.</summary>
+    public const byte Gold = 0x24;
+    /// <summary>item8, operation8, amount.</summary>
+    public const byte Items = 0x26;
+    /// <summary>actor8, operation8.</summary>
+    public const byte Party = 0x28;
+    /// <summary>actor8 (0 = whole party), operation8, amount.</summary>
+    public const byte Exp = 0x2A;
+    /// <summary>actor8, operation8, amount.</summary>
+    public const byte Level = 0x2C;
+    /// <summary>actor8, operation8, amount.</summary>
+    public const byte Hp = 0x2E;
+    /// <summary>actor8, operation8, amount.</summary>
+    public const byte Mp = 0x30;
+    /// <summary>actor8 (0 = whole party).</summary>
+    public const byte Recover = 0x32;
+    /// <summary>actor8, slot8, item8 (0 = take off).</summary>
+    public const byte Equip = 0x34;
+    /// <summary>actor8, name (Latin-1, $00-terminated).</summary>
+    public const byte Name = 0x36;
 
     public const byte TargetPlayer = 0xFF;
     public const byte TargetThis = 0xFE;
@@ -56,6 +76,17 @@ public static class Op
     public const byte KeepFacing = 0xFF;
     public const byte NoCancel = 0xFF;
     public const byte StopMusic = 0xFF;
+    public const byte WholeParty = 0;
+}
+
+/// <summary>
+/// Amounts of the party commands: kind8 (<see cref="Constant"/>: value24, unsigned;
+/// <see cref="Variable"/>: id16, negative values count as 0).
+/// </summary>
+public static class AmountCode
+{
+    public const byte Constant = 0;
+    public const byte Variable = 1;
 }
 
 /// <summary>Condition types after <see cref="Op.JumpIfNot"/>.</summary>
@@ -71,6 +102,16 @@ public static class Cond
     public const byte SelfOff = 4;
     /// <summary>facing8.</summary>
     public const byte Facing = 5;
+    /// <summary>value24: gold ≥ value.</summary>
+    public const byte GoldAtLeast = 6;
+    /// <summary>value24: gold ≤ value.</summary>
+    public const byte GoldAtMost = 7;
+    /// <summary>item8: carried at least once.</summary>
+    public const byte ItemHeld = 8;
+    public const byte ItemNotHeld = 9;
+    /// <summary>actor8.</summary>
+    public const byte InParty = 10;
+    public const byte NotInParty = 11;
 }
 
 /// <summary>Operand kinds: kind8, then value16 (constant), id16 (variable), min16 max16 (random) or nothing.</summary>
@@ -83,6 +124,14 @@ public static class OperandCode
     public const byte PlayerY = 4;
     public const byte PlayerFacing = 5;
     public const byte MapIndex = 6;
+    public const byte Gold = 7;
+    /// <summary>id16 (item).</summary>
+    public const byte ItemCount = 8;
+    public const byte PartySize = 9;
+    /// <summary>id16 (actor).</summary>
+    public const byte ActorLevel = 10;
+    /// <summary>id16 (actor).</summary>
+    public const byte ActorHp = 11;
 }
 
 /// <summary>
@@ -124,6 +173,7 @@ public static class EventDisassembler
     private static readonly string[] Operations = ["set", "add", "sub", "mul", "div", "mod"];
     private static readonly string[] Compares = ["==", "!=", "<", "<=", ">", ">="];
     private static readonly string[] Facings = ["down", "left", "right", "up"];
+    private static readonly string[] Slots = ["weapon", "shield", "helmet", "armor", "accessory"];
 
     public static string Disassemble(byte[] blob)
     {
@@ -273,6 +323,49 @@ public static class EventDisassembler
             case Op.PlaySound:
                 text = Inv($"sound {blob[pc++]}");
                 break;
+            case Op.Gold:
+            {
+                var operation = blob[pc++] == 0 ? "+" : "-";
+                text = $"gold {operation}{Amount(blob, ref pc)}";
+                break;
+            }
+            case Op.Items:
+            {
+                var item = blob[pc++];
+                var operation = blob[pc++] == 0 ? "+" : "-";
+                text = Inv($"items {item} {operation}{Amount(blob, ref pc)}");
+                break;
+            }
+            case Op.Party:
+            {
+                var actor = blob[pc++];
+                text = Inv($"party {(blob[pc++] == 0 ? "add" : "remove")} {actor}");
+                break;
+            }
+            case Op.Exp or Op.Level or Op.Hp or Op.Mp:
+            {
+                var actor = Actor(blob[pc++]);
+                var operation = blob[pc++] == 0 ? "+" : "-";
+                var what = op switch { Op.Exp => "exp", Op.Level => "level", Op.Hp => "hp", _ => "mp" };
+                text = $"{what} {actor} {operation}{Amount(blob, ref pc)}";
+                break;
+            }
+            case Op.Recover:
+                text = $"recover {Actor(blob[pc++])}";
+                break;
+            case Op.Equip:
+            {
+                var actor = blob[pc++];
+                var slot = Slots[blob[pc++]];
+                text = Inv($"equip {actor} {slot} {blob[pc++]}");
+                break;
+            }
+            case Op.Name:
+            {
+                var actor = blob[pc++];
+                text = Inv($"name {actor} \"{ReadString(blob, ref pc)}\"");
+                break;
+            }
             default:
                 throw new InvalidDataException($"Unknown opcode ${op:X2} at {at:X4}.");
         }
@@ -324,6 +417,18 @@ public static class EventDisassembler
                 return $"self {(char)('A' + blob[pc++])} off";
             case Cond.Facing:
                 return $"facing {Facings[blob[pc++]]}";
+            case Cond.GoldAtLeast:
+                return Inv($"gold >= {Read24(blob, ref pc)}");
+            case Cond.GoldAtMost:
+                return Inv($"gold <= {Read24(blob, ref pc)}");
+            case Cond.ItemHeld:
+                return Inv($"item {blob[pc++]} held");
+            case Cond.ItemNotHeld:
+                return Inv($"item {blob[pc++]} not held");
+            case Cond.InParty:
+                return Inv($"actor {blob[pc++]} in party");
+            case Cond.NotInParty:
+                return Inv($"actor {blob[pc++]} not in party");
             default:
                 throw new InvalidDataException($"Unknown condition {type}.");
         }
@@ -341,8 +446,33 @@ public static class EventDisassembler
             OperandCode.PlayerY => "player.y",
             OperandCode.PlayerFacing => "player.facing",
             OperandCode.MapIndex => "map",
+            OperandCode.Gold => "gold",
+            OperandCode.ItemCount => Inv($"items[{Read16(blob, ref pc)}]"),
+            OperandCode.PartySize => "party.size",
+            OperandCode.ActorLevel => Inv($"actor[{Read16(blob, ref pc)}].level"),
+            OperandCode.ActorHp => Inv($"actor[{Read16(blob, ref pc)}].hp"),
             _ => throw new InvalidDataException($"Unknown operand kind {kind}."),
         };
+    }
+
+    private static string Amount(byte[] blob, ref int pc)
+    {
+        var kind = blob[pc++];
+        return kind switch
+        {
+            AmountCode.Constant => Read24(blob, ref pc).ToString(CultureInfo.InvariantCulture),
+            AmountCode.Variable => Inv($"var[{Read16(blob, ref pc)}]"),
+            _ => throw new InvalidDataException($"Unknown amount kind {kind}."),
+        };
+    }
+
+    private static string Actor(byte actor) => actor == Op.WholeParty ? "party" : Inv($"{actor}");
+
+    private static int Read24(byte[] blob, ref int pc)
+    {
+        var value = blob[pc] | blob[pc + 1] << 8 | blob[pc + 2] << 16;
+        pc += 3;
+        return value;
     }
 
     private static string ReadString(byte[] blob, ref int pc)

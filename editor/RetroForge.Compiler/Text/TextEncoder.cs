@@ -6,10 +6,11 @@ using System.Text;
 namespace RetroForge.Compiler.Text;
 
 /// <summary>
-/// Message bytes for the engine: Latin-1 character codes $20-$7E and
-/// $A0-$FF, control codes <see cref="NewLine"/>, <see cref="NewPage"/> and <see cref="End"/>.
-/// The encoder wraps words to the window width and starts a new page after 4 lines, so the
-/// engine never has to measure text.
+/// Message bytes for the engine: Latin-1 character codes $20-$7E and $A0-$FF, control codes
+/// <see cref="NewLine"/>, <see cref="NewPage"/> and <see cref="End"/>, and the value codes of
+/// <see cref="MessageCodes"/>. The encoder wraps words to the window width and starts a new
+/// page after 4 lines, so the engine never has to measure text; inserted values get the width
+/// of their widest possible text.
 /// </summary>
 public static class TextEncoder
 {
@@ -20,28 +21,37 @@ public static class TextEncoder
     private static readonly Dictionary<char, string> Replacements = new()
     {
         ['‘'] = "'", ['’'] = "'", ['“'] = "\"", ['”'] = "\"", ['„'] = "\"",
-        ['–'] = "-", ['—'] = "-", ['…'] = "...", [' '] = " ", ['\t'] = " ",
+        ['–'] = "-", ['—'] = "-", ['…'] = "...", [' '] = " ", ['\t'] = " ",
     };
 
+    /// <summary>A character or an inserted value with its width.</summary>
+    private readonly record struct Token(byte[] Bytes, int Width, bool IsSpace);
+
     /// <summary>
-    /// Encodes <paramref name="text"/> (lines separated by \n, an explicit page break by \f).
-    /// Characters the font does not have are reported in <paramref name="errors"/> with
-    /// <paramref name="where"/> as context; the result is null then.
+    /// Encodes <paramref name="text"/> (lines separated by \n, an explicit page break by \f,
+    /// values as \v[n], \n[n] and \g). Characters the font does not have and wrong codes are
+    /// reported in <paramref name="errors"/> with <paramref name="where"/> as context; the
+    /// result is null then. Without <paramref name="codes"/> a message cannot insert values.
     /// </summary>
-    public static byte[]? Encode(string text, CompiledFont font, string where, ICollection<string> errors)
+    public static byte[]? Encode(string text, CompiledFont font, string where, ICollection<string> errors, MessageCodes? codes = null)
     {
         var normalized = new StringBuilder();
         foreach (var c in text.Replace("\r\n", "\n", StringComparison.Ordinal))
         {
             normalized.Append(Replacements.TryGetValue(c, out var r) ? r : c.ToString());
         }
-        var missing = normalized.ToString()
-            .Where(c => c is not ('\n' or '\f') && (c > 0xFF || !font.Has((byte)c)))
-            .Distinct()
+        var problems = new List<string>();
+        var missing = new List<char>();
+        var pages = normalized.ToString().Split('\f')
+            .Select(page => page.Split('\n').Select(line => Tokenize(line, font, codes, missing, problems)).ToList())
             .ToList();
         if (missing.Count > 0)
         {
-            errors.Add($"{where}: the font has no glyph for {string.Join(", ", missing.Select(c => $"'{c}' (U+{(int)c:X4})"))}.");
+            problems.Insert(0, $"the font has no glyph for {string.Join(", ", missing.Distinct().Select(c => $"'{c}' (U+{(int)c:X4})"))}");
+        }
+        if (problems.Count > 0)
+        {
+            errors.Add($"{where}: {string.Join("; ", problems)}.");
             return null;
         }
 
@@ -61,26 +71,24 @@ public static class TextEncoder
             }
         }
 
-        var pages = normalized.ToString().Split('\f');
-        for (var p = 0; p < pages.Length; p++)
+        for (var p = 0; p < pages.Count; p++)
         {
             if (p > 0)
             {
                 output.Add(NewPage);
                 lines = 0;
             }
-            var paragraphs = pages[p].Split('\n');
-            for (var i = 0; i < paragraphs.Length; i++)
+            for (var i = 0; i < pages[p].Count; i++)
             {
                 if (i > 0)
                 {
                     BreakLine();
                 }
                 var width = 0;
-                foreach (var word in SplitWords(paragraphs[i]))
+                foreach (var word in SplitWords(pages[p][i]))
                 {
-                    var isSpace = word == " ";
-                    var wordWidth = word.Sum(c => font.Advances[(byte)c]);
+                    var isSpace = word is [{ IsSpace: true }];
+                    var wordWidth = word.Sum(t => t.Width);
                     if (!isSpace && width > 0 && width + wordWidth > TextLayout.LineWidth)
                     {
                         // drop the trailing space of the line
@@ -95,16 +103,15 @@ public static class TextEncoder
                     {
                         continue;                   // no space at the start of a wrapped line
                     }
-                    foreach (var c in word)
+                    foreach (var token in word)
                     {
-                        var advance = font.Advances[(byte)c];
-                        if (width + advance > TextLayout.LineWidth)
+                        if (width > 0 && width + token.Width > TextLayout.LineWidth)
                         {
                             BreakLine();            // a word longer than a line
                             width = 0;
                         }
-                        output.Add((byte)c);
-                        width += advance;
+                        output.AddRange(token.Bytes);
+                        width += token.Width;
                     }
                 }
             }
@@ -113,29 +120,183 @@ public static class TextEncoder
         return [.. output];
     }
 
-    private static IEnumerable<string> SplitWords(string line)
+    /// <summary>One line as characters and value codes.</summary>
+    private static List<Token> Tokenize(string line, CompiledFont font, MessageCodes? codes, List<char> missing, List<string> problems)
     {
-        var word = new StringBuilder();
-        foreach (var c in line)
+        var tokens = new List<Token>();
+        for (var i = 0; i < line.Length; i++)
         {
-            if (c == ' ')
+            var c = line[i];
+            if (c == '\\' && i + 1 < line.Length && line[i + 1] != '\\')
             {
-                if (word.Length > 0)
+                var (token, length, problem) = Code(line, i, codes);
+                if (problem is not null)
                 {
-                    yield return word.ToString();
-                    word.Clear();
+                    problems.Add(problem);
                 }
-                yield return " ";
+                else
+                {
+                    tokens.Add(token);
+                }
+                i += length - 1;
+                continue;
+            }
+            if (c == '\\')
+            {
+                i++;                                // "\\" is one backslash
+            }
+            if (c > 0xFF || !font.Has((byte)c))
+            {
+                missing.Add(c);
+                continue;
+            }
+            tokens.Add(new Token([(byte)c], font.Advances[(byte)c], c == ' '));
+        }
+        return tokens;
+    }
+
+    /// <summary>The code at <paramref name="at"/> (a backslash): its token and length, or a problem.</summary>
+    private static (Token Token, int Length, string? Problem) Code(string line, int at, MessageCodes? codes)
+    {
+        var letter = char.ToLowerInvariant(line[at + 1]);
+        if (letter == 'g')
+        {
+            return codes is null
+                ? (default, 2, "\\g (gold) cannot be used here")
+                : (new Token([MessageCodes.Gold], codes.GoldWidth, false), 2, null);
+        }
+        if (letter is not ('v' or 'n'))
+        {
+            return (default, 2, $"unknown code \\{line[at + 1]} (use \\v[n], \\n[n], \\g or \\\\ for a backslash)");
+        }
+        var close = line.IndexOf(']', at);
+        if (at + 2 >= line.Length || line[at + 2] != '[' || close < 0 ||
+            !int.TryParse(line.AsSpan(at + 3, close - at - 3), System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out var id))
+        {
+            return (default, 2, $"\\{line[at + 1]} needs a number in brackets, e.g. \\{line[at + 1]}[1]");
+        }
+        var length = close - at + 1;
+        if (codes is null)
+        {
+            return (default, length, $"\\{line[at + 1]}[{id}] cannot be used here");
+        }
+        if (letter == 'v')
+        {
+            if (id is < 1 or > Core.Project.SystemData.MaxVariables)
+            {
+                return (default, length, FormattableString.Invariant($"\\v[{id}]: variable {id} does not exist (1-{Core.Project.SystemData.MaxVariables})"));
+            }
+            return (new Token(MessageCodes.VariableBytes(id), codes.VariableWidth, false), length, null);
+        }
+        if (id < 0 || id >= codes.NameWidths.Count)
+        {
+            return (default, length, FormattableString.Invariant($"\\n[{id}]: actor {id} does not exist (0 = party leader, 1-{codes.NameWidths.Count - 1})"));
+        }
+        return (new Token([MessageCodes.ActorName, (byte)(id + 1)], codes.NameWidths[id], false), length, null);
+    }
+
+    /// <summary>Splits at spaces; every space is a word of its own.</summary>
+    private static IEnumerable<List<Token>> SplitWords(List<Token> line)
+    {
+        var word = new List<Token>();
+        foreach (var token in line)
+        {
+            if (token.IsSpace)
+            {
+                if (word.Count > 0)
+                {
+                    yield return word;
+                    word = [];
+                }
+                yield return [token];
             }
             else
             {
-                word.Append(c);
+                word.Add(token);
             }
         }
-        if (word.Length > 0)
+        if (word.Count > 0)
         {
-            yield return word.ToString();
+            yield return word;
         }
+    }
+}
+
+/// <summary>
+/// Values a message can show (\v[n] variable, \n[n] actor name with 0 = party leader, \g gold)
+/// and the width the word wrap reserves for each: the widest text the value can have.
+/// </summary>
+public sealed class MessageCodes
+{
+    /// <summary>$01 lo hi: variable (lo | $80 and hi + 1, so no byte is $00).</summary>
+    public const byte Variable = 0x01;
+    /// <summary>$02 actor + 1 (1 = party leader).</summary>
+    public const byte ActorName = 0x02;
+    public const byte Gold = 0x03;
+
+    public MessageCodes(int variableWidth, int goldWidth, IReadOnlyList<int> nameWidths) =>
+        (VariableWidth, GoldWidth, NameWidths) = (variableWidth, goldWidth, nameWidths);
+
+    /// <summary>Width of "-" and five of the widest digit.</summary>
+    public int VariableWidth { get; }
+
+    /// <summary>Width of six of the widest digit (gold goes up to 999,999).</summary>
+    public int GoldWidth { get; }
+
+    /// <summary>Per actor id the widest name it can have (index 0: the party leader, any actor).</summary>
+    public IReadOnlyList<int> NameWidths { get; }
+
+    public static byte[] VariableBytes(int id) => [Variable, (byte)((id & 0x7F) | 0x80), (byte)((id >> 7) + 1)];
+
+    /// <summary>
+    /// The widths for a project: actor names come from the database and every
+    /// <see cref="Core.Project.ChangeName"/> command.
+    /// </summary>
+    public static MessageCodes For(Core.Project.ProjectFolder folder, CompiledFont font)
+    {
+        int Width(string text) => text.Sum(c => c <= 0xFF ? font.Advances[c] : 0);
+        var digit = "0123456789".Max(c => font.Advances[c]);
+        var actors = folder.Database.Actors;
+        var names = actors.Select(a => Width(a.Name)).ToArray();
+        foreach (var change in Core.Editing.AudioEditing.Commands(folder).OfType<Core.Project.ChangeName>())
+        {
+            if (change.Actor >= 1 && change.Actor <= names.Length)
+            {
+                names[change.Actor - 1] = Math.Max(names[change.Actor - 1], Width(change.Name));
+            }
+        }
+        return new MessageCodes(font.Advances['-'] + 5 * digit, 6 * digit, [names.DefaultIfEmpty(0).Max(), .. names]);
+    }
+
+    /// <summary>
+    /// The message with every value code replaced by its text (as the engine draws it), for
+    /// previews and tests.
+    /// </summary>
+    public static byte[] Expand(byte[] message, Func<int, string> variable, Func<int, string> actorName, Func<string> gold)
+    {
+        var output = new List<byte>();
+        for (var i = 0; i < message.Length; i++)
+        {
+            switch (message[i])
+            {
+                case Variable:
+                    output.AddRange(Encoding.Latin1.GetBytes(variable((message[i + 1] & 0x7F) | (message[i + 2] - 1) << 7)));
+                    i += 2;
+                    break;
+                case ActorName:
+                    output.AddRange(Encoding.Latin1.GetBytes(actorName(message[i + 1] - 1)));
+                    i++;
+                    break;
+                case Gold:
+                    output.AddRange(Encoding.Latin1.GetBytes(gold()));
+                    break;
+                default:
+                    output.Add(message[i]);
+                    break;
+            }
+        }
+        return [.. output];
     }
 }
 

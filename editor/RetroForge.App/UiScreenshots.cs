@@ -61,6 +61,7 @@ internal static class UiScreenshots
         editor.ShowSpriteLoad = false;
 
         var dialog = editor.EventEditor(guard, isNew: false)!;
+        AddSampleDatabase(dialog.Context.Folder);
         var eventWindow = new EventEditorWindow { DataContext = dialog };
         eventWindow.Show(main);
         await Task.Delay(500);
@@ -74,6 +75,10 @@ internal static class UiScreenshots
             var model = CommandEditors.For(command, dialog.Context)!;
             await Show(new CommandEditorWindow { DataContext = model }, eventWindow, folder, "command_" + command.GetType().Name.ToLowerInvariant());
         }
+        var partyIf = new IfCommand { Condition = new ItemCondition { Item = 5 } };
+        await Show(new CommandEditorWindow { DataContext = CommandEditors.For(partyIf, dialog.Context)! }, eventWindow, folder, "command_ifcommand_item");
+        var values = new ShowText { Text = @"\n[0] counts \g gold. Variable 1 is \v[1]; \n[2] nods." };
+        await Show(new CommandEditorWindow { DataContext = CommandEditors.For(values, dialog.Context)! }, eventWindow, folder, "command_showtext_values");
         var route = new MoveRouteEditorViewModel(dialog.Context, [MoveStep.Left, MoveStep.Left, MoveStep.Right, MoveStep.Right], null);
         await Show(new CommandEditorWindow { DataContext = route }, eventWindow, folder, "page_route");
         await Show(new CommandPickerWindow(), eventWindow, folder, "command_picker");
@@ -117,7 +122,6 @@ internal static class UiScreenshots
 
         if (vm.Database is { } database)
         {
-            AddSampleDatabase(dialog.Context.Folder);
             database.Refresh();
             main.FindControl<TabControl>("MainTabs")!.SelectedIndex = 3;
             main.Height = 1360;                         // the whole actor page, down to the level table
@@ -269,6 +273,13 @@ internal static class UiScreenshots
         new PlayMusic { Song = context.Folder.Songs.Keys.FirstOrDefault() },
         new FadeOutMusic { Seconds = 1.5 },
         new PlaySound { Sound = context.Folder.SoundEffects.Keys.FirstOrDefault() ?? string.Empty },
+        new ChangeGold { Amount = new Operand { Value = 250 } },
+        new ChangeItems { Item = 1, Amount = new Operand { Value = 3 } },
+        new ChangeParty { Actor = 2 },
+        new ChangeExp { Amount = new Operand { Kind = OperandKind.Variable, Value = 1 } },
+        new RecoverAll(),
+        new ChangeEquipment { Actor = 1, Slot = EquipSlot.Weapon, Item = 3 },
+        new ChangeName { Actor = 2, Name = "Mia the Brave" },
         new Comment { Text = "A note for the developer." },
     ];
 

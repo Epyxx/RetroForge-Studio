@@ -39,7 +39,7 @@ public sealed class EventEditorContext(ProjectFolder folder, string mapKey, Game
     /// <summary>Id of the event being edited (excluded from the target lists).</summary>
     public int CurrentEventId { get; set; }
 
-    public CommandDescriber Describer => new(folder.System, folder.Maps, map.Events);
+    public CommandDescriber Describer => new(folder.System, folder.Maps, map.Events, folder.Database);
 
     /// <summary>Message font and window colors for previews, or null if they cannot be loaded.</summary>
     public TextPreview? Text
@@ -60,6 +60,35 @@ public sealed class EventEditorContext(ProjectFolder folder, string mapKey, Game
 
     public List<Choice<int>> Variables(int include) =>
         Names(folder.System.Variables, SystemData.MaxVariables, include);
+
+    /// <summary>The database's items ("003: Potion"), plus <paramref name="include"/> if it is missing.</summary>
+    public List<Choice<int>> Items(int include)
+    {
+        var describer = Describer;
+        var ids = Enumerable.Range(1, folder.Database.Items.Count).ToList();
+        if (include != 0 && !ids.Contains(include) && ids.Count > 0)
+        {
+            ids.Add(include);
+        }
+        return [.. ids.Select(id => new Choice<int>(id, describer.Item(id)))];
+    }
+
+    /// <summary>The database's actors, optionally "The whole party" first.</summary>
+    public List<Choice<int>> Actors(int include, bool wholeParty)
+    {
+        var describer = Describer;
+        var ids = Enumerable.Range(1, folder.Database.Actors.Count).ToList();
+        if (include > 0 && !ids.Contains(include) && ids.Count > 0)
+        {
+            ids.Add(include);
+        }
+        List<Choice<int>> choices = [.. ids.Select(id => new Choice<int>(id, describer.Actor(id)))];
+        if (wholeParty)
+        {
+            choices.Insert(0, new Choice<int>(PartyTarget.WholeParty, "The whole party"));
+        }
+        return choices;
+    }
 
     /// <summary>"This event", optionally "Player", and the other events of the map.</summary>
     public List<Choice<int>> Targets(bool allowPlayer)
@@ -100,11 +129,13 @@ public sealed class TextPreview
 {
     private const int Margin = 4;
 
+    private readonly ProjectFolder _folder;
     private readonly CompiledFont _font;
     private readonly uint[] _colors;
 
-    private TextPreview(CompiledFont font, uint[] colors)
+    private TextPreview(ProjectFolder folder, CompiledFont font, uint[] colors)
     {
+        _folder = folder;
         _font = font;
         _colors = colors;
     }
@@ -121,7 +152,7 @@ public sealed class TextPreview
             var window = WindowSkin.Convert(Png.Load(folder.Resolve(folder.Project.Text.Window)), errors);
             if (font is not null && window is not null)
             {
-                return new TextPreview(font, [.. window.Palette.Select(c => SnesColor.ToArgb(c) | 0xFF000000u)]);
+                return new TextPreview(folder, font, [.. window.Palette.Select(c => SnesColor.ToArgb(c) | 0xFF000000u)]);
             }
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
@@ -136,7 +167,22 @@ public sealed class TextPreview
     }
 
     /// <summary>Encoded message, or null with the problems in <paramref name="errors"/>.</summary>
-    public byte[]? Encode(string text, List<string> errors) => TextEncoder.Encode(text, _font, "Message", errors);
+    public byte[]? Encode(string text, List<string> errors) =>
+        TextEncoder.Encode(text, _font, "Message", errors, MessageCodes.For(_folder, _font));
+
+    /// <summary>Whether the font has a glyph for a character.</summary>
+    public bool Has(char c) => c <= 0xFF && _font.Has((byte)c);
+
+    /// <summary>
+    /// The message with its values as at the start of a new game: variables 0, actor names
+    /// from the database, the start gold.
+    /// </summary>
+    public byte[] WithStartValues(byte[] message)
+    {
+        var db = _folder.Database;
+        string Name(int id) => (id == 0 ? db.StartParty.FirstOrDefault() : id) is var actor && db.Actor(actor) is { } a ? a.Name : string.Empty;
+        return MessageCodes.Expand(message, _ => "0", Name, () => db.StartGold.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
 
     /// <summary>Width in pixels of one line of text (for choices).</summary>
     public int Width(string text) => text.Sum(c => c <= 0xFF ? _font.Advances[(byte)c] : 0);
@@ -145,7 +191,7 @@ public sealed class TextPreview
     public List<WriteableBitmap> Render(byte[] message)
     {
         var bitmaps = new List<WriteableBitmap>();
-        foreach (var page in VwfRenderer.RenderPages(message, _font))
+        foreach (var page in VwfRenderer.RenderPages(WithStartValues(message), _font))
         {
             var pixels = new int[PageWidth * PageHeight];
             Array.Fill(pixels, unchecked((int)_colors[3]));
@@ -196,6 +242,16 @@ public enum CommandKind
     PlayMusic,
     FadeMusic,
     PlaySound,
+    Gold,
+    Items,
+    Party,
+    Exp,
+    Level,
+    Hp,
+    Mp,
+    Recover,
+    Equip,
+    Name,
 }
 
 public sealed record CommandEntry(CommandKind Kind, string Label, string Description);
@@ -203,7 +259,7 @@ public sealed record CommandEntry(CommandKind Kind, string Label, string Descrip
 public sealed record CommandGroup(string Title, IReadOnlyList<CommandEntry> Entries);
 
 /// <summary>The commands offered by the command picker and their defaults.</summary>
-public static class CommandCatalog
+public static partial class CommandCatalog
 {
     public static IReadOnlyList<CommandGroup> Groups { get; } =
     [
@@ -242,6 +298,22 @@ public static class CommandCatalog
             new(CommandKind.FadeMusic, "Fade out music", "Let the music fade away"),
             new(CommandKind.PlaySound, "Play sound effect", "A short sound on one of the two effect voices"),
         ]),
+        new("Party",
+        [
+            new(CommandKind.Party, "Change party", "An actor joins or leaves the party"),
+            new(CommandKind.Gold, "Change gold", "Give or take gold"),
+            new(CommandKind.Items, "Change items", "Give or take items"),
+            new(CommandKind.Equip, "Change equipment", "Equip an item or take one off"),
+            new(CommandKind.Name, "Change name", "Give an actor another name"),
+        ]),
+        new("Actors",
+        [
+            new(CommandKind.Exp, "Change EXP", "The level follows"),
+            new(CommandKind.Level, "Change level", "EXP follow the level"),
+            new(CommandKind.Hp, "Change HP", "Restore or take HP"),
+            new(CommandKind.Mp, "Change MP", "Restore or take MP"),
+            new(CommandKind.Recover, "Full recovery", "All HP and MP back"),
+        ]),
     ];
 
     public static EventCommand Create(CommandKind kind, EventEditorContext context)
@@ -273,8 +345,29 @@ public static class CommandCatalog
             CommandKind.PlayMusic => new PlayMusic { Song = context.Folder.Songs.Keys.FirstOrDefault() },
             CommandKind.FadeMusic => new FadeOutMusic(),
             CommandKind.PlaySound => new PlaySound { Sound = context.Folder.SoundEffects.Keys.FirstOrDefault() ?? string.Empty },
+            CommandKind.Gold => new ChangeGold(),
+            CommandKind.Items => new ChangeItems(),
+            CommandKind.Party => new ChangeParty(),
+            CommandKind.Exp => new ChangeExp { Amount = new Operand { Value = 100 } },
+            CommandKind.Level => new ChangeLevel(),
+            CommandKind.Hp => new ChangeHp { Amount = new Operand { Value = 50 } },
+            CommandKind.Mp => new ChangeMp { Amount = new Operand { Value = 10 } },
+            CommandKind.Recover => new RecoverAll(),
+            CommandKind.Equip => FirstEquipment(context),
+            CommandKind.Name => new ChangeName { Name = context.Folder.Database.Actor(1)?.Name ?? string.Empty },
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
+    }
+}
+
+public static partial class CommandCatalog
+{
+    /// <summary>Actor 1's weapon slot with the first weapon it can equip, if any.</summary>
+    private static ChangeEquipment FirstEquipment(EventEditorContext context)
+    {
+        var items = context.Folder.Database.Items;
+        var weapon = items.FindIndex(i => i.Slot == EquipSlot.Weapon && i.EquippableBy?.Contains(1) == true);
+        return new ChangeEquipment { Actor = 1, Slot = EquipSlot.Weapon, Item = weapon + 1 };
     }
 }
 
