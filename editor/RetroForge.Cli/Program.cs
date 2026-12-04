@@ -19,6 +19,7 @@ namespace RetroForge.Cli;
 ///   retroforge info &lt;rom.sfc&gt; [--map lorom|hirom|exhirom|sa1]
 ///   retroforge song &lt;file.rfproj&gt; &lt;song&gt; [--wav FILE] [--spc FILE] [--seconds N]
 ///   retroforge sound &lt;file.rfproj&gt; &lt;effect&gt; [--wav FILE] [--seconds N]
+///   retroforge import-midi &lt;file.rfproj&gt; &lt;file.mid&gt; [--name SONG] [--quantize TICKS] [--no-triplets] [--programs P=I,...] [--force]
 ///   retroforge check-opcodes
 /// </summary>
 public static class Program
@@ -41,6 +42,7 @@ public static class Program
                 "info" => Info(args),
                 "song" => Audio(args, song: true),
                 "sound" => Audio(args, song: false),
+                "import-midi" => ImportMidi(args),
                 "check-opcodes" => CheckOpcodes(),
                 _ => Unknown(args[0]),
             };
@@ -180,6 +182,54 @@ public static class Program
         return 0;
     }
 
+    /// <summary>Converts a MIDI file into an MML song of the project and prints the import report.</summary>
+    private static int ImportMidi(string[] args)
+    {
+        var path = RequireArgument(args, "project file");
+        var midiPath = args.Length >= 3 && !args[2].StartsWith("--", StringComparison.Ordinal)
+            ? args[2]
+            : throw new ArgumentException("Missing MIDI file.");
+        var folder = ProjectFolder.Load(path);
+        var key = ProjectFolder.Slug(Option(args, "--name") ?? Path.GetFileNameWithoutExtension(midiPath));
+        if (folder.Songs.ContainsKey(key) && Array.IndexOf(args, "--force") < 0)
+        {
+            throw new ArgumentException($"The song '{key}' exists already; use --force to replace it or --name for another name.");
+        }
+        var programs = new Dictionary<int, int>();
+        foreach (var pair in (Option(args, "--programs") ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var parts = pair.Split('=');
+            if (parts.Length != 2 || !int.TryParse(parts[0], CultureInfo.InvariantCulture, out var program) ||
+                !int.TryParse(parts[1], CultureInfo.InvariantCulture, out var instrument))
+            {
+                throw new ArgumentException($"--programs expects PROGRAM=INSTRUMENT pairs, not '{pair}'.");
+            }
+            programs[program] = instrument;
+        }
+        var options = new MidiImportOptions
+        {
+            Quantize = Option(args, "--quantize") is { } q ? int.Parse(q, CultureInfo.InvariantCulture) : 6,
+            Triplets = Array.IndexOf(args, "--no-triplets") < 0,
+            Programs = programs,
+            InstrumentNames = [.. folder.Audio.Instruments.Select(i => i.Name)],
+        };
+        var result = MidiImporter.Import(File.ReadAllBytes(midiPath), options);
+        foreach (var line in result.Report)
+        {
+            Console.WriteLine(line);
+        }
+        folder.Songs[key] = result.Mml;
+        folder.Save();
+        Console.WriteLine($"Wrote {ProjectFolder.SongFolder}/{key}{ProjectFolder.SongExtension}");
+        var errors = new List<string>();
+        SongBuilder.Compile(folder, errors);
+        foreach (var error in errors.Where(e => e.StartsWith($"{ProjectFolder.SongFolder}/{key}.", StringComparison.Ordinal)))
+        {
+            Console.WriteLine($"warning: {error}");
+        }
+        return 0;
+    }
+
     private static int CheckOpcodes()
     {
         var toolchain = Toolchain.Locate();
@@ -229,6 +279,9 @@ public static class Program
                                                          render a song (WAV), export it (SPC), check it
           retroforge sound <file.rfproj> <effect> [--wav FILE] [--seconds N]
                                                          render a sound effect (WAV)
+          retroforge import-midi <file.rfproj> <file.mid> [--name SONG] [--quantize TICKS] [--no-triplets]
+                                 [--programs P=I,...] [--force]
+                                                         convert a MIDI file into a song (data/songs)
           retroforge check-opcodes                       verify the opcode database against ca65
         """);
 }
