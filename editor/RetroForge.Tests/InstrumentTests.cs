@@ -18,8 +18,8 @@ public sealed class InstrumentTests
     /// </summary>
     internal static ProjectFolder ProjectWithInstruments(string root)
     {
-        var folder = ProjectTemplate.Create(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"),
-            Path.Combine(root, "Sound", "Sound.rfproj"), "Sound");
+        var folder = WithoutAudio(ProjectTemplate.Create(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"),
+            Path.Combine(root, "Sound", "Sound.rfproj"), "Sound"));
         var audio = Path.Combine(folder.Root, "assets", "audio");
         Directory.CreateDirectory(audio);
         File.WriteAllBytes(Path.Combine(audio, "tone.wav"), WavFile.Write([Sine(2000, 400, 32000)], 32000, 16, new SampleLoop(800, 1280), unityNote: 69));
@@ -41,6 +41,26 @@ public sealed class InstrumentTests
         };
         folder.Save();
         return ProjectFolder.Load(folder.ProjectFile);
+    }
+
+    /// <summary>
+    /// Takes the starter's sound out of a copy: instruments, songs, sound effects, map music and
+    /// the sound commands of its events (all at the top of event pages).
+    /// </summary>
+    internal static ProjectFolder WithoutAudio(ProjectFolder folder)
+    {
+        folder.Audio = new AudioData();
+        folder.Songs.Clear();
+        folder.SoundEffects.Clear();
+        foreach (var map in folder.Maps.Values)
+        {
+            map.Music = new MapMusic();
+            foreach (var page in map.Events.SelectMany(e => e.Pages))
+            {
+                page.Commands.RemoveAll(c => c is PlaySound);
+            }
+        }
+        return folder;
     }
 
     private static ProjectFolder EmptyProject(string root, params Instrument[] instruments)
@@ -69,9 +89,9 @@ public sealed class InstrumentTests
         Assert.Contains("\"mode\": \"gain\"", json, StringComparison.Ordinal);
         Assert.Contains("\"loop\": \"fromFile\"", json, StringComparison.Ordinal);
 
-        var plain = ProjectTemplate.Create(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"),
-            Path.Combine(TestPaths.NewWorkDirectory("audio-json-none"), "P", "P.rfproj"), "P");
-        Assert.False(File.Exists(Path.Combine(plain.Root, ProjectFolder.AudioFile)));
+        var plain = new ProjectFolder(Path.Combine(TestPaths.NewWorkDirectory("audio-json-none"), "P.rfproj"), new RfProject());
+        plain.Save();
+        Assert.False(File.Exists(Path.Combine(plain.Root, ProjectFolder.AudioFile)));               // no sound, no audio.json
     }
 
     // --- instrument compiler ---

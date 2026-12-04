@@ -9,15 +9,16 @@ place events, fill the database, compose music, and press *Build*. The result is
 in emulators, on flash carts and on real cartridges. Developers who want more control can drop
 down to 65816 assembly at any time.
 
-> **Status:** Phase 2 (events and text) complete – the editor has a map editor (tileset palette,
-> two layers, drawing tools, walls and "above" flags, start position, several maps, undo/redo)
-> and an RPG-Maker-style event editor (pages with conditions, graphics, triggers and movement;
+> **Status:** Phase 3 (sound) complete – the editor has a map editor (tileset palette,
+> two layers, drawing tools, walls and "above" flags, start position, several maps, undo/redo),
+> an RPG-Maker-style event editor (pages with conditions, graphics, triggers and movement;
 > messages with a live preview, choices, switches and variables, branches, loops, teleports,
-> move routes). The map panel shows the estimated CPU time per frame and a sprites-per-line
-> heatmap. *Build* turns the project into a ROM; the starter template contains a short 3-map
-> adventure that a headless Mesen 2 test plays through at 60 fps. Sound is in progress (own
-> SPC700 driver and assembler, WAV→BRR encoder, instruments, MML songs); battles and menus
-> follow in the next phases.
+> move routes, music and sound effects) and an audio editor (WAV instruments with an encoder
+> report and envelope curve, MML songs and sound effects with live errors and preview, MIDI
+> import, WAV/SPC export, ARAM map). The map panel shows the estimated CPU time per frame and a
+> sprites-per-line heatmap. *Build* turns the project into a ROM; the starter template contains
+> a short 3-map adventure with its own music and sound effects that a headless Mesen 2 test
+> plays through at 60 fps. Battles and menus follow in the next phases.
 
 ## Getting started (developers)
 

@@ -31,6 +31,9 @@ public sealed class UndoStack
     public string? UndoDescription => CanUndo ? _edits[_position - 1].Description : null;
     public string? RedoDescription => CanRedo ? _edits[_position].Description : null;
 
+    /// <summary>The edit that Undo would revert (edits may update themselves while they are on top).</summary>
+    public IEdit? Top => CanUndo ? _edits[_position - 1] : null;
+
     /// <summary>Records an edit that has already been applied.</summary>
     public void Push(IEdit edit)
     {

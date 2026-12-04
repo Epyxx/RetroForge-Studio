@@ -1,0 +1,5 @@
+; a heavy door: a low thud and a dull scrape
+#priority 6
+#tempo 120
+#1 @Kick v112 o3 l16 g c8
+#2 @Snare v64 o2 l16 r c8

@@ -5,8 +5,11 @@
 -- talk to Mia, find the locked gate, visit Bram (choice: yes), open his chest, pass the gate,
 -- take the crystal from the cave chest, return and talk to Mia again. Checks switches,
 -- variables, teleports, NPC routes and that no frame lagged. Prints "SCREENSHOT<n> <hex>"
--- at a few points (the test saves them as PNG files).
--- Double-brace symbol placeholders are replaced with addresses from the ld65 debug file.
+-- at a few points (the test saves them as PNG files), "SONG <name> <frame>" whenever the
+-- song in ARAM that plays changes ("-" while none plays) and "SFX <name> <frame>" for every
+-- sound effect the driver is asked to start.
+-- Double-brace symbol placeholders are replaced with addresses from the ld65 debug file;
+-- EXPECTED (prepended by the test) holds driver addresses and the songs and effects.
 
 local SYM = {
   pl_x = {{pl_x}}, pl_y = {{pl_y}}, pl_moving = {{pl_moving}}, pl_facing = {{pl_facing}},
@@ -68,8 +71,36 @@ local plan = {
 }
 
 local step, stepFrames, frames, buttons = 1, 0, 0, {}
+
+-- sound: the song that plays (compared with the images the build uploads) and started effects
+local aram = emu.memType.spcRam
+local function songIs(bytes, count)
+  for i = 1, math.min(count, #bytes) do
+    if emu.read(EXPECTED.songAt + i - 1, aram) ~= bytes[i] then return false end
+  end
+  return true
+end
+local song = nil
+local function watchSong()
+  local now = "-"
+  if emu.read(EXPECTED.playing, aram) ~= 0 then
+    for name, bytes in pairs(EXPECTED.songs) do
+      if songIs(bytes, 32) then now = name end
+    end
+  end
+  if now ~= song then
+    song = now
+    local whole = now == "-" or songIs(EXPECTED.songs[now], #EXPECTED.songs[now])
+    print(string.format("SONG %s %d%s", now, frames, whole and "" or " (differs from the build)"))
+  end
+end
+emu.addMemoryCallback(function()
+  local number = emu.read(EXPECTED.tmp, aram)
+  print(string.format("SFX %s %d", EXPECTED.effects[number + 1] or tostring(number), frames))
+end, emu.callbackType.exec, EXPECTED.sfxNumber, EXPECTED.sfxNumber, emu.cpuType.spc, emu.memType.spcMemory)
 local ss = {}                            -- state of the current step
 local lastLag, lagFrames, stuck, lastPos = 0, 0, 0, nil
+local finished = false                   -- emu.stop can let one more frame end: report only once
 tomMoved = false
 
 emu.addEventCallback(function() emu.setInput(buttons, 0) end, emu.eventType.inputPolled)
@@ -97,6 +128,7 @@ local function walk(x, y)
 end
 
 emu.addEventCallback(function()
+  if finished then return end
   frames = frames + 1
   if rd(SYM.nmi_ready) == 0 and frames < 10 then return end
   -- lag frames outside map changes (a map load resets the counter)
@@ -104,11 +136,13 @@ emu.addEventCallback(function()
   if rw(SYM.req_map) == 0xFFFF and lag > lastLag then lagFrames = lagFrames + (lag - lastLag) end
   lastLag = lag
   if rw(SYM.map) == 0 and rw(SYM.ev_x + 2) ~= 36 then tomMoved = true end
+  watchSong()
 
   local s = plan[step]
   if s == nil then
     check(lagFrames == 0, string.format("no lag frames (%d)", lagFrames))
     print(string.format("RESULT %s (%d failures, %d frames)", failures == 0 and "OK" or "FAILED", failures, frames))
+    finished = true
     emu.stop(failures == 0 and 0 or 1)
     return
   end
@@ -175,6 +209,7 @@ emu.addEventCallback(function()
     print(string.format("FAIL timeout at step %d (%s): text state %d, interpreter state %d, map %d at (%d,%d)",
       step, kind, rw(SYM.text), rw(SYM.ctx + CTX_STATE), rw(SYM.map), rw(SYM.pl_x), rw(SYM.pl_y)))
     print("RESULT FAILED")
+    finished = true
     emu.stop(1)
   end
 end, emu.eventType.endFrame)

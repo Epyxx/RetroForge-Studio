@@ -153,7 +153,7 @@
     </Border>
 
     <Grid RowDefinitions="*,5,150">
-      <TabControl Grid.Row="0" Padding="0">
+      <TabControl Grid.Row="0" Padding="0" x:Name="MainTabs">
         <TabItem Header="Map">
           <Grid ColumnDefinitions="300,5,*">
             <DockPanel Grid.Column="0" Margin="12,0,8,8" IsEnabled="{Binding HasProject}">
@@ -290,6 +290,250 @@
               </ItemsControl>
             </StackPanel>
           </ScrollViewer>
+        </TabItem>
+
+        <TabItem Header="Audio">
+          <Grid ColumnDefinitions="260,5,*" IsEnabled="{Binding HasProject}">
+            <ScrollViewer Grid.Column="0" Padding="12,0,8,8">
+              <StackPanel>
+                <Button Content="Sound settings" Command="{Binding Audio.SettingsCommand}" Margin="0,8,0,0"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                        ToolTip.Tip="Echo memory and the sounds of menus and messages" />
+                <TextBlock Classes="section" Text="Instruments" />
+                <ListBox Classes="maps" ItemsSource="{Binding Audio.Instruments}" MaxHeight="190"
+                         SelectedIndex="{Binding Audio.SelectedInstrument, FallbackValue=-1}" />
+                <UniformGrid Columns="3" Margin="0,6,0,0">
+                  <Button Content="Add…" Command="{Binding Audio.AddInstrumentCommand}" Classes="small"
+                          ToolTip.Tip="Import a WAV file as a new instrument" />
+                  <Button Content="Replace…" Command="{Binding Audio.ReplaceSampleCommand}" Classes="small"
+                          ToolTip.Tip="Replace the sample of the selected instrument" />
+                  <Button Content="Remove" Command="{Binding Audio.RemoveInstrumentCommand}" Classes="small"
+                          ToolTip.Tip="Remove the selected instrument (songs refer to instruments by position)" />
+                </UniformGrid>
+                <TextBlock Classes="section" Text="Songs" />
+                <ListBox Classes="maps" ItemsSource="{Binding Audio.Songs}" MaxHeight="190"
+                         SelectedItem="{Binding Audio.SelectedSong}" />
+                <UniformGrid Columns="3" Margin="0,6,0,0">
+                  <Button Content="New" Command="{Binding Audio.AddSongCommand}" Classes="small"
+                          ToolTip.Tip="Add a new song" />
+                  <Button Content="MIDI…" Command="{Binding Audio.ImportMidiCommand}" Classes="small"
+                          ToolTip.Tip="Import a standard MIDI file as a new song" />
+                  <Button Content="Remove" Command="{Binding Audio.RemoveSongCommand}" Classes="small"
+                          ToolTip.Tip="Remove the selected song" />
+                </UniformGrid>
+                <TextBlock Classes="section" Text="Sound effects" />
+                <ListBox Classes="maps" ItemsSource="{Binding Audio.Effects}" MaxHeight="190"
+                         SelectedItem="{Binding Audio.SelectedEffect}" />
+                <UniformGrid Columns="2" Margin="0,6,0,0">
+                  <Button Content="New" Command="{Binding Audio.AddEffectCommand}" Classes="small"
+                          ToolTip.Tip="Add a new sound effect" />
+                  <Button Content="Remove" Command="{Binding Audio.RemoveEffectCommand}" Classes="small"
+                          ToolTip.Tip="Remove the selected sound effect" />
+                </UniformGrid>
+              </StackPanel>
+            </ScrollViewer>
+            <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="#22FFFFFF" />
+            <DockPanel Grid.Column="2" Margin="12,0,12,8">
+              <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                <TextBlock Classes="section" Text="ARAM (64 KB)" Margin="0,4,0,6" />
+                <Border HorizontalAlignment="Left" BorderThickness="1" BorderBrush="#55FFFFFF" Background="#16161C">
+                  <ItemsControl ItemsSource="{Binding Audio.AramSegments}" Height="20">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal" />
+                      </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:AramSegment">
+                        <Border Width="{Binding Width}" Background="{Binding Color}" ToolTip.Tip="{Binding Tip}" />
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </Border>
+                <TextBlock Classes="hint" Margin="0,4,0,0" Text="{Binding Audio.AramInfo}" TextWrapping="Wrap" />
+                <TextBlock Classes="warning" Margin="0,4,0,0" Text="{Binding Audio.Problems}" TextWrapping="Wrap"
+                           IsVisible="{Binding Audio.HasProblems, FallbackValue=False}" />
+              </StackPanel>
+
+              <Panel>
+                <!-- Sound settings -->
+                <ScrollViewer IsVisible="{Binding Audio.IsSettings, FallbackValue=False}">
+                  <StackPanel MaxWidth="520" HorizontalAlignment="Left">
+                    <TextBlock Classes="section" Text="Echo" />
+                    <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto" RowSpacing="6">
+                      <TextBlock Classes="label" Text="Echo memory" />
+                      <NumericUpDown Grid.Column="1" Minimum="0" Maximum="15" Increment="1" FormatString="0"
+                                     Value="{Binding Audio.EchoDelay}"
+                                     ToolTip.Tip="Longest echo delay a song may use, in steps of 16 ms; each step reserves 2 KB of ARAM" />
+                      <TextBlock Grid.Row="1" Grid.Column="1" Classes="hint" Text="{Binding Audio.EchoInfo}" />
+                    </Grid>
+                    <TextBlock Classes="section" Text="System sounds" />
+                    <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="6">
+                      <TextBlock Classes="label" Grid.Row="0" Text="Cursor" />
+                      <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Stretch"
+                                ItemsSource="{Binding Audio.SoundChoices}" SelectedItem="{Binding Audio.CursorSound}" />
+                      <TextBlock Classes="label" Grid.Row="1" Text="Confirm" />
+                      <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch"
+                                ItemsSource="{Binding Audio.SoundChoices}" SelectedItem="{Binding Audio.ConfirmSound}" />
+                      <TextBlock Classes="label" Grid.Row="2" Text="Cancel" />
+                      <ComboBox Grid.Row="2" Grid.Column="1" HorizontalAlignment="Stretch"
+                                ItemsSource="{Binding Audio.SoundChoices}" SelectedItem="{Binding Audio.CancelSound}" />
+                    </Grid>
+                    <TextBlock Classes="hint" Margin="0,10,0,0" TextWrapping="Wrap"
+                               Text="Instruments are WAV files converted to the S-DSP's BRR format. Songs and sound effects are written in MML; a map plays its song through Map &gt; Edit…, events through the Play music and Play sound commands." />
+                  </StackPanel>
+                </ScrollViewer>
+
+                <!-- Instrument -->
+                <ScrollViewer IsVisible="{Binding Audio.IsInstrument, FallbackValue=False}">
+                  <StackPanel MaxWidth="760" HorizontalAlignment="Left">
+                    <TextBlock Classes="section" Text="Instrument" />
+                    <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
+                      <TextBlock Classes="label" Grid.Row="0" Text="Name" />
+                      <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding Audio.InstrumentName}" />
+                      <TextBlock Classes="label" Grid.Row="1" Text="Sample" />
+                      <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Audio.SamplePath}" VerticalAlignment="Center" />
+                      <TextBlock Classes="label" Grid.Row="2" Text="Root note" />
+                      <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="10">
+                        <CheckBox Content="From file" IsChecked="{Binding Audio.RootFromFile}"
+                                  ToolTip.Tip="Take the root note from the WAV file's sampler chunk (or 60)" />
+                        <NumericUpDown Minimum="0" Maximum="127" Increment="1" FormatString="0" Width="130"
+                                       Value="{Binding Audio.RootNote}" IsEnabled="{Binding !Audio.RootFromFile}"
+                                       ToolTip.Tip="MIDI note at which the sample sounds at its recorded pitch (60 = middle C)" />
+                      </StackPanel>
+                      <TextBlock Classes="label" Grid.Row="3" Text="Fine tuning" />
+                      <NumericUpDown Grid.Row="3" Grid.Column="1" Minimum="-100" Maximum="100" Increment="1" FormatString="0"
+                                     Width="130" HorizontalAlignment="Left" Value="{Binding Audio.FineTune}"
+                                     ToolTip.Tip="Cents (-100 .. 100)" />
+                      <TextBlock Classes="label" Grid.Row="4" Text="Volume" />
+                      <NumericUpDown Grid.Row="4" Grid.Column="1" Minimum="0" Maximum="127" Increment="1" FormatString="0"
+                                     Width="130" HorizontalAlignment="Left" Value="{Binding Audio.Volume}" />
+                    </Grid>
+
+                    <TextBlock Classes="section" Text="Envelope" />
+                    <Grid ColumnDefinitions="Auto,*">
+                      <Grid ColumnDefinitions="130,140" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
+                        <TextBlock Classes="label" Grid.Row="0" Text="Mode" />
+                        <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Stretch"
+                                  ItemsSource="{Binding Audio.EnvelopeModes}" SelectedItem="{Binding Audio.EnvelopeChoice}" />
+                        <TextBlock Classes="label" Grid.Row="1" Text="Attack" IsVisible="{Binding Audio.IsAdsr}" />
+                        <NumericUpDown Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="15" Increment="1" FormatString="0"
+                                       Value="{Binding Audio.Attack}" IsVisible="{Binding Audio.IsAdsr}"
+                                       ToolTip.Tip="0 = 4.1 s … 15 = immediate" />
+                        <TextBlock Classes="label" Grid.Row="2" Text="Decay" IsVisible="{Binding Audio.IsAdsr}" />
+                        <NumericUpDown Grid.Row="2" Grid.Column="1" Minimum="0" Maximum="7" Increment="1" FormatString="0"
+                                       Value="{Binding Audio.Decay}" IsVisible="{Binding Audio.IsAdsr}"
+                                       ToolTip.Tip="0 = 1.2 s … 7 = 37 ms" />
+                        <TextBlock Classes="label" Grid.Row="3" Text="Sustain level" IsVisible="{Binding Audio.IsAdsr}" />
+                        <NumericUpDown Grid.Row="3" Grid.Column="1" Minimum="0" Maximum="7" Increment="1" FormatString="0"
+                                       Value="{Binding Audio.SustainLevel}" IsVisible="{Binding Audio.IsAdsr}"
+                                       ToolTip.Tip="Level where the decay ends: (n+1)/8" />
+                        <TextBlock Classes="label" Grid.Row="4" Text="Sustain rate" IsVisible="{Binding Audio.IsAdsr}" />
+                        <NumericUpDown Grid.Row="4" Grid.Column="1" Minimum="0" Maximum="31" Increment="1" FormatString="0"
+                                       Value="{Binding Audio.SustainRate}" IsVisible="{Binding Audio.IsAdsr}"
+                                       ToolTip.Tip="Fade while the note is held: 0 = never … 31 = fastest" />
+                        <TextBlock Classes="label" Grid.Row="1" Text="GAIN mode" IsVisible="{Binding Audio.IsGain}" />
+                        <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" IsVisible="{Binding Audio.IsGain}"
+                                  ItemsSource="{Binding Audio.GainModes}" SelectedItem="{Binding Audio.GainChoice}" />
+                        <TextBlock Classes="label" Grid.Row="2" Text="GAIN value" IsVisible="{Binding Audio.IsGain}" />
+                        <NumericUpDown Grid.Row="2" Grid.Column="1" Minimum="0" Maximum="{Binding Audio.GainMax}" Increment="1"
+                                       FormatString="0" Value="{Binding Audio.GainValue}" IsVisible="{Binding Audio.IsGain}"
+                                       ToolTip.Tip="Level (Direct, 0-127) or rate (0-31)" />
+                      </Grid>
+                      <Border Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Top" HorizontalAlignment="Left"
+                              Background="#16161C" BorderBrush="#55FFFFFF" BorderThickness="1"
+                              ToolTip.Tip="Level over 2.5 s; the dashed line is the key-off after 1.5 s">
+                        <Canvas Width="360" Height="90">
+                          <Line StartPoint="216,0" EndPoint="216,90" Stroke="#66FFFFFF" StrokeThickness="1" StrokeDashArray="3,3" />
+                          <Polyline Points="{Binding Audio.EnvelopePoints}" Stroke="#6FB1FF" StrokeThickness="2" />
+                        </Canvas>
+                      </Border>
+                    </Grid>
+
+                    <TextBlock Classes="section" Text="Conversion" />
+                    <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
+                      <TextBlock Classes="label" Grid.Row="0" Text="Sample rate" />
+                      <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="10">
+                        <CheckBox Content="Automatic" IsChecked="{Binding Audio.AutoRate}"
+                                  ToolTip.Tip="Keep the file's rate (at most 32000 Hz)" />
+                        <NumericUpDown Minimum="1000" Maximum="64000" Increment="1000" FormatString="0" Width="150"
+                                       Value="{Binding Audio.SampleRate}" IsEnabled="{Binding !Audio.AutoRate}"
+                                       ToolTip.Tip="Lower rates need less ARAM and sound duller" />
+                      </StackPanel>
+                      <TextBlock Classes="label" Grid.Row="1" Text="Loop" />
+                      <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="10">
+                        <ComboBox ItemsSource="{Binding Audio.LoopModes}" SelectedItem="{Binding Audio.LoopChoice}" Width="130" />
+                        <NumericUpDown Minimum="0" Increment="16" FormatString="0" Width="130" IsVisible="{Binding Audio.IsCustomLoop}"
+                                       Value="{Binding Audio.LoopStart}" ToolTip.Tip="First sample frame of the loop" />
+                        <NumericUpDown Minimum="0" Increment="16" FormatString="0" Width="130" IsVisible="{Binding Audio.IsCustomLoop}"
+                                       Value="{Binding Audio.LoopEnd}" ToolTip.Tip="Sample frame after the loop" />
+                      </StackPanel>
+                      <TextBlock Classes="label" Grid.Row="2" Text="Loop points" />
+                      <CheckBox Grid.Row="2" Grid.Column="1" Content="Snap to zero crossings" IsChecked="{Binding Audio.Snap}" />
+                      <TextBlock Classes="label" Grid.Row="3" Text="Fades (ms)" />
+                      <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Spacing="10">
+                        <NumericUpDown Minimum="0" Maximum="10000" Increment="5" FormatString="0" Width="130"
+                                       Value="{Binding Audio.FadeIn}" ToolTip.Tip="Fade in" />
+                        <NumericUpDown Minimum="0" Maximum="10000" Increment="5" FormatString="0" Width="130"
+                                       Value="{Binding Audio.FadeOut}" ToolTip.Tip="Fade out (samples without a loop)" />
+                      </StackPanel>
+                      <TextBlock Classes="label" Grid.Row="4" Text="Gain (dB)" />
+                      <NumericUpDown Grid.Row="4" Grid.Column="1" Minimum="-48" Maximum="48" Increment="0.5" FormatString="0.0"
+                                     Width="130" HorizontalAlignment="Left" Value="{Binding Audio.GainDb}" />
+                      <TextBlock Classes="label" Grid.Row="5" Text="Level" />
+                      <CheckBox Grid.Row="5" Grid.Column="1" Content="Normalize the peak" IsChecked="{Binding Audio.Normalize}" />
+                    </Grid>
+
+                    <TextBlock Classes="section" Text="Encoder report" />
+                    <Border Padding="10" CornerRadius="4" Background="#22FFFFFF">
+                      <TextBlock Text="{Binding Audio.EncoderReport}" FontFamily="Cascadia Mono,Consolas,Menlo,monospace"
+                                 FontSize="12" TextWrapping="Wrap" />
+                    </Border>
+
+                    <TextBlock Classes="section" Text="Test" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <TextBlock Classes="label" Text="Note" VerticalAlignment="Center" />
+                      <NumericUpDown Minimum="0" Maximum="127" Increment="1" FormatString="0" Width="130"
+                                     Value="{Binding Audio.TestNote}" ToolTip.Tip="MIDI note (60 = middle C)" />
+                      <Button Content="Play" Command="{Binding Audio.PlayNoteCommand}"
+                              ToolTip.Tip="Play the note for 1.5 s through the S-DSP model" />
+                      <Button Content="Stop" Command="{Binding Audio.StopCommand}" />
+                    </StackPanel>
+                  </StackPanel>
+                </ScrollViewer>
+
+                <!-- Song or sound effect -->
+                <DockPanel IsVisible="{Binding Audio.IsText, FallbackValue=False}">
+                  <WrapPanel DockPanel.Dock="Top" Classes="toolbar" Margin="0,8,0,6">
+                    <TextBox Text="{Binding Audio.NewName}" Width="180" ToolTip.Tip="Name of the song or sound effect" />
+                    <Button Content="Rename" Command="{Binding Audio.RenameCommand}"
+                            ToolTip.Tip="Rename it; maps and events that play it follow" />
+                    <Rectangle Classes="separator" Height="22" />
+                    <Button Content="▶ Play" Command="{Binding Audio.PlayCommand}"
+                            ToolTip.Tip="Render it through the driver and S-DSP models and play it" />
+                    <Button Content="■ Stop" Command="{Binding Audio.StopCommand}" />
+                    <Rectangle Classes="separator" Height="22" />
+                    <Button Content="Export WAV…" Command="{Binding Audio.ExportWavCommand}" />
+                    <Button Content="Export SPC…" Command="{Binding Audio.ExportSpcCommand}"
+                            ToolTip.Tip="SPC file for SNES music players (songs only)" />
+                  </WrapPanel>
+                  <StackPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                    <TextBlock Classes="hint" Text="{Binding Audio.TextInfo}" />
+                    <ItemsControl ItemsSource="{Binding Audio.TextErrors}" MaxHeight="110">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="x:String">
+                          <TextBlock Text="{Binding}" Foreground="#FFD27F" TextWrapping="Wrap" Margin="0,1" />
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                  <TextBox Text="{Binding Audio.Text}" AcceptsReturn="True" AcceptsTab="True" TextWrapping="NoWrap"
+                           FontFamily="Cascadia Mono,Consolas,Menlo,monospace" FontSize="13"
+                           ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto" />
+                </DockPanel>
+              </Panel>
+            </DockPanel>
+          </Grid>
         </TabItem>
       </TabControl>
 

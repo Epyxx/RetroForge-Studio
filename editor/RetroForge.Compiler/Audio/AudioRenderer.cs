@@ -68,7 +68,8 @@ public static class AudioRenderer
         return Render(driver, dsp, seconds);
     }
 
-    private static RenderedAudio Render(DriverSimulator driver, SDsp dsp, double seconds)
+    /// <summary>Runs a prepared driver and DSP for <paramref name="seconds"/> and measures the result.</summary>
+    public static RenderedAudio Render(DriverSimulator driver, SDsp dsp, double seconds)
     {
         var count = (int)Math.Ceiling(seconds * SDsp.SampleRate);
         var left = new short[count];

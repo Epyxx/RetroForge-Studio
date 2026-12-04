@@ -15,7 +15,10 @@ public sealed class CpuBudgetTests(ITestOutputHelper output)
 
     internal sealed record Measured(int Max, int Average, int Lag);
 
-    /// <summary>Starter project with an open field (rows 12-30) and the events of <paramref name="setup"/>.</summary>
+    /// <summary>
+    /// Starter project with an open field (rows 12-30) and the events of <paramref name="setup"/>,
+    /// without sound (the event logic alone; song uploads are measured on their own).
+    /// </summary>
     internal static (ProjectFolder Folder, Measured Result, CpuEstimate Estimate) Measure(string name, Action<GameMap> setup,
         bool walk, bool mash = false, int frames = 240)
     {
@@ -24,20 +27,8 @@ public sealed class CpuBudgetTests(ITestOutputHelper output)
         {
             Assert.Skip("Mesen 2 not installed (run tools/setup-tools.ps1).");
         }
-        var root = TestPaths.NewWorkDirectory("cpu-" + name);
-        var folder = ProjectTemplate.Create(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"),
-            Path.Combine(root, "Cpu", "Cpu.rfproj"), "Cpu");
-        var map = folder.Maps["map001"];
-        map.Events = [];                                // without the sample adventure
-        for (var y = 12; y <= 30; y++)
-        {
-            for (var x = 2; x < map.Width - 2; x++)
-            {
-                map.Set(0, x, y, 1);
-                map.Set(1, x, y, 0);
-            }
-        }
-        setup(map);
+        var folder = InstrumentTests.WithoutAudio(OpenField(name));
+        setup(folder.Maps["map001"]);
         folder.Save();
         var result = new BuildPipeline(toolchain).Build(folder, Path.Combine(folder.Root, "build"));
         Assert.True(result.Success, string.Join("\n", result.Messages));
@@ -48,6 +39,24 @@ public sealed class CpuBudgetTests(ITestOutputHelper output)
         var estimate = CpuEstimator.Estimate(File.ReadAllBytes(Path.Combine(folder.Root, "build", "obj", "map0_events.bin")));
         return (folder, new Measured(int.Parse(line[1], CultureInfo.InvariantCulture) * VmCosts.ClocksPerUnit,
             int.Parse(line[2], CultureInfo.InvariantCulture) * VmCosts.ClocksPerUnit, int.Parse(line[3], CultureInfo.InvariantCulture)), estimate);
+    }
+
+    /// <summary>A copy of the starter whose start map is an open field without the sample adventure.</summary>
+    private static ProjectFolder OpenField(string name)
+    {
+        var folder = ProjectTemplate.Create(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"),
+            Path.Combine(TestPaths.NewWorkDirectory("cpu-" + name), "Cpu", "Cpu.rfproj"), "Cpu");
+        var map = folder.Maps["map001"];
+        map.Events = [];                                // without the sample adventure
+        for (var y = 12; y <= 30; y++)
+        {
+            for (var x = 2; x < map.Width - 2; x++)
+            {
+                map.Set(0, x, y, 1);
+                map.Set(1, x, y, 0);
+            }
+        }
+        return folder;
     }
 
     internal static MapEvent Npc(int id, int x, int y, EventMovement movement = EventMovement.Fixed) => new()
@@ -135,5 +144,42 @@ public sealed class CpuBudgetTests(ITestOutputHelper output)
         }
         File.WriteAllLines(Path.Combine(TestPaths.Root, "build", "test-output", "cpu-estimate.txt"), lines);
         Assert.True(failures == 0, string.Join("\n", lines));
+    }
+
+    /// <summary>
+    /// Phase 3: after a map change the engine uploads the map's song in pieces of 64 bytes, one
+    /// per frame. Each piece may cost at most 20 % of a frame on top of the map's own logic (it
+    /// takes about 15 %), so the song arrives within a quarter of a second without lag frames.
+    /// </summary>
+    [Fact]
+    public void Song_uploads_take_a_bounded_part_of_a_frame()
+    {
+        var toolchain = TestPaths.TryToolchain();
+        if (toolchain?.MesenPath is null)
+        {
+            Assert.Skip("Mesen 2 not installed (run tools/setup-tools.ps1).");
+        }
+        var folder = OpenField("song-upload");
+        Assert.Equal("meadow", folder.Maps["map001"].Music.Song);
+        folder.Save();
+        var result = new BuildPipeline(toolchain).Build(folder, Path.Combine(folder.Root, "build"));
+        Assert.True(result.Success, string.Join("\n", result.Messages));
+
+        var run = EngineBuildTests.RunScript(toolchain, result, "song_upload_test.lua");
+
+        Assert.True(run.ExitCode == 0, $"Mesen exit code {run.ExitCode}:\n{run.Output}");
+        Assert.Contains("RESULT OK (0 command errors)", run.Output);
+        int[] Values(string tag) => [.. run.Output.Split('\n').Single(l => l.StartsWith(tag + " ", StringComparison.Ordinal))
+            .Trim().Split(' ').Skip(1).Select(v => int.Parse(v, CultureInfo.InvariantCulture) * VmCosts.ClocksPerUnit)];
+        // the upload starts with the map change at boot: frames before the first measurement read 0,
+        // the first measured frame is the map load itself
+        var (uploads, after) = (Values("UPLOAD").SkipWhile(v => v == 0).Skip(1).ToArray(), Values("AFTER"));
+        var pieces = (result.Audio!.SongImages[folder.Songs.Keys.ToList().IndexOf("meadow")].Length + 63) / 64;
+        var baseline = after.Skip(5).Order().ElementAt(12);                 // the map's own logic (median)
+        var extra = uploads.Concat(after).Max() - baseline;
+        output.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"{uploads.Length} upload frames for {pieces} pieces; map logic {baseline}, worst upload frame +{extra} master clocks ({CpuEstimate.Percent(extra):0.0} % of a frame)"));
+        Assert.Equal(pieces, uploads.Length);                                // one piece per frame, then the song plays
+        Assert.True(CpuEstimate.Percent(extra) <= 20, $"an upload frame takes {CpuEstimate.Percent(extra):0.0} % of a frame more");
     }
 }

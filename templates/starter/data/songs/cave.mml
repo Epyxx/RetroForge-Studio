@@ -1,0 +1,33 @@
+#title Cave
+#tempo 62
+#echo delay=6 feedback=64 volume=40
+
+; pad, third
+#1 @Strings v52 p44 l1
+   /
+   o4 c   < a   f   g+
+   > c   < a   b   g+
+
+; pad, fifth
+#2 @Strings v46 p84 l1
+   /
+   o4 e   c   < a   b
+   > e   c   d   < b
+
+; bass
+#3 @Bass v84 p64 q7 l2
+   /
+   o2 a a   f f   d d   e e
+   a a   f f   g g   e e
+
+; bell
+#4 @Bell v84 p72 q8 E1 l4
+   /
+   r o5 a r > e   r2 c r   r d f r   e2 < g+ r
+   r a r > e   r2 f e   d2 < b r   b g+ e2
+
+; arpeggios
+#5 @Harp v46 p52 q7 E1 l8
+   /
+   r2 o3 a > c e a   r2 < f a > c f   r2 < d f a > d   r2 < e g+ b > e
+   r2 < a > c e a   r2 < f a > c f   r2 < g b > d g   r2 < e g+ b > e

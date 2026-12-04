@@ -1,0 +1,51 @@
+#title Meadow
+#tempo 108
+#echo delay=3 feedback=40 volume=28
+
+; melody
+#1 @Flute v86 p60 q7 E1 l8
+   /
+   o5 d4 g a b4 a g   f+4. e d4 r4   e f+ g a b4 g4   a2. g e
+   d4 g a b4 > d4   e4 d < b g4 e4   > c < b a g e g a > c   < f+ g a2 r4
+   > e4 e d c4 < g4   f+4 f+ g a4 > d4   d4. < b a4 f+4   g2. r4
+   e g > c4 < b a g4   f+ a > d4 c < b a4   b4 > d4 < a4 f+4   g2 r2
+
+; arpeggios
+#2 @Harp v54 p88 q6 E1 l8
+   /
+   o3 g > d g b g d g d   < d a > d f+ d < a > d < a   e b > e g e < b > e < b   c g > c e c < g > c < g
+   g > d g b g d g d   < e b > e g e < b > e < b   a > e g > c < g e g e   < d a > d f+ d < a > d < a
+   c g > c e c < g > c < g   d a > d f+ d < a > d < a   < b > f+ b > d < b f+ b f+   e b > e g e < b > e < b
+   c g > c e c < g > c < g   d a > d f+ d < a > d < a   g > d g b g d g d   < g > d g b g d g d
+
+; bass
+#3 @Bass v70 p56 q6 l8
+   /
+   o2 g4. g > d4 g4   < f+4. f+ a4 > d4   < e4. e b4 > e4   < c4. c g4 > c4
+   < g4. g > d4 g4   < e4. e b4 > e4   < a4. a > e4 a4   < d4. d a4 > d4
+   < c4. c g4 > c4   < d4. d a4 > d4   o1 b4. b > f+4 b4   e4. e b4 > e4
+   < c4. c g4 > c4   < d4. d a4 > d4   < g4. g > d4 g4   < g4. g > d4 g4
+
+; pad
+#4 @Strings v40 p40 l8
+   /
+   o4 b1   a1   g1   e1
+   b1   g1   g1   f+1
+   e1   f+1   f+1   g1
+   e1   f+1   b1   b1
+
+; kick and snare
+#5 v50 p64 q8 l4
+   /
+   @Kick o4 c @Snare c @Kick c8 c8 @Snare c   @Kick c @Snare c @Kick c8 c8 @Snare c   @Kick c @Snare c @Kick c8 c8 @Snare c   @Kick c @Snare c @Kick c8 c8 @Snare c
+   @Kick c @Snare c @Kick c8 c8 @Snare c   @Kick c @Snare c @Kick c8 c8 @Snare c   @Kick c @Snare c @Kick c8 c8 @Snare c   @Kick c @Snare c @Kick c8 c8 @Snare c
+   @Kick c @Snare c @Kick c8 c8 @Snare c   @Kick c @Snare c @Kick c8 c8 @Snare c   @Kick c @Snare c @Kick c8 c8 @Snare c   @Kick c @Snare c @Kick c8 c8 @Snare c
+   @Kick c @Snare c @Kick c8 c8 @Snare c   @Kick c @Snare c @Kick c8 c8 @Snare c   @Kick c @Snare c @Kick c8 c8 @Snare c   @Kick c @Snare c c8 c8 c
+
+; hi-hat
+#6 @Hat v40 p76 l8
+   /
+   o4 c c c c c c c c   c c c c c c c c   c c c c c c c c   c c c c c c c c
+   c c c c c c c c   c c c c c c c c   c c c c c c c c   c c c c c c c c
+   c c c c c c c c   c c c c c c c c   c c c c c c c c   c c c c c c c c
+   c c c c c c c c   c c c c c c c c   c c c c c c c c   c c c c c c c c

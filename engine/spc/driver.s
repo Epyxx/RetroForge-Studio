@@ -168,7 +168,8 @@ CmdAddress:
         jmp !Ack
 
 ; CPUIO1/2 = byte count; then 3 bytes per step until the count is reached.
-; Y runs through the page at ptr; ptr+1 advances when it wraps.
+; Y runs through the page at ptr; ptr+1 advances when it wraps. The loop is unrolled
+; (about 85 cycles per step): the S-CPU waits for every step.
 CmdUpload:
         mov count, CPUIO1
         mov count+1, CPUIO2
@@ -180,21 +181,32 @@ CmdUpload:
         beq @done
         cmp a, #3
         bcc @tail
-@full:  call Poll
+@full:  mov a, CPUIO0           ; wait for the next step (port 0 changes)
+        cmp a, last
+        beq @full
+        mov last, a
         mov a, CPUIO1
-        call Put
-        mov a, CPUIO2
-        call Put
-        mov a, CPUIO3
-        call Put
-        mov CPUIO0, last
-        setc
+        mov [ptr]+y, a
+        inc y
+        bne @b2
+        inc ptr+1
+@b2:    mov a, CPUIO2
+        mov [ptr]+y, a
+        inc y
+        bne @b3
+        inc ptr+1
+@b3:    mov a, CPUIO3
+        mov [ptr]+y, a
+        inc y
+        bne @ack
+        inc ptr+1
+@ack:   mov CPUIO0, last
         mov a, count
+        setc
         sbc a, #3
         mov count, a
-        mov a, count+1
-        sbc a, #0
-        mov count+1, a
+        bcs @step
+        dec count+1
         bra @step
 @tail:  call Poll               ; 1 or 2 bytes
         mov a, CPUIO1
@@ -253,8 +265,9 @@ Init:
         ret
 
 CmdPlay:
-        call PlaySong
-        jmp !Ack
+        mov CPUIO0, last        ; answer first: the song start (echo set-up, first tick) takes
+        call PlaySong           ; milliseconds the S-CPU need not wait for
+        jmp !Main
 
 PlaySong:
         call StopSong
@@ -350,6 +363,7 @@ CmdSfx:
         mov rp+1, a
         mov a, CPUIO1
         mov tmp, a
+SfxNumber:                      ; tests watch this point (tmp = the effect number)
         mov y, #0
         cmp a, [rp]+y
         bcc @known

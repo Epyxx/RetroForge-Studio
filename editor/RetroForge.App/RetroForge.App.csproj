@@ -6,6 +6,8 @@
     <AssemblyName>RetroForgeStudio</AssemblyName>
     <RootNamespace>RetroForge.App</RootNamespace>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <!-- source-generated P/Invoke for the sound preview (winmm.dll) -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" />

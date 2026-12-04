@@ -37,4 +37,28 @@ and changed in the editor (Events mode):
   a miner walks a route; an invisible parallel event counts water drips (variable 2).
 
 Switches and variables have names (*Edit > Switches and variables*). The headless test
-`Starter_adventure_plays_through_in_mesen` plays it from start to end in Mesen 2.
+`Starter_adventure_plays_through_in_mesen` plays it from start to end in Mesen 2, including
+which song plays on each map and which sound effects start.
+
+### Sound
+
+Everything was synthesized for this template (`assets/audio/*.wav`, 16-bit mono with root
+note and loop in the `smpl` chunk; 11 KB of BRR in ARAM):
+
+| Instrument | Sample | Envelope |
+|---|---|---|
+| 0 Flute | soft tone with breath noise in the attack, root A5 | gentle attack, slow fade |
+| 1 Strings | two saw waves 13 cents apart (the chorus beat repeats with the loop), root A4 | slow attack, held |
+| 2 Harp | bright pluck that settles into a softer loop, root A4 | plucked: decays while held |
+| 3 Bass | round tone with a short bite, root A2 | plucked |
+| 4 Bell | inharmonic partials that die away into a pure tone, root A5 | long ring |
+| 5 Kick, 6 Snare, 7 Hat | one-shot drums (root C4 = recorded pitch) | – |
+
+Songs (`data/songs`), each map plays its own (*Map > Edit…*): **meadow** (G major, 108 BPM,
+16 bars: flute melody, harp arpeggios, bass, string pad, drums), **house** (Bram's house:
+F major waltz, 88 BPM) and **cave** (A minor, 62 BPM, sparse bell notes with a long echo).
+The echo memory is 6 steps (96 ms, 12 KB).
+
+Sound effects (`data/sfx`): **cursor**, **confirm** and **cancel** are the system sounds of
+choices (*Sound settings* in the Audio tab); **door** plays at the house door, the cave
+entrance and both exits; **chest** plays when a chest opens.

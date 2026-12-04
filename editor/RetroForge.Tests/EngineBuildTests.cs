@@ -12,6 +12,7 @@ using RetroForge.Compiler.Events;
 using RetroForge.Compiler.Graphics;
 using RetroForge.Compiler.Rom;
 using RetroForge.Compiler.Text;
+using RetroForge.Core.Editing;
 using RetroForge.Core.Imaging;
 using RetroForge.Core.Project;
 
@@ -44,6 +45,29 @@ public sealed partial class EngineBuildTests
         var reset = vectors.EmulationReset - 0x8000;
         Assert.Equal(new byte[] { 0x78, 0x18, 0xFB, 0x5C }, rom[reset..(reset + 4)]);
         Assert.Equal(0x80, rom[reset + 6]);
+    }
+
+    /// <summary>
+    /// Phase 3 milestone: the starter has music on every map and sound effects for its actions,
+    /// and its sound builds without a warning (no clipping, no losses in mono, no clicks or
+    /// audible BRR noise in its samples).
+    /// </summary>
+    [Fact]
+    public void Starter_sound_builds_without_warnings()
+    {
+        var (result, folder) = BuildStarter("engine-build-sound");
+
+        Assert.True(result.Success, string.Join("\n", result.Messages));
+        Assert.DoesNotContain(result.Messages, m => m.Severity != BuildSeverity.Info);
+        Assert.Equal(["Flute", "Strings", "Harp", "Bass", "Bell", "Kick", "Snare", "Hat"], folder.Audio.Instruments.Select(i => i.Name));
+        Assert.Equal(["meadow", "house", "cave"], folder.Maps.Values.Select(m => m.Music.Mode == MapMusicMode.Play ? m.Music.Song : null));
+        Assert.Equal(["cancel", "chest", "confirm", "cursor", "door"], folder.SoundEffects.Keys);
+        var system = folder.Audio.SystemSounds;
+        Assert.Equal(("cursor", "confirm", "cancel"), (system.Cursor, system.Confirm, system.Cancel));
+        var played = AudioEditing.Commands(folder).OfType<PlaySound>().Select(c => c.Sound).ToList();
+        Assert.Equal(4, played.Count(s => s == "door"));                          // house door, cave entrance and both exits
+        Assert.Equal(2, played.Count(s => s == "chest"));
+        Assert.All(folder.SoundEffects.Keys, key => Assert.True(AudioEditing.EffectUses(folder, key) > 0, $"{key} is never played"));
     }
 
     [Fact]
@@ -387,8 +411,10 @@ public sealed partial class EngineBuildTests
     }
 
     /// <summary>
-    /// Phase 2: the starter template's sample adventure played through in Mesen 2
-    /// (talks, a choice, switches, variables, three maps, NPC routes, no lag frames).
+    /// Phases 2 and 3: the starter template's sample adventure played through in Mesen 2
+    /// (talks, a choice, switches, variables, three maps, NPC routes, no lag frames), with its
+    /// sound: every map plays its own song (the bytes in ARAM equal the build's song image),
+    /// doors and chests play their effects and the choice its confirm sound, in this order.
     /// Screenshots go to build/test-output/engine-adventure/adventure_*.png.
     /// </summary>
     [Fact]
@@ -399,14 +425,27 @@ public sealed partial class EngineBuildTests
         {
             Assert.Skip("Mesen 2 not installed (run tools/setup-tools.ps1).");
         }
-        var (result, _) = BuildStarter("engine-adventure");
+        var (result, folder) = BuildStarter("engine-adventure");
         Assert.True(result.Success, string.Join("\n", result.Messages));
+        var audio = result.Audio!;
+        var symbols = audio.Driver.Symbols;
+        static string Bytes(byte[] data) => "{ " + string.Join(", ", data.Select(b => b.ToString(CultureInfo.InvariantCulture))) + " }";
+        var songs = string.Join(", ", folder.Songs.Keys.Select((key, i) => $"[\"{key}\"] = {Bytes(audio.SongImages[i])}"));
+        var effects = string.Join(", ", folder.SoundEffects.Keys.Select(key => $"\"{key}\""));
+        var prefix = string.Create(CultureInfo.InvariantCulture,
+            $"EXPECTED = {{ playing = {symbols["playing"]}, songAt = {audio.Plan.SongAddress}, tmp = {symbols["tmp"]}, " +
+            $"sfxNumber = {symbols["SfxNumber"]}, songs = {{ {songs} }}, effects = {{ {effects} }} }}\n");
 
-        var run = RunScript(toolchain, result, "adventure_test.lua");
+        var run = RunScript(toolchain, result, "adventure_test.lua", prefix);
         SaveScreenshots(run.Output, Path.GetDirectoryName(result.RomPath!)!, "adventure");
 
         Assert.True(run.ExitCode == 0, $"Mesen exit code {run.ExitCode}:\n{run.Output}");
         Assert.Contains("RESULT OK", run.Output);
+        var lines = run.Output.Split('\n').Select(l => l.Trim().Split(' ')).ToList();
+        var played = lines.Where(p => p[0] == "SONG").ToList();
+        Assert.DoesNotContain(played, p => p.Length > 3);                            // "(differs from the build)"
+        Assert.Equal(["meadow", "house", "meadow", "cave", "meadow"], played.Select(p => p[1]).Where(n => n != "-"));
+        Assert.Equal(["door", "confirm", "chest", "door", "door", "chest", "door"], lines.Where(p => p[0] == "SFX").Select(p => p[1]));
     }
 
     /// <summary>
@@ -422,7 +461,7 @@ public sealed partial class EngineBuildTests
         {
             Assert.Skip("Mesen 2 not installed (run tools/setup-tools.ps1).");
         }
-        var (result, _) = BuildStarter("engine-apu");
+        var result = new BuildPipeline(toolchain).Build(SilentStarter("engine-apu-project"), TestPaths.NewWorkDirectory("engine-apu"));
         Assert.True(result.Success, string.Join("\n", result.Messages));
 
         RunApuTest(toolchain, result);
@@ -472,16 +511,77 @@ public sealed partial class EngineBuildTests
         folder.Audio.Instruments[1].FineTune = 37;
         folder.Songs["seqtest"] = SequencerExpectations.TestSong;
         folder.Save();
-        folder = ProjectFolder.Load(folder.ProjectFile);
-        var result = new BuildPipeline(toolchain) { BootSong = "seqtest" }.Build(folder, TestPaths.NewWorkDirectory("engine-sequencer"));
-        Assert.True(result.Success, string.Join("\n", result.Messages));
-        var symbols = result.Audio!.Driver.Symbols;
-        var song = MmlParser.Parse(folder.Songs["seqtest"], "seqtest", ["Tone", "Soft tone", "Bell"]).Song;
-        var entries = InstrumentCompiler.Compile(folder, [], []).Instruments.Select(i => i.Entry).ToList();
         const int ticks = 700;
 
+        var (actual, output, result) = PlaySequencer(toolchain, ProjectFolder.Load(folder.ProjectFile), "seqtest", ticks, frames: 600);
+
+        Assert.Contains(actual.Values, a => a.Voices[5][0] == InstrumentCompiler.MaxPitch);   // o7 b on a low-tuned instrument is clamped
+
+        // tick rate: 150 BPM up to tick 120 (the t120 in track 3), then 120 BPM
+        double Rate(int from, int to)
+        {
+            var a = actual.Values.Where(l => l.Tick >= from && l.Tick < to).ToList();
+            return (a[^1].Tick - a[0].Tick) / ((a[^1].Clock - a[0].Clock) / 2048000.0);   // spc.cycle runs at 2.048 MHz
+        }
+        Assert.InRange(Rate(1, 120), 120 * 0.99, 120 * 1.01);
+        Assert.InRange(Rate(120, ticks), 96 * 0.99, 96 * 1.01);
+
+        // echo: off at the start, on after the EDL wait with the song's settings
+        Assert.NotEqual(0, actual[0].Flg & 0x20);
+        var echo = output.Split('\n').Single(l => l.StartsWith("ECHO ", StringComparison.Ordinal)).Trim().Split(' ');
+        Assert.Equal(0, int.Parse(echo[1], CultureInfo.InvariantCulture) & 0x20);
+        Assert.Equal(["2", (result.Audio!.Plan.EchoAddress >> 8).ToString(CultureInfo.InvariantCulture), "40", "30", "236", "1", "100,20,246,0,0,0,0,10"], echo[2..]);
+    }
+
+    /// <summary>
+    /// Phase 3 milestone: the starter's songs play in Mesen 2 exactly as their sequence data
+    /// says: through the whole song and into its loop, the key-ons, key-offs, pitches, samples,
+    /// volumes and envelopes at every tick match SongPlayer and DriverModel.
+    /// </summary>
+    [Theory]
+    [InlineData("meadow")]
+    [InlineData("house")]
+    [InlineData("cave")]
+    public void Starter_songs_play_like_the_song_player_in_mesen(string key)
+    {
+        var toolchain = TestPaths.TryToolchain();
+        if (toolchain?.MesenPath is null)
+        {
+            Assert.Skip("Mesen 2 not installed (run tools/setup-tools.ps1).");
+        }
+        var folder = ProjectTemplate.Create(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"),
+            Path.Combine(TestPaths.NewWorkDirectory("engine-starter-song-" + key), "Songs", "Songs.rfproj"), "Songs");
+        foreach (var map in folder.Maps.Values)
+        {
+            map.Music = new MapMusic();                     // the boot song plays alone
+        }
+        folder.Save();
+        var song = MmlParser.Parse(folder.Songs[key], key, [.. folder.Audio.Instruments.Select(i => i.Name)]).Song;
+        var (length, seconds) = SongPlayer.Length(song);
+        var ticks = (int)length + Song.TicksPerWhole;                   // the whole song and a bar of its loop
+
+        var (actual, _, _) = PlaySequencer(toolchain, ProjectFolder.Load(folder.ProjectFile), key, ticks,
+            frames: (int)(seconds * ticks / length * 60) + 120);
+
+        Assert.Contains(actual.Values, a => a.Tick >= length);              // the loop was reached
+    }
+
+    /// <summary>
+    /// Plays <paramref name="key"/> as the boot song in Mesen 2 and checks every tick below
+    /// <paramref name="ticks"/> against SongPlayer and DriverModel: key-on and key-off masks, and
+    /// for every sounding note its pitch and (at its attack) sample, volumes and envelope.
+    /// </summary>
+    private static (Dictionary<int, (int Tick, int Kon, int Kof, long Clock, int Flg, int[][] Voices)> Actual, string Output, BuildResult Result)
+        PlaySequencer(Toolchain toolchain, ProjectFolder folder, string key, int ticks, int frames)
+    {
+        var result = new BuildPipeline(toolchain) { BootSong = key }.Build(folder, TestPaths.NewWorkDirectory("engine-sequencer-" + key));
+        Assert.True(result.Success, string.Join("\n", result.Messages));
+        var symbols = result.Audio!.Driver.Symbols;
+        var song = MmlParser.Parse(folder.Songs[key], key, [.. folder.Audio.Instruments.Select(i => i.Name)]).Song;
+        var entries = InstrumentCompiler.Compile(folder, [], []).Instruments.Select(i => i.Entry).ToList();
+
         var run = RunScript(toolchain, result, "sequencer_test.lua", string.Create(CultureInfo.InvariantCulture,
-            $"EXPECTED = {{ tickDone = {symbols["TickDone"]}, tick = {symbols["tick"]}, kon = {symbols["kon"]}, kof = {symbols["kof"]}, ticks = {ticks}, frames = 600 }}\n"));
+            $"EXPECTED = {{ tickDone = {symbols["TickDone"]}, tick = {symbols["tick"]}, kon = {symbols["kon"]}, kof = {symbols["kof"]}, ticks = {ticks}, frames = {frames} }}\n"));
 
         Assert.True(run.ExitCode == 0, $"Mesen exit code {run.ExitCode}:\n{run.Output}");
         var lines = run.Output.Split('\n').Where(l => l.StartsWith("TICK ", StringComparison.Ordinal))
@@ -511,22 +611,7 @@ public sealed partial class EngineBuildTests
                 Assert.Equal((entry[0], left, right, entry[1], entry[2], entry[3]), (regs[1], regs[2], regs[3], regs[4], regs[5], regs[6]));
             }
         }
-        Assert.Contains(actual.Values, a => a.Voices[5][0] == InstrumentCompiler.MaxPitch);   // o7 b on a low-tuned instrument is clamped
-
-        // tick rate: 150 BPM up to tick 120 (the t120 in track 3), then 120 BPM
-        double Rate(int from, int to)
-        {
-            var a = actual.Values.Where(l => l.Tick >= from && l.Tick < to).ToList();
-            return (a[^1].Tick - a[0].Tick) / ((a[^1].Clock - a[0].Clock) / 2048000.0);   // spc.cycle runs at 2.048 MHz
-        }
-        Assert.InRange(Rate(1, 120), 120 * 0.99, 120 * 1.01);
-        Assert.InRange(Rate(120, ticks), 96 * 0.99, 96 * 1.01);
-
-        // echo: off at the start, on after the EDL wait with the song's settings
-        Assert.NotEqual(0, actual[0].Flg & 0x20);
-        var echo = run.Output.Split('\n').Single(l => l.StartsWith("ECHO ", StringComparison.Ordinal)).Trim().Split(' ');
-        Assert.Equal(0, int.Parse(echo[1], CultureInfo.InvariantCulture) & 0x20);
-        Assert.Equal(["2", (result.Audio.Plan.EchoAddress >> 8).ToString(CultureInfo.InvariantCulture), "40", "30", "236", "1", "100,20,246,0,0,0,0,10"], echo[2..]);
+        return (actual, run.Output, result);
     }
 
     /// <summary>
@@ -763,8 +848,7 @@ public sealed partial class EngineBuildTests
             Assert.Skip("Mesen 2 not installed (run tools/setup-tools.ps1).");
         }
         var sample = StressBrr();
-        var folder = ProjectFolder.Load(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"));
-        var result = new BuildPipeline(toolchain) { Samples = [sample] }.Build(folder, TestPaths.NewWorkDirectory("engine-brr"));
+        var result = new BuildPipeline(toolchain) { Samples = [sample] }.Build(SilentStarter("engine-brr-project"), TestPaths.NewWorkDirectory("engine-brr"));
         Assert.True(result.Success, string.Join("\n", result.Messages));
         const int pitch = 0x0030;                           // 6.25 samples per frame: at most 2 new groups of 4 per window
         var loopLength = sample.SampleCount - sample.LoopOffset / BrrSample.BlockSize * BrrSample.SamplesPerBlock;
@@ -1106,6 +1190,15 @@ public sealed partial class EngineBuildTests
         var scriptPath = Path.Combine(Path.GetDirectoryName(result.RomPath!)!, script);
         File.WriteAllText(scriptPath, text);
         return new MesenRunner(toolchain).RunTest(result.RomPath!, scriptPath);
+    }
+
+    /// <summary>A copy of the starter without its sound, for tests that drive the APU themselves.</summary>
+    private static ProjectFolder SilentStarter(string workName)
+    {
+        var folder = InstrumentTests.WithoutAudio(ProjectTemplate.Create(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"),
+            Path.Combine(TestPaths.NewWorkDirectory(workName), "Silent", "Silent.rfproj"), "Silent"));
+        folder.Save();
+        return ProjectFolder.Load(folder.ProjectFile);
     }
 
     private static (BuildResult Result, ProjectFolder Folder) BuildStarter(string workName)

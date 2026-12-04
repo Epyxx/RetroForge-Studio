@@ -45,6 +45,7 @@ public sealed class MainWindowViewModel : ViewModelBase
     private ProjectFolder? _folder;
     private RfProject _project = new();       // placeholder while no project is open
     private MapEditorViewModel? _mapEditor;
+    private AudioViewModel? _audio;
     private bool _settingsDirty;
     private bool _isBusy;
     private string _status = "Ready";
@@ -137,6 +138,20 @@ public sealed class MainWindowViewModel : ViewModelBase
     // --- Project ----------------------------------------------------------------------
 
     public bool HasProject => _folder is not null;
+
+    /// <summary>The Audio tab.</summary>
+    public AudioViewModel? Audio
+    {
+        get => _audio;
+        private set
+        {
+            var old = _audio;
+            if (SetField(ref _audio, value))
+            {
+                old?.Dispose();
+            }
+        }
+    }
 
     public MapEditorViewModel? MapEditor
     {
@@ -277,10 +292,12 @@ public sealed class MainWindowViewModel : ViewModelBase
         {
             return false;
         }
-        var editorOk = SelfTestEditor();
+        var mapOk = SelfTestEditor();
+        var audioOk = Audio?.SelfTest() == true && !_undo.IsDirty;
+        var editorOk = mapOk && audioOk;
         AppendLog(editorOk
-            ? "Editor self-test: draw, undo, redo, map duplicate and event editing OK."
-            : "error: editor self-test failed.");
+            ? "Editor self-test: draw, undo, redo, map duplicate, event and song editing OK."
+            : $"error: editor self-test failed ({(mapOk ? "song editing" : "map editing")}).");
         await BuildAsync(run: false);
         return editorOk && _lastRomPath is not null && Status.StartsWith("Built", StringComparison.Ordinal);
     }
@@ -358,6 +375,7 @@ public sealed class MainWindowViewModel : ViewModelBase
         {
             Status = $"{(redo ? "Redo" : "Undo")}: {edit.Description}";
             MapEditor?.Refresh();
+            Audio?.Refresh();
         }
     }
 
@@ -408,7 +426,16 @@ public sealed class MainWindowViewModel : ViewModelBase
             ProjectSerializer.Deserialize(ProjectSerializer.Serialize(folder.Project)))
         {
             System = ProjectJson.Clone(folder.System),
+            Audio = ProjectJson.Clone(folder.Audio),
         };
+        foreach (var (key, text) in folder.Songs)
+        {
+            copy.Songs[key] = text;
+        }
+        foreach (var (key, text) in folder.SoundEffects)
+        {
+            copy.SoundEffects[key] = text;
+        }
         foreach (var (key, map) in folder.Maps)
         {
             copy.Maps[key] = ProjectFolder.DeserializeMap(ProjectFolder.SerializeMap(map));
@@ -493,6 +520,8 @@ public sealed class MainWindowViewModel : ViewModelBase
         _settingsDirty = false;
         _undo.Clear();
         MapEditor = new MapEditorViewModel(folder, _undo, AppendLog, () => Dialogs);
+        Audio = new AudioViewModel(folder, _undo, AppendLog, () => Dialogs,
+            _rootDirectory is null ? null : Path.Combine(_rootDirectory, "engine", "spc", "driver.s"));
         foreach (var property in new[]
                  {
                      nameof(Name), nameof(Title), nameof(MakerCode), nameof(GameCode), nameof(Destination),

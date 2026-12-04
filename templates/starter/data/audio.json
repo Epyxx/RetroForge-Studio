@@ -1,0 +1,210 @@
+{
+  "echoDelay": 6,
+  "instruments": [
+    {
+      "name": "Flute",
+      "sample": "assets/audio/flute.wav",
+      "conversion": {
+        "loop": "fromFile",
+        "loopStart": 0,
+        "loopEnd": 0,
+        "snapToZeroCrossings": false,
+        "fadeInMs": 0,
+        "fadeOutMs": 0,
+        "gainDb": 0,
+        "normalize": false
+      },
+      "fineTune": 0,
+      "envelope": {
+        "mode": "adsr",
+        "attack": 11,
+        "decay": 7,
+        "sustainLevel": 6,
+        "sustainRate": 4,
+        "gainMode": "direct",
+        "gainValue": 127
+      },
+      "volume": 110
+    },
+    {
+      "name": "Strings",
+      "sample": "assets/audio/strings.wav",
+      "conversion": {
+        "loop": "fromFile",
+        "loopStart": 0,
+        "loopEnd": 0,
+        "snapToZeroCrossings": false,
+        "fadeInMs": 0,
+        "fadeOutMs": 0,
+        "gainDb": 0,
+        "normalize": false
+      },
+      "fineTune": 0,
+      "envelope": {
+        "mode": "adsr",
+        "attack": 9,
+        "decay": 7,
+        "sustainLevel": 7,
+        "sustainRate": 0,
+        "gainMode": "direct",
+        "gainValue": 127
+      },
+      "volume": 90
+    },
+    {
+      "name": "Harp",
+      "sample": "assets/audio/harp.wav",
+      "conversion": {
+        "loop": "fromFile",
+        "loopStart": 0,
+        "loopEnd": 0,
+        "snapToZeroCrossings": false,
+        "fadeInMs": 0,
+        "fadeOutMs": 0,
+        "gainDb": 0,
+        "normalize": false
+      },
+      "fineTune": 0,
+      "envelope": {
+        "mode": "adsr",
+        "attack": 15,
+        "decay": 3,
+        "sustainLevel": 2,
+        "sustainRate": 13,
+        "gainMode": "direct",
+        "gainValue": 127
+      },
+      "volume": 110
+    },
+    {
+      "name": "Bass",
+      "sample": "assets/audio/bass.wav",
+      "conversion": {
+        "loop": "fromFile",
+        "loopStart": 0,
+        "loopEnd": 0,
+        "snapToZeroCrossings": false,
+        "fadeInMs": 0,
+        "fadeOutMs": 0,
+        "gainDb": 0,
+        "normalize": false
+      },
+      "fineTune": 0,
+      "envelope": {
+        "mode": "adsr",
+        "attack": 15,
+        "decay": 5,
+        "sustainLevel": 4,
+        "sustainRate": 9,
+        "gainMode": "direct",
+        "gainValue": 127
+      },
+      "volume": 118
+    },
+    {
+      "name": "Bell",
+      "sample": "assets/audio/bell.wav",
+      "conversion": {
+        "loop": "fromFile",
+        "loopStart": 0,
+        "loopEnd": 0,
+        "snapToZeroCrossings": false,
+        "fadeInMs": 0,
+        "fadeOutMs": 0,
+        "gainDb": 0,
+        "normalize": false
+      },
+      "fineTune": 0,
+      "envelope": {
+        "mode": "adsr",
+        "attack": 15,
+        "decay": 4,
+        "sustainLevel": 3,
+        "sustainRate": 14,
+        "gainMode": "direct",
+        "gainValue": 127
+      },
+      "volume": 100
+    },
+    {
+      "name": "Kick",
+      "sample": "assets/audio/kick.wav",
+      "conversion": {
+        "loop": "fromFile",
+        "loopStart": 0,
+        "loopEnd": 0,
+        "snapToZeroCrossings": false,
+        "fadeInMs": 0,
+        "fadeOutMs": 0,
+        "gainDb": 0,
+        "normalize": false
+      },
+      "fineTune": 0,
+      "envelope": {
+        "mode": "adsr",
+        "attack": 15,
+        "decay": 7,
+        "sustainLevel": 7,
+        "sustainRate": 0,
+        "gainMode": "direct",
+        "gainValue": 127
+      },
+      "volume": 120
+    },
+    {
+      "name": "Snare",
+      "sample": "assets/audio/snare.wav",
+      "conversion": {
+        "loop": "fromFile",
+        "loopStart": 0,
+        "loopEnd": 0,
+        "snapToZeroCrossings": false,
+        "fadeInMs": 0,
+        "fadeOutMs": 0,
+        "gainDb": 0,
+        "normalize": false
+      },
+      "fineTune": 0,
+      "envelope": {
+        "mode": "adsr",
+        "attack": 15,
+        "decay": 7,
+        "sustainLevel": 7,
+        "sustainRate": 0,
+        "gainMode": "direct",
+        "gainValue": 127
+      },
+      "volume": 96
+    },
+    {
+      "name": "Hat",
+      "sample": "assets/audio/hat.wav",
+      "conversion": {
+        "loop": "fromFile",
+        "loopStart": 0,
+        "loopEnd": 0,
+        "snapToZeroCrossings": false,
+        "fadeInMs": 0,
+        "fadeOutMs": 0,
+        "gainDb": 0,
+        "normalize": false
+      },
+      "fineTune": 0,
+      "envelope": {
+        "mode": "adsr",
+        "attack": 15,
+        "decay": 7,
+        "sustainLevel": 7,
+        "sustainRate": 0,
+        "gainMode": "direct",
+        "gainValue": 127
+      },
+      "volume": 72
+    }
+  ],
+  "systemSounds": {
+    "cursor": "cursor",
+    "confirm": "confirm",
+    "cancel": "cancel"
+  }
+}

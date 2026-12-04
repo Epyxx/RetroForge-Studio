@@ -12,6 +12,12 @@ public interface IEditorDialogs
 
     Task<string?> PickPngAsync(string title);
 
+    /// <summary>A file to open; <paramref name="patterns"/> like "*.wav".</summary>
+    Task<string?> PickFileAsync(string title, string typeName, IReadOnlyList<string> patterns);
+
+    /// <summary>Where to save a file of the given extension (".wav").</summary>
+    Task<string?> PickSaveFileAsync(string title, string suggestedName, string typeName, string extension);
+
     Task<bool> ConfirmAsync(string title, string message, string confirmText);
 
     Task<bool> EditEventAsync(EventEditorViewModel model);

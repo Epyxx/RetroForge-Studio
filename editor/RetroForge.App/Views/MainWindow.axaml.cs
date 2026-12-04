@@ -87,6 +87,29 @@ public sealed partial class MainWindow : Window, IEditorDialogs
         return files.Count > 0 ? files[0].TryGetLocalPath() : null;
     }
 
+    public async Task<string?> PickFileAsync(string title, string typeName, IReadOnlyList<string> patterns)
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = title,
+            AllowMultiple = false,
+            FileTypeFilter = [new FilePickerFileType(typeName) { Patterns = [.. patterns] }],
+        });
+        return files.Count > 0 ? files[0].TryGetLocalPath() : null;
+    }
+
+    public async Task<string?> PickSaveFileAsync(string title, string suggestedName, string typeName, string extension)
+    {
+        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = title,
+            SuggestedFileName = suggestedName,
+            DefaultExtension = extension,
+            FileTypeChoices = [new FilePickerFileType(typeName) { Patterns = ["*" + extension] }],
+        });
+        return file?.TryGetLocalPath();
+    }
+
     public async Task<bool> ConfirmAsync(string title, string message, string confirmText) =>
         await ChoiceAsync(title, message, (confirmText, true, true), ("Cancel", null, false)) == true;
 

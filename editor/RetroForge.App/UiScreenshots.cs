@@ -11,17 +11,41 @@ using RetroForge.Core.Project;
 namespace RetroForge.App;
 
 /// <summary>
-/// <c>--ui-screenshots &lt;project&gt; &lt;folder&gt;</c>: opens a project, adds sample events in
-/// memory (nothing is saved) and renders the main window and the event dialogs to PNG files.
-/// Used to check layouts and to make pictures for the documentation.
+/// <c>--ui-screenshots &lt;project&gt; &lt;folder&gt;</c>: copies a project to a temporary folder,
+/// adds sample events (the original stays untouched) and renders the main window, its tabs
+/// and the event dialogs to PNG files. Used to check layouts and to make pictures for the
+/// documentation. The audio pages show the project's first instrument, its first one with a
+/// short sample-based ring (the "Bell" of the starter, if any), first song and effect.
 /// </summary>
 internal static class UiScreenshots
 {
     public static async Task<bool> RunAsync(Window main, MainWindowViewModel vm, string project, string folder)
     {
         Directory.CreateDirectory(folder);
-        if (!vm.TryOpen(project) || vm.MapEditor is not { Map: { } map } editor)
+        var work = Path.Combine(Path.GetTempPath(), "retroforge-ui-" + Guid.NewGuid().ToString("N")[..8]);
+        try
         {
+            var name = Path.GetFileNameWithoutExtension(project);
+            var copy = ProjectTemplate.Create(project, Path.Combine(work, name, name + ".rfproj"), name);
+            return await RunAsync(main, vm, copy.ProjectFile, folder, project);
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(work, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
+
+    private static async Task<bool> RunAsync(Window main, MainWindowViewModel vm, string project, string folder, string original)
+    {
+        if (!vm.TryOpen(project) || vm.MapEditor is not { Map: { } map } editor || vm.Audio is not { } audio)
+        {
+            Console.Error.WriteLine($"{original}: the copy could not be opened.");
             return false;
         }
         editor.Mode = EditMode.Events;
@@ -56,6 +80,38 @@ internal static class UiScreenshots
             [new TilesetChoice(map.Tileset, map.Tileset)], map.Tileset, isNewMap: false, map.Music, dialog.Context.Folder.Songs.Keys);
         await Show(new MapPropertiesWindow { DataContext = properties }, main, folder, "map_properties");
         eventWindow.Close();
+
+        main.FindControl<TabControl>("MainTabs")!.SelectedIndex = 2;
+        audio.SettingsCommand.Execute(null);
+        await Task.Delay(1500);                         // the ARAM map comes from a background build
+        Save(main, folder, "audio_settings");
+        var height = main.Height;
+        main.Height = 1360;                             // the whole instrument page, down to the encoder report
+        audio.SelectedInstrument = 0;
+        await Task.Delay(1000);
+        Save(main, folder, "audio_instrument");
+        if (audio.Instruments.Count > 1)
+        {
+            audio.SelectedInstrument = Math.Max(1, audio.Instruments.ToList().FindIndex(i => i.EndsWith("Bell", StringComparison.Ordinal)));
+            await Task.Delay(1000);
+            Save(main, folder, "audio_instrument_2");
+        }
+        main.Height = height;
+        if (audio.Songs.FirstOrDefault() is { } song)
+        {
+            audio.SelectedSong = song;
+            await Task.Delay(500);
+            Save(main, folder, "audio_song");
+            audio.Text += "\n#1 @Oboe c4";             // an unknown instrument: shows the error list
+            await Task.Delay(500);
+            Save(main, folder, "audio_song_errors");
+        }
+        if (audio.Effects.FirstOrDefault() is { } effect)
+        {
+            audio.SelectedEffect = effect;
+            await Task.Delay(500);
+            Save(main, folder, "audio_effect");
+        }
         return true;
     }
 

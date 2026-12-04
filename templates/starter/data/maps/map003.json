@@ -3,6 +3,10 @@
   "tileset": "starter",
   "width": 20,
   "height": 16,
+  "music": {
+    "mode": "play",
+    "song": "cave"
+  },
   "lower": [
     "0707070707070707070707070707070707070707",
     "0704040404040404040404040404040404040407",
@@ -56,6 +60,10 @@
           "priority": "same",
           "movement": "fixed",
           "commands": [
+            {
+              "op": "sound",
+              "sound": "chest"
+            },
             {
               "op": "text",
               "text": "You found the Ancient Crystal!"
@@ -180,6 +188,10 @@
           "priority": "below",
           "movement": "fixed",
           "commands": [
+            {
+              "op": "sound",
+              "sound": "door"
+            },
             {
               "op": "teleport",
               "map": "map001",

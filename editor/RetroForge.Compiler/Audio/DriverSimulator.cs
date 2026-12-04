@@ -73,10 +73,12 @@ public sealed class DriverSimulator
     public bool Playing => _playing;
 
     /// <summary>Starts the song at the song address (APU_PLAY).</summary>
-    public void Play()
+    public void Play() => Play(_plan.SongAddress);
+
+    /// <summary>Starts a song placed at another address (previews of unsaved songs).</summary>
+    public void Play(int song)
     {
         StopSong();
-        var song = _plan.SongAddress;
         if (_ram[song] != SequenceCompiler.FormatVersion)
         {
             return;
@@ -116,9 +118,11 @@ public sealed class DriverSimulator
     }
 
     /// <summary>APU_SFX: effect number in the effect table.</summary>
-    public void PlayEffect(int number)
+    public void PlayEffect(int number) => PlayEffect(number, _plan.SoundEffectAddress);
+
+    /// <summary>An effect from an effect table at another address (previews of unsaved effects).</summary>
+    public void PlayEffect(int number, int table)
     {
-        var table = _plan.SoundEffectAddress;
         if (number >= _ram[table])
         {
             return;
