@@ -535,6 +535,248 @@
             </DockPanel>
           </Grid>
         </TabItem>
+
+        <TabItem Header="Database">
+          <DockPanel IsEnabled="{Binding HasProject}">
+            <ScrollViewer DockPanel.Dock="Bottom" MaxHeight="96" Margin="12,0,12,6" IsVisible="{Binding Database.HasProblems, FallbackValue=False}">
+              <TextBlock Text="{Binding Database.Problems}" Foreground="#FFD27F" TextWrapping="Wrap" />
+            </ScrollViewer>
+            <TabControl Padding="0" SelectedIndex="{Binding Database.SelectedPage, FallbackValue=0}">
+
+              <TabItem Header="Actors">
+                <Grid ColumnDefinitions="270,5,*">
+                  <DockPanel Grid.Column="0" Margin="12,8,8,8">
+                    <UniformGrid DockPanel.Dock="Bottom" Columns="5" Margin="0,6,0,0">
+                      <Button Content="New" Command="{Binding Database.AddActorCommand}" Classes="small" ToolTip.Tip="Add a new actor" />
+                      <Button Content="Copy" Command="{Binding Database.CopyActorCommand}" Classes="small" ToolTip.Tip="Insert a copy of the selected actor" />
+                      <Button Content="Del" Command="{Binding Database.RemoveActorCommand}" Classes="small" ToolTip.Tip="Remove the selected actor (the start party and equipment lists follow)" />
+                      <Button Content="▲" Command="{Binding Database.ActorUpCommand}" Classes="small" ToolTip.Tip="Move up (ids are positions; references follow)" />
+                      <Button Content="▼" Command="{Binding Database.ActorDownCommand}" Classes="small" ToolTip.Tip="Move down (ids are positions; references follow)" />
+                    </UniformGrid>
+                    <ListBox Classes="maps" ItemsSource="{Binding Database.Actors}"
+                             SelectedIndex="{Binding Database.SelectedActor, FallbackValue=-1}" />
+                  </DockPanel>
+                  <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="#22FFFFFF" />
+                  <ScrollViewer Grid.Column="2" Padding="12,0,16,12">
+                    <StackPanel HorizontalAlignment="Left" IsVisible="{Binding Database.HasActor, FallbackValue=False}">
+                      <TextBlock Classes="section" Text="Actor" />
+                      <Grid ColumnDefinitions="130,260,24,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="6">
+                        <TextBlock Classes="label" Grid.Row="0" Text="Name" />
+                        <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding Database.ActorName}" MaxLength="16" />
+                        <TextBlock Classes="label" Grid.Row="1" Text="Charset" />
+                        <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch"
+                                  ItemsSource="{Binding Database.CharsetChoices}" SelectedItem="{Binding Database.ActorCharset}" />
+                        <TextBlock Classes="label" Grid.Row="2" Text="Level (start / max)" />
+                        <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                          <NumericUpDown Width="120" Minimum="1" Maximum="99" Increment="1" FormatString="0" Value="{Binding Database.InitialLevel}" />
+                          <NumericUpDown Width="120" Minimum="1" Maximum="99" Increment="1" FormatString="0" Value="{Binding Database.MaxLevel}" />
+                        </StackPanel>
+                        <Border Grid.Column="3" Grid.RowSpan="3" Width="48" Height="80" Background="#16161C" CornerRadius="4" VerticalAlignment="Top">
+                          <Image Source="{Binding Database.ActorSprite}" Width="32" Height="64" RenderOptions.BitmapInterpolationMode="None" />
+                        </Border>
+                      </Grid>
+
+                      <TextBlock Classes="section" Text="Experience" />
+                      <Grid ColumnDefinitions="130,260" RowDefinitions="Auto,Auto" RowSpacing="6">
+                        <TextBlock Classes="label" Grid.Row="0" Text="Level 1 → 2" ToolTip.Tip="EXP needed for the first level-up" />
+                        <NumericUpDown Grid.Row="0" Grid.Column="1" Minimum="1" Maximum="9999" Increment="1" FormatString="0" Value="{Binding Database.ExpBase}" />
+                        <TextBlock Classes="label" Grid.Row="1" Text="More per level" ToolTip.Tip="Each further level needs this much more EXP than the one before" />
+                        <NumericUpDown Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="9999" Increment="1" FormatString="0" Value="{Binding Database.ExpIncrease}" />
+                      </Grid>
+                      <TextBlock Classes="hint" Margin="0,4,0,0" Text="{Binding Database.ExpInfo}" />
+
+                      <TextBlock Classes="section" Text="Parameters" />
+                      <Grid ColumnDefinitions="130,130,8,130,8,120,12,Auto" Margin="0,0,0,4">
+                        <TextBlock Classes="hint" Grid.Column="1" Text="at level 1" />
+                        <TextBlock Classes="hint" Grid.Column="3" Text="at the max level" />
+                        <TextBlock Classes="hint" Grid.Column="5" Text="growth" ToolTip.Tip="0 = even; positive = slow first, fast late; negative = fast first, slow late" />
+                      </Grid>
+                      <ItemsControl ItemsSource="{Binding Database.Parameters}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:ParameterRow">
+                            <Grid ColumnDefinitions="130,130,8,130,8,120,12,Auto" Margin="0,0,0,6">
+                              <TextBlock Classes="label" Text="{Binding Name}" />
+                              <NumericUpDown Grid.Column="1" Minimum="{Binding Minimum}" Maximum="{Binding Maximum}" Increment="1" FormatString="0" Value="{Binding Start}" />
+                              <NumericUpDown Grid.Column="3" Minimum="{Binding Minimum}" Maximum="{Binding Maximum}" Increment="1" FormatString="0" Value="{Binding End}" />
+                              <NumericUpDown Grid.Column="5" Minimum="-100" Maximum="100" Increment="10" FormatString="0" Value="{Binding Growth}" />
+                              <Border Grid.Column="7" Background="#16161C" BorderBrush="#55FFFFFF" BorderThickness="1" VerticalAlignment="Center">
+                                <Canvas Width="160" Height="40">
+                                  <Polyline Points="{Binding Points}" Stroke="#6FB1FF" StrokeThickness="2" />
+                                </Canvas>
+                              </Border>
+                            </Grid>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+
+                      <TextBlock Classes="section" Text="Initial equipment" />
+                      <ItemsControl ItemsSource="{Binding Database.Equipment}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:EquipmentRow">
+                            <Grid ColumnDefinitions="130,260" Margin="0,0,0,6">
+                              <TextBlock Classes="label" Text="{Binding Name}" />
+                              <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Choices}" SelectedItem="{Binding Selected}" />
+                            </Grid>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+
+                      <TextBlock Classes="section" Text="Levels" />
+                      <TextBlock Text="{Binding Database.LevelTableHeader}" FontFamily="Cascadia Mono,Consolas,Menlo,monospace" FontSize="12" Opacity="0.7" />
+                      <Border BorderBrush="#33FFFFFF" BorderThickness="1" Margin="0,2,0,0">
+                        <ScrollViewer MaxHeight="220">
+                          <ItemsControl ItemsSource="{Binding Database.LevelTable}">
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="vm:LevelRow">
+                                <TextBlock Text="{Binding Text}" FontFamily="Cascadia Mono,Consolas,Menlo,monospace" FontSize="12"
+                                           Classes.warning="{Binding IsInitial}" />
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                        </ScrollViewer>
+                      </Border>
+                    </StackPanel>
+                  </ScrollViewer>
+                </Grid>
+              </TabItem>
+
+              <TabItem Header="Items">
+                <Grid ColumnDefinitions="270,5,*">
+                  <DockPanel Grid.Column="0" Margin="12,8,8,8">
+                    <UniformGrid DockPanel.Dock="Bottom" Columns="5" Margin="0,6,0,0">
+                      <Button Content="New" Command="{Binding Database.AddItemCommand}" Classes="small" ToolTip.Tip="Add a new item" />
+                      <Button Content="Copy" Command="{Binding Database.CopyItemCommand}" Classes="small" ToolTip.Tip="Insert a copy of the selected item" />
+                      <Button Content="Del" Command="{Binding Database.RemoveItemCommand}" Classes="small" ToolTip.Tip="Remove the selected item (actors that start with it lose it)" />
+                      <Button Content="▲" Command="{Binding Database.ItemUpCommand}" Classes="small" ToolTip.Tip="Move up (ids are positions; references follow)" />
+                      <Button Content="▼" Command="{Binding Database.ItemDownCommand}" Classes="small" ToolTip.Tip="Move down (ids are positions; references follow)" />
+                    </UniformGrid>
+                    <ListBox Classes="maps" ItemsSource="{Binding Database.Items}"
+                             SelectedIndex="{Binding Database.SelectedItem, FallbackValue=-1}" />
+                  </DockPanel>
+                  <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="#22FFFFFF" />
+                  <ScrollViewer Grid.Column="2" Padding="12,0,16,12">
+                    <StackPanel HorizontalAlignment="Left" Width="560" IsVisible="{Binding Database.HasItem, FallbackValue=False}">
+                      <TextBlock Classes="section" Text="Item" />
+                      <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
+                        <TextBlock Classes="label" Grid.Row="0" Text="Name" />
+                        <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding Database.ItemName}" MaxLength="16" />
+                        <TextBlock Classes="label" Grid.Row="1" Text="Description" />
+                        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Database.Description}" MaxLength="48" />
+                        <TextBlock Classes="hint" Grid.Row="2" Grid.Column="1" Text="{Binding Database.DescriptionInfo}" />
+                        <TextBlock Classes="label" Grid.Row="3" Text="Kind" />
+                        <ComboBox Grid.Row="3" Grid.Column="1" HorizontalAlignment="Stretch"
+                                  ItemsSource="{Binding Database.Kinds}" SelectedItem="{Binding Database.KindChoice}" />
+                        <TextBlock Classes="label" Grid.Row="4" Text="Price" IsVisible="{Binding Database.HasPrice, FallbackValue=False}" />
+                        <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" Spacing="10" IsVisible="{Binding Database.HasPrice, FallbackValue=False}">
+                          <NumericUpDown Width="160" Minimum="0" Maximum="99999" Increment="10" FormatString="0" Value="{Binding Database.Price}" />
+                          <TextBlock Classes="hint" VerticalAlignment="Center" Text="{Binding Database.PriceInfo}" />
+                        </StackPanel>
+                      </Grid>
+
+                      <StackPanel IsVisible="{Binding Database.IsMedicine, FallbackValue=False}">
+                        <TextBlock Classes="section" Text="Recovery" />
+                        <Grid ColumnDefinitions="130,130,16,60,130" RowDefinitions="Auto,Auto,Auto" RowSpacing="6">
+                          <TextBlock Classes="label" Grid.Row="0" Text="HP" />
+                          <NumericUpDown Grid.Row="0" Grid.Column="1" Minimum="0" Maximum="9999" Increment="10" FormatString="0" Value="{Binding Database.Hp}" />
+                          <TextBlock Classes="label" Grid.Row="0" Grid.Column="3" Text="+ %" />
+                          <NumericUpDown Grid.Row="0" Grid.Column="4" Minimum="0" Maximum="100" Increment="5" FormatString="0" Value="{Binding Database.HpPercent}" />
+                          <TextBlock Classes="label" Grid.Row="1" Text="MP" />
+                          <NumericUpDown Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="999" Increment="5" FormatString="0" Value="{Binding Database.Mp}" />
+                          <TextBlock Classes="label" Grid.Row="1" Grid.Column="3" Text="+ %" />
+                          <NumericUpDown Grid.Row="1" Grid.Column="4" Minimum="0" Maximum="100" Increment="5" FormatString="0" Value="{Binding Database.MpPercent}" />
+                          <TextBlock Classes="label" Grid.Row="2" Text="Target" />
+                          <ComboBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="4" HorizontalAlignment="Stretch"
+                                    ItemsSource="{Binding Database.Targets}" SelectedItem="{Binding Database.TargetChoice}" />
+                        </Grid>
+                      </StackPanel>
+
+                      <StackPanel IsVisible="{Binding Database.IsSwitchItem, FallbackValue=False}">
+                        <TextBlock Classes="section" Text="Effect" />
+                        <Grid ColumnDefinitions="130,*">
+                          <TextBlock Classes="label" Text="Turns on" />
+                          <ComboBox Grid.Column="1" HorizontalAlignment="Stretch"
+                                    ItemsSource="{Binding Database.Switches}" SelectedItem="{Binding Database.SwitchChoice}" />
+                        </Grid>
+                      </StackPanel>
+
+                      <CheckBox Margin="130,8,0,0" Content="Reusable (not used up)" IsChecked="{Binding Database.Reusable}"
+                                IsVisible="{Binding Database.IsUsable, FallbackValue=False}" />
+
+                      <StackPanel IsVisible="{Binding Database.IsEquipment, FallbackValue=False}">
+                        <TextBlock Classes="section" Text="Bonuses" />
+                        <Grid ColumnDefinitions="130,130,16,100,130" RowDefinitions="Auto,Auto" RowSpacing="6">
+                          <TextBlock Classes="label" Grid.Row="0" Text="{Binding Database.AttackLabel}" />
+                          <NumericUpDown Grid.Row="0" Grid.Column="1" Minimum="-999" Maximum="999" Increment="1" FormatString="0" Value="{Binding Database.Attack}" />
+                          <TextBlock Classes="label" Grid.Row="0" Grid.Column="3" Text="{Binding Database.DefenseLabel}" />
+                          <NumericUpDown Grid.Row="0" Grid.Column="4" Minimum="-999" Maximum="999" Increment="1" FormatString="0" Value="{Binding Database.Defense}" />
+                          <TextBlock Classes="label" Grid.Row="1" Text="{Binding Database.MindLabel}" />
+                          <NumericUpDown Grid.Row="1" Grid.Column="1" Minimum="-999" Maximum="999" Increment="1" FormatString="0" Value="{Binding Database.Mind}" />
+                          <TextBlock Classes="label" Grid.Row="1" Grid.Column="3" Text="{Binding Database.AgilityLabel}" />
+                          <NumericUpDown Grid.Row="1" Grid.Column="4" Minimum="-999" Maximum="999" Increment="1" FormatString="0" Value="{Binding Database.Agility}" />
+                        </Grid>
+                        <TextBlock Classes="section" Text="Equippable by" />
+                        <ItemsControl ItemsSource="{Binding Database.Equippable}">
+                          <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                              <WrapPanel />
+                            </ItemsPanelTemplate>
+                          </ItemsControl.ItemsPanel>
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:EquippableRow">
+                              <CheckBox Content="{Binding Label}" IsChecked="{Binding IsChecked}" MinWidth="170" />
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </StackPanel>
+                  </ScrollViewer>
+                </Grid>
+              </TabItem>
+
+              <TabItem Header="New game">
+                <ScrollViewer Padding="16,0,16,12">
+                  <StackPanel HorizontalAlignment="Left" Width="420">
+                    <TextBlock Classes="section" Text="Start party" />
+                    <ItemsControl ItemsSource="{Binding Database.StartParty}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:StartMemberRow">
+                          <Grid ColumnDefinitions="130,*" Margin="0,0,0,6">
+                            <TextBlock Classes="label" Text="{Binding Label}" />
+                            <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Choices}" SelectedItem="{Binding Selected}" />
+                          </Grid>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Classes="section" Text="Money" />
+                    <Grid ColumnDefinitions="130,*,Auto">
+                      <TextBlock Classes="label" Text="Start gold" />
+                      <NumericUpDown Grid.Column="1" Minimum="0" Maximum="999999" Increment="10" FormatString="0" Value="{Binding Database.StartGold}" />
+                      <TextBlock Classes="label" Grid.Column="2" Margin="8,0,0,0" Text="{Binding Database.CurrencyInfo}" />
+                    </Grid>
+                    <TextBlock Classes="hint" Margin="0,12,0,0"
+                               Text="The start map and position are set in the Map tab with the ⚑ Start tool." />
+                  </StackPanel>
+                </ScrollViewer>
+              </TabItem>
+
+              <TabItem Header="Terms">
+                <ScrollViewer Padding="16,8,16,12">
+                  <ItemsControl ItemsSource="{Binding Database.TermRows}" HorizontalAlignment="Left">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:TermRow">
+                        <Grid ColumnDefinitions="100,170,240" Margin="0,0,0,6">
+                          <TextBlock Classes="hint" VerticalAlignment="Center" Text="{Binding Group}" />
+                          <TextBlock Classes="label" Grid.Column="1" Text="{Binding Label}" />
+                          <TextBox Grid.Column="2" Text="{Binding Text}" MaxLength="16" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+              </TabItem>
+            </TabControl>
+          </DockPanel>
+        </TabItem>
       </TabControl>
 
       <GridSplitter Grid.Row="1" ResizeDirection="Rows" Background="#22FFFFFF" />

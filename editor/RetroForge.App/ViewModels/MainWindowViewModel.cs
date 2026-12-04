@@ -46,6 +46,7 @@ public sealed class MainWindowViewModel : ViewModelBase
     private RfProject _project = new();       // placeholder while no project is open
     private MapEditorViewModel? _mapEditor;
     private AudioViewModel? _audio;
+    private DatabaseViewModel? _database;
     private bool _settingsDirty;
     private bool _isBusy;
     private string _status = "Ready";
@@ -147,6 +148,20 @@ public sealed class MainWindowViewModel : ViewModelBase
         {
             var old = _audio;
             if (SetField(ref _audio, value))
+            {
+                old?.Dispose();
+            }
+        }
+    }
+
+    /// <summary>The Database tab.</summary>
+    public DatabaseViewModel? Database
+    {
+        get => _database;
+        private set
+        {
+            var old = _database;
+            if (SetField(ref _database, value))
             {
                 old?.Dispose();
             }
@@ -294,10 +309,11 @@ public sealed class MainWindowViewModel : ViewModelBase
         }
         var mapOk = SelfTestEditor();
         var audioOk = Audio?.SelfTest() == true && !_undo.IsDirty;
-        var editorOk = mapOk && audioOk;
+        var databaseOk = Database?.SelfTest() == true && !_undo.IsDirty;
+        var editorOk = mapOk && audioOk && databaseOk;
         AppendLog(editorOk
-            ? "Editor self-test: draw, undo, redo, map duplicate, event and song editing OK."
-            : $"error: editor self-test failed ({(mapOk ? "song editing" : "map editing")}).");
+            ? "Editor self-test: draw, undo, redo, map duplicate, event, song and database editing OK."
+            : $"error: editor self-test failed ({(!mapOk ? "map editing" : !audioOk ? "song editing" : "database editing")}).");
         await BuildAsync(run: false);
         return editorOk && _lastRomPath is not null && Status.StartsWith("Built", StringComparison.Ordinal);
     }
@@ -376,6 +392,7 @@ public sealed class MainWindowViewModel : ViewModelBase
             Status = $"{(redo ? "Redo" : "Undo")}: {edit.Description}";
             MapEditor?.Refresh();
             Audio?.Refresh();
+            Database?.Refresh();
         }
     }
 
@@ -427,6 +444,7 @@ public sealed class MainWindowViewModel : ViewModelBase
         {
             System = ProjectJson.Clone(folder.System),
             Audio = ProjectJson.Clone(folder.Audio),
+            Database = ProjectJson.Clone(folder.Database),
         };
         foreach (var (key, text) in folder.Songs)
         {
@@ -522,6 +540,7 @@ public sealed class MainWindowViewModel : ViewModelBase
         MapEditor = new MapEditorViewModel(folder, _undo, AppendLog, () => Dialogs);
         Audio = new AudioViewModel(folder, _undo, AppendLog, () => Dialogs,
             _rootDirectory is null ? null : Path.Combine(_rootDirectory, "engine", "spc", "driver.s"));
+        Database = new DatabaseViewModel(folder, _undo, AppendLog);
         foreach (var property in new[]
                  {
                      nameof(Name), nameof(Title), nameof(MakerCode), nameof(GameCode), nameof(Destination),

@@ -9,8 +9,8 @@ namespace RetroForge.Core.Project;
 
 /// <summary>
 /// A project on disk: the .rfproj file plus data/tilesets/*.json, data/maps/*.json,
-/// data/system.json, data/audio.json, data/songs/*.mml and data/sfx/*.mml. Loads and saves
-/// everything together.
+/// data/system.json, data/audio.json, data/database.json, data/songs/*.mml and data/sfx/*.mml.
+/// Loads and saves everything together.
 /// </summary>
 public sealed class ProjectFolder
 {
@@ -18,6 +18,7 @@ public sealed class ProjectFolder
     public const string MapFolder = "data/maps";
     public const string SystemFile = "data/system.json";
     public const string AudioFile = "data/audio.json";
+    public const string DatabaseFile = "data/database.json";
     public const string SongFolder = "data/songs";
     public const string SoundEffectFolder = "data/sfx";
     public const string SongExtension = ".mml";
@@ -41,6 +42,9 @@ public sealed class ProjectFolder
 
     /// <summary>Instruments and sound settings (data/audio.json).</summary>
     public AudioData Audio { get; set; } = new();
+
+    /// <summary>Actors, items, the start party and the terms (data/database.json).</summary>
+    public DatabaseData Database { get; set; } = new();
 
     /// <summary>Songs as MML text (data/songs/&lt;key&gt;.mml).</summary>
     public SortedDictionary<string, string> Songs { get; } = new(StringComparer.Ordinal);
@@ -76,6 +80,13 @@ public sealed class ProjectFolder
         {
             folder.Audio = JsonSerializer.Deserialize<AudioData>(File.ReadAllText(audio), Options) ?? new AudioData();
         }
+        var database = Path.Combine(folder.Root, DatabaseFile);
+        if (File.Exists(database))
+        {
+            var data = JsonSerializer.Deserialize<DatabaseData>(File.ReadAllText(database), Options) ?? new DatabaseData();
+            data.Terms ??= new Terms();
+            folder.Database = data;
+        }
         LoadTexts(Path.Combine(folder.Root, SongFolder), folder.Songs);
         LoadTexts(Path.Combine(folder.Root, SoundEffectFolder), folder.SoundEffects);
         return folder;
@@ -101,6 +112,12 @@ public sealed class ProjectFolder
         if (Audio.Instruments.Count > 0 || Audio.EchoDelay != 0 || File.Exists(Path.Combine(Root, AudioFile)))
         {
             File.WriteAllText(Path.Combine(Root, AudioFile), JsonSerializer.Serialize(Audio, Options) + "\n");
+        }
+        var databaseJson = JsonSerializer.Serialize(Database, Options);
+        if (databaseJson != JsonSerializer.Serialize(new DatabaseData(), Options) || File.Exists(Path.Combine(Root, DatabaseFile)))
+        {
+            Directory.CreateDirectory(Path.Combine(Root, "data"));
+            File.WriteAllText(Path.Combine(Root, DatabaseFile), databaseJson + "\n");
         }
         SaveTexts(Path.Combine(Root, SongFolder), Songs);
         SaveTexts(Path.Combine(Root, SoundEffectFolder), SoundEffects);

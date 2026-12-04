@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Media.Imaging;
 using RetroForge.App.ViewModels;
 using RetroForge.App.Views;
+using RetroForge.Core.Editing;
 using RetroForge.Core.Project;
 
 namespace RetroForge.App;
@@ -15,7 +16,8 @@ namespace RetroForge.App;
 /// adds sample events (the original stays untouched) and renders the main window, its tabs
 /// and the event dialogs to PNG files. Used to check layouts and to make pictures for the
 /// documentation. The audio pages show the project's first instrument, its first one with a
-/// short sample-based ring (the "Bell" of the starter, if any), first song and effect.
+/// short sample-based ring (the "Bell" of the starter, if any), first song and effect. The
+/// database pages show a sample database if the project has no actors.
 /// </summary>
 internal static class UiScreenshots
 {
@@ -112,7 +114,63 @@ internal static class UiScreenshots
             await Task.Delay(500);
             Save(main, folder, "audio_effect");
         }
+
+        if (vm.Database is { } database)
+        {
+            AddSampleDatabase(dialog.Context.Folder);
+            database.Refresh();
+            main.FindControl<TabControl>("MainTabs")!.SelectedIndex = 3;
+            main.Height = 1360;                         // the whole actor page, down to the level table
+            database.SelectedPage = 0;
+            database.SelectedActor = 0;
+            await Task.Delay(800);
+            Save(main, folder, "database_actor");
+            main.Height = height;
+            database.SelectedPage = 1;
+            foreach (var (name, shot) in new[] { ("Bronze sword", "database_item_weapon"), ("Potion", "database_item_medicine") })
+            {
+                database.SelectedItem = dialog.Context.Folder.Database.Items.FindIndex(i => i.Name == name);
+                await Task.Delay(500);
+                Save(main, folder, shot);
+            }
+            database.SelectedPage = 2;
+            await Task.Delay(400);
+            Save(main, folder, "database_new_game");
+            database.SelectedPage = 3;
+            await Task.Delay(400);
+            Save(main, folder, "database_terms");
+        }
         return true;
+    }
+
+    /// <summary>Two actors and a few items (only in the temporary copy, unless the project has a database).</summary>
+    private static void AddSampleDatabase(ProjectFolder folder)
+    {
+        var db = folder.Database;
+        if (db.Actors.Count > 0)
+        {
+            return;
+        }
+        DatabaseEditing.AddActor(folder, new Actor { Name = "Alex", Charset = folder.Project.Player.Charset, MaxLevel = 40 });
+        var miner = folder.FindImages(48, 128).FirstOrDefault(p => p.EndsWith("miner.png", StringComparison.Ordinal));
+        DatabaseEditing.AddActor(folder, new Actor
+        {
+            Name = "Mia",
+            Charset = miner,
+            InitialLevel = 3,
+            MaxLevel = 40,
+            Exp = { Base = 40, Increase = 25 },
+            Parameters = { MaxHp = new ParameterCurve(55, 1800, 40), MaxMp = new ParameterCurve(0, 120, -30), Attack = new ParameterCurve(16, 320, 20) },
+        });
+        DatabaseEditing.AddItem(folder, new Item { Name = "Potion", Kind = ItemKind.Medicine, Price = 20, Hp = 50, Description = "Restores 50 HP." });
+        DatabaseEditing.AddItem(folder, new Item { Name = "Ether", Kind = ItemKind.Medicine, Price = 120, MpPercent = 50, Description = "Restores half of the MP." });
+        DatabaseEditing.AddItem(folder, new Item { Name = "Bronze sword", Kind = ItemKind.Weapon, Price = 150, Attack = 12, Description = "A plain blade.", EquippableBy = [1] });
+        DatabaseEditing.AddItem(folder, new Item { Name = "Leather vest", Kind = ItemKind.Armor, Price = 90, Defense = 6, Description = "Light and sturdy." });
+        DatabaseEditing.AddItem(folder, new Item { Name = "Cave key", Kind = ItemKind.Key, Description = "Opens the gate to the cave." });
+        db.Actors[0].Equipment.Weapon = 3;
+        db.Actors[0].Equipment.Armor = 4;
+        db.StartParty = [1];
+        db.StartGold = 100;
     }
 
     private static MapEvent AddSampleEvents(MapEditorViewModel editor, GameMap map)

@@ -46,6 +46,17 @@ public sealed class BuildPipeline
         log.Info($"Building '{project.Name}' ({project.Cartridge.MapMode}, {project.Cartridge.RomSizeKb} KiB ROM)");
 
         Validate(project, log);
+        foreach (var problem in DatabaseValidator.Validate(folder))
+        {
+            if (problem.IsWarning)
+            {
+                log.Warning(problem.Message);
+            }
+            else
+            {
+                log.Error(problem.Message);
+            }
+        }
         if (log.HasErrors)
         {
             return Fail(log);
