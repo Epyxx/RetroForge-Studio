@@ -15,7 +15,7 @@ public sealed class EventTests
     private static CompiledFont Font() =>
         CompiledFont.Convert(Png.Load(Path.Combine(TestPaths.Root, "templates", "starter", "assets", "fonts", "font.png")), new List<string>())!;
 
-    /// <summary>The starter template with only its meadow and without events (no sample adventure).</summary>
+    /// <summary>The starter template with only its meadow, without events and database (no sample game).</summary>
     private static ProjectFolder Starter()
     {
         var folder = ProjectFolder.Load(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"));
@@ -25,6 +25,7 @@ public sealed class EventTests
         }
         folder.Maps["map001"].Events = [];
         folder.System = new SystemData();
+        folder.Database = new DatabaseData();
         return folder;
     }
 

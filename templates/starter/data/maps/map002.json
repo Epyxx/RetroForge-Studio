@@ -3,10 +3,6 @@
   "tileset": "starter",
   "width": 16,
   "height": 14,
-  "music": {
-    "mode": "play",
-    "song": "house"
-  },
   "lower": [
     "07070707070707070707070707070707",
     "07070707070707070707070707070707",
@@ -55,14 +51,18 @@
           "trigger": "action",
           "priority": "same",
           "movement": "fixed",
+          "speed": "normal",
+          "frequency": 3,
           "commands": [
             {
               "op": "text",
-              "text": "Ah, a visitor! I\u0027m Bram. Long ago I lost my old crystal in the cave north of Mia\u0027s place."
+              "text": "Ah, a visitor! I\u0027m Bram. Long ago I lost my old crystal in the cave north of Mia\u0027s place.",
+              "position": "bottom"
             },
             {
               "op": "text",
-              "text": "Will you go into the cave and bring it back?"
+              "text": "Will you go into the cave and bring it back?",
+              "position": "bottom"
             },
             {
               "op": "choices",
@@ -72,7 +72,18 @@
                   "commands": [
                     {
                       "op": "text",
-                      "text": "Thank you! Here is the key to the cave gate."
+                      "text": "Thank you! Here is the key to the cave gate.",
+                      "position": "bottom"
+                    },
+                    {
+                      "op": "items",
+                      "item": 15,
+                      "operation": "add",
+                      "amount": {
+                        "kind": "constant",
+                        "value": 1,
+                        "max": 0
+                      }
                     },
                     {
                       "op": "switch",
@@ -86,12 +97,14 @@
                   "commands": [
                     {
                       "op": "text",
-                      "text": "Come back when you are ready."
+                      "text": "Come back when you are ready.",
+                      "position": "bottom"
                     }
                   ]
                 }
               ],
-              "cancel": 1
+              "cancel": 1,
+              "position": "bottom"
             }
           ]
         },
@@ -105,10 +118,13 @@
           "trigger": "action",
           "priority": "same",
           "movement": "fixed",
+          "speed": "normal",
+          "frequency": 3,
           "commands": [
             {
               "op": "text",
-              "text": "The cave is north of Mia\u0027s place. Be careful!"
+              "text": "The cave is north of Mia\u0027s place. Be careful!",
+              "position": "bottom"
             }
           ]
         },
@@ -122,10 +138,83 @@
           "trigger": "action",
           "priority": "same",
           "movement": "fixed",
+          "speed": "normal",
+          "frequency": 3,
           "commands": [
             {
               "op": "text",
-              "text": "My crystal! You did it. Thank you, hero!"
+              "text": "My crystal! You did it. Thank you, hero! Please take this as thanks.",
+              "position": "bottom"
+            },
+            {
+              "op": "items",
+              "item": 16,
+              "operation": "remove",
+              "amount": {
+                "kind": "constant",
+                "value": 1,
+                "max": 0
+              }
+            },
+            {
+              "op": "items",
+              "item": 15,
+              "operation": "remove",
+              "amount": {
+                "kind": "constant",
+                "value": 1,
+                "max": 0
+              }
+            },
+            {
+              "op": "gold",
+              "operation": "add",
+              "amount": {
+                "kind": "constant",
+                "value": 200,
+                "max": 0
+              }
+            },
+            {
+              "op": "items",
+              "item": 2,
+              "operation": "add",
+              "amount": {
+                "kind": "constant",
+                "value": 1,
+                "max": 0
+              }
+            },
+            {
+              "op": "text",
+              "text": "You received 200 G and a Hi-Potion!",
+              "position": "bottom"
+            },
+            {
+              "op": "selfSwitch",
+              "name": "A",
+              "on": true
+            }
+          ]
+        },
+        {
+          "conditions": {
+            "switch": 3,
+            "variableAtLeast": 0,
+            "selfSwitch": "A"
+          },
+          "charset": "assets/graphics/elder.png",
+          "facing": "down",
+          "trigger": "action",
+          "priority": "same",
+          "movement": "fixed",
+          "speed": "normal",
+          "frequency": 3,
+          "commands": [
+            {
+              "op": "text",
+              "text": "Thank you again! If you need rest, the inn is east of my house.",
+              "position": "bottom"
             }
           ]
         }
@@ -146,6 +235,8 @@
           "trigger": "action",
           "priority": "same",
           "movement": "fixed",
+          "speed": "normal",
+          "frequency": 3,
           "commands": [
             {
               "op": "sound",
@@ -153,15 +244,25 @@
             },
             {
               "op": "text",
-              "text": "You found 10 coins!"
+              "text": "You found 50 G and a Potion!",
+              "position": "bottom"
             },
             {
-              "op": "variable",
-              "id": 1,
+              "op": "gold",
               "operation": "add",
-              "operand": {
+              "amount": {
                 "kind": "constant",
-                "value": 10,
+                "value": 50,
+                "max": 0
+              }
+            },
+            {
+              "op": "items",
+              "item": 1,
+              "operation": "add",
+              "amount": {
+                "kind": "constant",
+                "value": 1,
                 "max": 0
               }
             },
@@ -182,10 +283,13 @@
           "trigger": "action",
           "priority": "same",
           "movement": "fixed",
+          "speed": "normal",
+          "frequency": 3,
           "commands": [
             {
               "op": "text",
-              "text": "The chest is empty."
+              "text": "The chest is empty.",
+              "position": "bottom"
             }
           ]
         }
@@ -205,6 +309,8 @@
           "trigger": "touch",
           "priority": "below",
           "movement": "fixed",
+          "speed": "normal",
+          "frequency": 3,
           "commands": [
             {
               "op": "sound",
@@ -221,5 +327,9 @@
         }
       ]
     }
-  ]
+  ],
+  "music": {
+    "mode": "play",
+    "song": "house"
+  }
 }

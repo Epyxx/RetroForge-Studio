@@ -60,13 +60,14 @@ public sealed partial class EngineBuildTests
         Assert.True(result.Success, string.Join("\n", result.Messages));
         Assert.DoesNotContain(result.Messages, m => m.Severity != BuildSeverity.Info);
         Assert.Equal(["Flute", "Strings", "Harp", "Bass", "Bell", "Kick", "Snare", "Hat"], folder.Audio.Instruments.Select(i => i.Name));
-        Assert.Equal(["meadow", "house", "cave"], folder.Maps.Values.Select(m => m.Music.Mode == MapMusicMode.Play ? m.Music.Song : null));
+        Assert.Equal(["meadow", "house", "cave", "house"], folder.Maps.Values.Select(m => m.Music.Mode == MapMusicMode.Play ? m.Music.Song : null));
+        Assert.Equal("meadow", folder.Project.TitleScreen.Music);
         Assert.Equal(["cancel", "chest", "confirm", "cursor", "door"], folder.SoundEffects.Keys);
         var system = folder.Audio.SystemSounds;
         Assert.Equal(("cursor", "confirm", "cancel"), (system.Cursor, system.Confirm, system.Cancel));
         var played = AudioEditing.Commands(folder).OfType<PlaySound>().Select(c => c.Sound).ToList();
-        Assert.Equal(4, played.Count(s => s == "door"));                          // house door, cave entrance and both exits
-        Assert.Equal(2, played.Count(s => s == "chest"));
+        Assert.Equal(6, played.Count(s => s == "door"));                          // two doors, the cave entrance and three exits
+        Assert.Equal(3, played.Count(s => s == "chest"));
         Assert.All(folder.SoundEffects.Keys, key => Assert.True(AudioEditing.EffectUses(folder, key) > 0, $"{key} is never played"));
     }
 
@@ -413,44 +414,6 @@ public sealed partial class EngineBuildTests
     }
 
     /// <summary>
-    /// Phases 2 and 3: the starter template's sample adventure played through in Mesen 2
-    /// (talks, a choice, switches, variables, three maps, NPC routes, no lag frames), with its
-    /// sound: every map plays its own song (the bytes in ARAM equal the build's song image),
-    /// doors and chests play their effects and the choice its confirm sound, in this order.
-    /// Screenshots go to build/test-output/engine-adventure/adventure_*.png.
-    /// </summary>
-    [Fact]
-    public void Starter_adventure_plays_through_in_mesen()
-    {
-        var toolchain = TestPaths.TryToolchain();
-        if (toolchain?.MesenPath is null)
-        {
-            Assert.Skip("Mesen 2 not installed (run tools/setup-tools.ps1).");
-        }
-        var (result, folder) = BuildStarter("engine-adventure");
-        Assert.True(result.Success, string.Join("\n", result.Messages));
-        var audio = result.Audio!;
-        var symbols = audio.Driver.Symbols;
-        static string Bytes(byte[] data) => "{ " + string.Join(", ", data.Select(b => b.ToString(CultureInfo.InvariantCulture))) + " }";
-        var songs = string.Join(", ", folder.Songs.Keys.Select((key, i) => $"[\"{key}\"] = {Bytes(audio.SongImages[i])}"));
-        var effects = string.Join(", ", folder.SoundEffects.Keys.Select(key => $"\"{key}\""));
-        var prefix = string.Create(CultureInfo.InvariantCulture,
-            $"EXPECTED = {{ playing = {symbols["playing"]}, songAt = {audio.Plan.SongAddress}, tmp = {symbols["tmp"]}, " +
-            $"sfxNumber = {symbols["SfxNumber"]}, songs = {{ {songs} }}, effects = {{ {effects} }} }}\n");
-
-        var run = RunScript(toolchain, result, "adventure_test.lua", prefix);
-        SaveScreenshots(run.Output, Path.GetDirectoryName(result.RomPath!)!, "adventure");
-
-        Assert.True(run.ExitCode == 0, $"Mesen exit code {run.ExitCode}:\n{run.Output}");
-        Assert.Contains("RESULT OK", run.Output);
-        var lines = run.Output.Split('\n').Select(l => l.Trim().Split(' ')).ToList();
-        var played = lines.Where(p => p[0] == "SONG").ToList();
-        Assert.DoesNotContain(played, p => p.Length > 3);                            // "(differs from the build)"
-        Assert.Equal(["meadow", "house", "meadow", "cave", "meadow"], played.Select(p => p[1]).Where(n => n != "-"));
-        Assert.Equal(["door", "confirm", "chest", "door", "door", "chest", "door"], lines.Where(p => p[0] == "SFX").Select(p => p[1]));
-    }
-
-    /// <summary>
     /// Phase 3: the sound driver is uploaded with the IPL protocol, takes its data
     /// through its own upload command, starts the DSP correctly and answers ping, test tone
     /// and key off.
@@ -767,7 +730,9 @@ public sealed partial class EngineBuildTests
         }
         Assert.True(worst <= 0x24, $"envelopes differ by up to {worst}:\n{report}");
         var peak = frames.FindIndex(f => f.Env == frames.Max(g => g.Env));
-        Assert.True(frames[peak].Env > 0x580 && frames[peak + 1].Env < frames[peak].Env, "attack, then decay");   // the peak falls between frames
+        // attack above the sustain level, then decay (the real peak falls between frames, so the
+        // highest sample depends on where the frames fall)
+        Assert.True(frames[peak].Env > 0x500 && frames[peak + 1].Env < frames[peak].Env, $"attack, then decay:\n{report}");
         Assert.Contains(frames, f => f.Env is > 0x400 and < 0x500);                    // sustain level 4 = 5/8, then the sustain rate
         Assert.Equal(0, frames.Last().Env);                                            // released after the key-off
         Assert.InRange((kof - konCycle) / 2048000.0, 2.9, 3.1);                        // 288 of 384 ticks at 120 BPM
@@ -1001,8 +966,8 @@ public sealed partial class EngineBuildTests
     private static ProjectFolder CostProject(string workName)
     {
         var root = TestPaths.NewWorkDirectory(workName);
-        var folder = ProjectTemplate.Create(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"),
-            Path.Combine(root, "Costs", "Costs.rfproj"), "Costs");
+        var folder = StarterGameTests.WithoutGame(ProjectTemplate.Create(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"),
+            Path.Combine(root, "Costs", "Costs.rfproj"), "Costs"));
         folder.Project.TitleScreen.Skip = true;              // tests start on the map
         var map = folder.Maps["map001"];
         folder.Songs["quiet"] = "#1 r1";
@@ -1169,8 +1134,8 @@ public sealed partial class EngineBuildTests
     }
 
     /// <summary>
-    /// Starter project plus map002 (20×15, second tileset with swapped colors) and
-    /// map003 (256×64, the starter tileset). Both new maps have walls around the edge.
+    /// Starter project (without the inn) plus map002 (20×15, second tileset with swapped colors)
+    /// and map003 (256×64, the starter tileset). Both new maps have walls around the edge.
     /// </summary>
     private static ProjectFolder MultiMapProject(string workName)
     {
@@ -1178,6 +1143,8 @@ public sealed partial class EngineBuildTests
         var folder = ProjectTemplate.Create(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"),
             Path.Combine(root, "Maps", "Maps.rfproj"), "Maps");
         folder.Project.TitleScreen.Skip = true;              // tests start on the map
+        folder.Maps.Remove("map004");
+        folder.Maps["map001"].Events.RemoveAll(e => e.Pages.Any(p => p.Commands.OfType<Teleport>().Any(t => t.Map == "map004")));
         var starter = folder.Tilesets["starter"];
         var image = Png.Load(folder.Resolve(starter.Image));
         var swapped = image.Pixels

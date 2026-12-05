@@ -311,7 +311,7 @@ public sealed class MenuTests
         }
         state.ChangeHp(1, -30);
         state.ChangeMp(2, -20);
-        var screens = new MenuScreens(assets.Menu, assets.Window, state);
+        var screens = new MenuScreens(assets.Menu, assets.Window, state, canSave: folder.Project.Cartridge.SramSizeKb > 0);
 
         static uint Fnv(byte[] data) => data.Aggregate(2166136261u, (h, b) => unchecked((h ^ b) * 16777619u));
         var steps = new StringBuilder();

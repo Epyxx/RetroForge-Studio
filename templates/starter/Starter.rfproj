@@ -12,8 +12,8 @@
     "mapMode": "loRom",
     "fastRom": true,
     "romSizeKb": 256,
-    "sramSizeKb": 0,
-    "battery": false
+    "sramSizeKb": 8,
+    "battery": true
   },
   "start": {
     "map": "map001",
@@ -22,11 +22,28 @@
     "facing": "down"
   },
   "player": {
-    "charset": "assets/graphics/hero.png"
+    "charset": "assets/graphics/hero.png",
+    "speed": "normal"
   },
   "text": {
     "font": "assets/fonts/font.png",
     "window": "assets/system/window.png",
     "speed": 1
+  },
+  "titleScreen": {
+    "picture": "assets/graphics/title.png",
+    "music": "meadow",
+    "skip": false,
+    "commandPosition": "bottom"
+  },
+  "menu": {
+    "commands": [
+      "items",
+      "equipment",
+      "status",
+      "save",
+      "quit"
+    ],
+    "saveFiles": 3
   }
 }

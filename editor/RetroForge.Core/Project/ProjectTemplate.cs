@@ -42,6 +42,7 @@ public static class ProjectTemplate
         }
         created.System = folder.System;
         created.Audio = folder.Audio;
+        created.Database = folder.Database;
         foreach (var (key, song) in folder.Songs)
         {
             created.Songs[key] = song;

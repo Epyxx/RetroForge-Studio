@@ -1,0 +1,303 @@
+{
+  "actors": [
+    {
+      "name": "Aren",
+      "charset": "assets/graphics/hero.png",
+      "initialLevel": 1,
+      "maxLevel": 50,
+      "exp": {
+        "base": 30,
+        "increase": 20
+      },
+      "parameters": {
+        "maxHp": {
+          "start": 52,
+          "end": 2400,
+          "growth": 50
+        },
+        "maxMp": {
+          "start": 8,
+          "end": 300,
+          "growth": 50
+        },
+        "attack": {
+          "start": 14,
+          "end": 320,
+          "growth": 0
+        },
+        "defense": {
+          "start": 12,
+          "end": 280,
+          "growth": 0
+        },
+        "mind": {
+          "start": 8,
+          "end": 200,
+          "growth": 0
+        },
+        "agility": {
+          "start": 11,
+          "end": 260,
+          "growth": 0
+        }
+      },
+      "equipment": {
+        "weapon": 5,
+        "shield": 0,
+        "helmet": 0,
+        "armor": 11,
+        "accessory": 0
+      }
+    },
+    {
+      "name": "Mia",
+      "charset": "assets/graphics/villager.png",
+      "initialLevel": 1,
+      "maxLevel": 50,
+      "exp": {
+        "base": 28,
+        "increase": 18
+      },
+      "parameters": {
+        "maxHp": {
+          "start": 38,
+          "end": 1800,
+          "growth": 50
+        },
+        "maxMp": {
+          "start": 20,
+          "end": 600,
+          "growth": 50
+        },
+        "attack": {
+          "start": 8,
+          "end": 220,
+          "growth": 0
+        },
+        "defense": {
+          "start": 9,
+          "end": 220,
+          "growth": 0
+        },
+        "mind": {
+          "start": 16,
+          "end": 380,
+          "growth": 0
+        },
+        "agility": {
+          "start": 13,
+          "end": 300,
+          "growth": 0
+        }
+      },
+      "equipment": {
+        "weapon": 7,
+        "shield": 0,
+        "helmet": 0,
+        "armor": 12,
+        "accessory": 0
+      }
+    }
+  ],
+  "items": [
+    {
+      "name": "Potion",
+      "description": "Restores 60 HP to one member.",
+      "kind": "medicine",
+      "price": 20,
+      "hp": 60
+    },
+    {
+      "name": "Hi-Potion",
+      "description": "Restores 200 HP to one member.",
+      "kind": "medicine",
+      "price": 70,
+      "hp": 200
+    },
+    {
+      "name": "Ether",
+      "description": "Restores 20 MP to one member.",
+      "kind": "medicine",
+      "price": 50,
+      "mp": 20
+    },
+    {
+      "name": "Picnic Basket",
+      "description": "Restores some HP to the whole party.",
+      "kind": "medicine",
+      "price": 120,
+      "hp": 30,
+      "hpPercent": 20,
+      "target": "all"
+    },
+    {
+      "name": "Short Sword",
+      "description": "A light blade for beginners.",
+      "kind": "weapon",
+      "price": 60,
+      "attack": 8,
+      "equippableBy": [
+        1
+      ]
+    },
+    {
+      "name": "Broadsword",
+      "description": "A broad blade of bronze.",
+      "kind": "weapon",
+      "price": 180,
+      "attack": 16,
+      "equippableBy": [
+        1
+      ]
+    },
+    {
+      "name": "Ash Staff",
+      "description": "A plain staff of ash wood.",
+      "kind": "weapon",
+      "price": 50,
+      "attack": 4,
+      "mind": 4,
+      "equippableBy": [
+        2
+      ]
+    },
+    {
+      "name": "Oak Staff",
+      "description": "A staff of old oak that helps the mind.",
+      "kind": "weapon",
+      "price": 160,
+      "attack": 7,
+      "mind": 10,
+      "equippableBy": [
+        2
+      ]
+    },
+    {
+      "name": "Buckler",
+      "description": "A small round shield of planks.",
+      "kind": "shield",
+      "price": 50,
+      "defense": 4,
+      "equippableBy": [
+        1
+      ]
+    },
+    {
+      "name": "Leather Cap",
+      "description": "A soft cap of leather.",
+      "kind": "helmet",
+      "price": 40,
+      "defense": 3,
+      "equippableBy": [
+        1,
+        2
+      ]
+    },
+    {
+      "name": "Hide Vest",
+      "description": "Light armor of hardened leather.",
+      "kind": "armor",
+      "price": 60,
+      "defense": 6,
+      "equippableBy": [
+        1,
+        2
+      ]
+    },
+    {
+      "name": "Cotton Robe",
+      "description": "A warm robe that helps the mind.",
+      "kind": "armor",
+      "price": 40,
+      "defense": 3,
+      "mind": 3,
+      "equippableBy": [
+        2
+      ]
+    },
+    {
+      "name": "Chain Mail",
+      "description": "Rings of iron, heavy but strong.",
+      "kind": "armor",
+      "price": 220,
+      "defense": 14,
+      "equippableBy": [
+        1
+      ]
+    },
+    {
+      "name": "Swift Ring",
+      "description": "A ring that makes its wearer quick.",
+      "kind": "accessory",
+      "price": 300,
+      "agility": 10,
+      "equippableBy": [
+        1,
+        2
+      ]
+    },
+    {
+      "name": "Cave Key",
+      "description": "Bram\u0027s key to the cave gate.",
+      "kind": "key",
+      "price": 0
+    },
+    {
+      "name": "Ancient Crystal",
+      "description": "Bram\u0027s lost crystal. It glows softly.",
+      "kind": "key",
+      "price": 0
+    }
+  ],
+  "startParty": [
+    1
+  ],
+  "startGold": 100,
+  "terms": {
+    "currency": "G",
+    "level": "Lv",
+    "hp": "HP",
+    "mp": "MP",
+    "exp": "EXP",
+    "next": "Next",
+    "maxHp": "Max HP",
+    "maxMp": "Max MP",
+    "attack": "Attack",
+    "defense": "Defense",
+    "mind": "Mind",
+    "agility": "Agility",
+    "weapon": "Weapon",
+    "shield": "Shield",
+    "helmet": "Helmet",
+    "armor": "Armor",
+    "accessory": "Accessory",
+    "remove": "(remove)",
+    "items": "Items",
+    "equip": "Equip",
+    "status": "Status",
+    "save": "Save",
+    "quit": "Quit",
+    "newGame": "New Game",
+    "continue": "Continue",
+    "gameOver": "Game Over",
+    "toTitle": "To title",
+    "cancel": "Cancel",
+    "buy": "Buy",
+    "sell": "Sell",
+    "shopLeave": "Leave",
+    "owned": "Owned",
+    "equipped": "Equipped",
+    "shopGreeting": "Welcome! What can I do for you?",
+    "shopHowMany": "How many?",
+    "shopThanks": "Thank you!",
+    "file": "File",
+    "empty": "(empty)",
+    "saveWhich": "Save to which file?",
+    "loadWhich": "Load which file?",
+    "saved": "Saved.",
+    "innPrompt": "A night\u0027s rest costs {price}. Will you stay?",
+    "innStay": "Stay",
+    "innLeave": "Leave",
+    "innNoMoney": "You don\u0027t have enough money."
+  }
+}

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Epyx
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Text.Json;
 using RetroForge.Core.Editing;
 using RetroForge.Core.Project;
 
@@ -161,6 +162,10 @@ public sealed class MapEditingTests
         Assert.Equal("My Quest", loaded.Project.Name);
         Assert.Equal("MY QUEST", loaded.Project.Header.Title);
         Assert.Equal(created.Maps.Keys, loaded.Maps.Keys);
+        var starter = ProjectFolder.Load(template);
+        Assert.NotEmpty(starter.Database.Items);
+        Assert.Equal(JsonSerializer.Serialize(starter.Database, ProjectJson.Options), JsonSerializer.Serialize(loaded.Database, ProjectJson.Options));
+        Assert.Equal(starter.System.Switches, loaded.System.Switches);
         Assert.True(File.Exists(loaded.Resolve(loaded.Tilesets["starter"].Image)));
         Assert.Single(Directory.GetFiles(loaded.Root, "*.rfproj"));
         Assert.False(Directory.Exists(Path.Combine(loaded.Root, "build")));
@@ -215,7 +220,7 @@ public sealed class MapManagementTests
         var folder = ProjectTemplate.Create(source, target, "P");
         var undo = new UndoStack();
         var key = folder.NextMapKey();
-        Assert.Equal($"map{folder.Maps.Count + 1:D3}", key);              // the starter has map001-map003
+        Assert.Equal($"map{folder.Maps.Count + 1:D3}", key);              // the starter has map001-map004
         var file = Path.Combine(folder.Root, "data", "maps", key + ".json");
 
         undo.Do(new SetMapEdit(folder, key, folder.Maps["map001"].Clone("Copy"), "duplicate"));

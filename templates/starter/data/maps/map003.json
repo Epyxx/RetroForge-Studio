@@ -3,10 +3,6 @@
   "tileset": "starter",
   "width": 20,
   "height": 16,
-  "music": {
-    "mode": "play",
-    "song": "cave"
-  },
   "lower": [
     "0707070707070707070707070707070707070707",
     "0704040404040404040404040404040404040407",
@@ -59,6 +55,8 @@
           "trigger": "action",
           "priority": "same",
           "movement": "fixed",
+          "speed": "normal",
+          "frequency": 3,
           "commands": [
             {
               "op": "sound",
@@ -66,7 +64,18 @@
             },
             {
               "op": "text",
-              "text": "You found the Ancient Crystal!"
+              "text": "You found the Ancient Crystal!",
+              "position": "bottom"
+            },
+            {
+              "op": "items",
+              "item": 16,
+              "operation": "add",
+              "amount": {
+                "kind": "constant",
+                "value": 1,
+                "max": 0
+              }
             },
             {
               "op": "switch",
@@ -90,10 +99,13 @@
           "trigger": "action",
           "priority": "same",
           "movement": "fixed",
+          "speed": "normal",
+          "frequency": 3,
           "commands": [
             {
               "op": "text",
-              "text": "The chest is empty."
+              "text": "The chest is empty.",
+              "position": "bottom"
             }
           ]
         }
@@ -114,6 +126,8 @@
           "trigger": "action",
           "priority": "same",
           "movement": "route",
+          "speed": "normal",
+          "frequency": 3,
           "route": [
             "left",
             "left",
@@ -125,7 +139,8 @@
           "commands": [
             {
               "op": "text",
-              "text": "Careful, the floor is slippery down here."
+              "text": "Careful, the floor is slippery down here.",
+              "position": "bottom"
             }
           ]
         }
@@ -145,6 +160,8 @@
           "trigger": "parallel",
           "priority": "below",
           "movement": "fixed",
+          "speed": "normal",
+          "frequency": 3,
           "commands": [
             {
               "op": "comment",
@@ -159,7 +176,7 @@
                 },
                 {
                   "op": "variable",
-                  "id": 2,
+                  "id": 1,
                   "operation": "add",
                   "operand": {
                     "kind": "constant",
@@ -187,6 +204,8 @@
           "trigger": "touch",
           "priority": "below",
           "movement": "fixed",
+          "speed": "normal",
+          "frequency": 3,
           "commands": [
             {
               "op": "sound",
@@ -202,6 +221,130 @@
           ]
         }
       ]
+    },
+    {
+      "id": 5,
+      "name": "Sword chest",
+      "x": 18,
+      "y": 1,
+      "pages": [
+        {
+          "conditions": {
+            "variableAtLeast": 0
+          },
+          "charset": "assets/graphics/chest.png",
+          "facing": "down",
+          "trigger": "action",
+          "priority": "same",
+          "movement": "fixed",
+          "speed": "normal",
+          "frequency": 3,
+          "commands": [
+            {
+              "op": "sound",
+              "sound": "chest"
+            },
+            {
+              "op": "text",
+              "text": "You found a Broadsword!",
+              "position": "bottom"
+            },
+            {
+              "op": "items",
+              "item": 6,
+              "operation": "add",
+              "amount": {
+                "kind": "constant",
+                "value": 1,
+                "max": 0
+              }
+            },
+            {
+              "op": "selfSwitch",
+              "name": "A",
+              "on": true
+            }
+          ]
+        },
+        {
+          "conditions": {
+            "variableAtLeast": 0,
+            "selfSwitch": "A"
+          },
+          "charset": "assets/graphics/chest.png",
+          "facing": "up",
+          "trigger": "action",
+          "priority": "same",
+          "movement": "fixed",
+          "speed": "normal",
+          "frequency": 3,
+          "commands": [
+            {
+              "op": "text",
+              "text": "The chest is empty.",
+              "position": "bottom"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Falling rocks",
+      "x": 10,
+      "y": 10,
+      "pages": [
+        {
+          "conditions": {
+            "variableAtLeast": 0
+          },
+          "facing": "down",
+          "trigger": "touch",
+          "priority": "below",
+          "movement": "fixed",
+          "speed": "normal",
+          "frequency": 3,
+          "commands": [
+            {
+              "op": "text",
+              "text": "Rocks fall from the ceiling! Everyone gets hurt.",
+              "position": "bottom"
+            },
+            {
+              "op": "hp",
+              "actor": 0,
+              "operation": "remove",
+              "amount": {
+                "kind": "constant",
+                "value": 20,
+                "max": 0
+              }
+            },
+            {
+              "op": "selfSwitch",
+              "name": "A",
+              "on": true
+            }
+          ]
+        },
+        {
+          "conditions": {
+            "variableAtLeast": 0,
+            "selfSwitch": "A"
+          },
+          "facing": "down",
+          "trigger": "action",
+          "priority": "below",
+          "movement": "fixed",
+          "speed": "normal",
+          "frequency": 3,
+          "commands": []
+        }
+      ]
     }
-  ]
+  ],
+  "music": {
+    "mode": "play",
+    "song": "cave"
+  }
 }

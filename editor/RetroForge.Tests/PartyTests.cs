@@ -21,10 +21,13 @@ public sealed class PartyTests
     private static Operand Const(int value) => new() { Value = value };
     private static Operand Var(int id) => new() { Kind = OperandKind.Variable, Value = id };
 
-    /// <summary>Four actors (Alex, Bo, Cy, Di) and five items (Potion, Old key, Sword, Shield, Ring).</summary>
+    /// <summary>
+    /// Replaces the starter's game with four actors (Alex, Bo, Cy, Di) and five items (Potion,
+    /// Old key, Sword, Shield, Ring).
+    /// </summary>
     internal static void AddDatabase(ProjectFolder folder)
     {
-        var db = folder.Database;
+        var db = StarterGameTests.WithoutGame(folder).Database;
         db.Actors.Add(new Actor
         {
             Name = "Alex", Charset = "assets/graphics/hero.png", MaxLevel = 20, Exp = { Base = 30, Increase = 20 },

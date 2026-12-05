@@ -1,0 +1,190 @@
+{
+  "name": "Village inn",
+  "tileset": "starter",
+  "width": 16,
+  "height": 14,
+  "lower": [
+    "07070707070707070707070707070707",
+    "07070707070707070707070707070707",
+    "070A1010101010101010101010100A07",
+    "07101010101010101010101010101007",
+    "07101110111010101010101110111007",
+    "07101010101010101010101010101007",
+    "07101010101010101010101010101007",
+    "07101010101010101010101010101007",
+    "07101010101010101010101010101007",
+    "07101010101010101010101010101007",
+    "07101010101010101010101010101007",
+    "07101010101010101010101010101007",
+    "070A1010101010101010101010100A07",
+    "070707070707070F0707070707070707"
+  ],
+  "upper": [
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000"
+  ],
+  "events": [
+    {
+      "id": 1,
+      "name": "Merchant",
+      "x": 3,
+      "y": 4,
+      "pages": [
+        {
+          "conditions": {
+            "variableAtLeast": 0
+          },
+          "charset": "assets/graphics/merchant.png",
+          "facing": "down",
+          "trigger": "action",
+          "priority": "same",
+          "movement": "fixed",
+          "speed": "normal",
+          "frequency": 3,
+          "commands": [
+            {
+              "op": "shop",
+              "kind": "buyAndSell",
+              "goods": [
+                1,
+                3,
+                4,
+                8,
+                9,
+                10,
+                13,
+                14
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Innkeeper",
+      "x": 12,
+      "y": 4,
+      "pages": [
+        {
+          "conditions": {
+            "variableAtLeast": 0
+          },
+          "charset": "assets/graphics/innkeeper.png",
+          "facing": "down",
+          "trigger": "action",
+          "priority": "same",
+          "movement": "fixed",
+          "speed": "normal",
+          "frequency": 3,
+          "commands": [
+            {
+              "op": "inn",
+              "price": 20
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Save crystal",
+      "x": 7,
+      "y": 3,
+      "pages": [
+        {
+          "conditions": {
+            "variableAtLeast": 0
+          },
+          "charset": "assets/graphics/savepoint.png",
+          "facing": "down",
+          "trigger": "action",
+          "priority": "same",
+          "movement": "fixed",
+          "speed": "normal",
+          "frequency": 3,
+          "commands": [
+            {
+              "op": "saveMenu"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Traveler",
+      "x": 12,
+      "y": 8,
+      "pages": [
+        {
+          "conditions": {
+            "variableAtLeast": 0
+          },
+          "charset": "assets/graphics/miner.png",
+          "facing": "left",
+          "trigger": "action",
+          "priority": "same",
+          "movement": "fixed",
+          "speed": "normal",
+          "frequency": 3,
+          "commands": [
+            {
+              "op": "text",
+              "text": "They say a sword lies in the far corner of the cave, beyond the water.",
+              "position": "bottom"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Exit",
+      "x": 7,
+      "y": 13,
+      "pages": [
+        {
+          "conditions": {
+            "variableAtLeast": 0
+          },
+          "facing": "down",
+          "trigger": "touch",
+          "priority": "below",
+          "movement": "fixed",
+          "speed": "normal",
+          "frequency": 3,
+          "commands": [
+            {
+              "op": "sound",
+              "sound": "door"
+            },
+            {
+              "op": "teleport",
+              "map": "map001",
+              "x": 39,
+              "y": 26,
+              "facing": "down"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "music": {
+    "mode": "play",
+    "song": "house"
+  }
+}

@@ -2,10 +2,10 @@
   "switches": [
     "Talked to Mia",
     "Has the cave key",
-    "Found the crystal"
+    "Found the crystal",
+    "Mia joined"
   ],
   "variables": [
-    "Coins",
     "Cave drips"
   ]
 }

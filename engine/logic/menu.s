@@ -22,7 +22,8 @@
 ;   Menu_Test also knows $06 list x y w rows count strip16 (rows show the
 ;   strips from strip16 on).
 ; - Long drawing (a new screen) waits for the next frame when the current one
-;   is nearly over (Menu_Yield, at every marked row), so it never makes a lag frame;
+;   is nearly over (Menu_Yield, at every marked row; a packed strip also when its
+;   unpacking would not fit before the V-blank), so it never makes a lag frame;
 ;   the picture stays as it is until Menu_Update or Menu_Swap uploads the rows.
 ; - Lists: rows of ls_step cell rows from (ls_x, ls_y); the cursor row is
 ;   highlighted from ls_x - 1 over ls_w cells. ls_draw draws item A at
@@ -81,6 +82,9 @@ SKIN_BR         = 10
 TILE_RUN        = 7                             ; cell rows per upload (3.5 KB)
 YIELD_LINE      = 176                           ; drawing past this line waits for the next frame
 VBLANK_LINE     = 225
+PACKED_LINES    = 5                             ; lines to unpack and copy one cell of a packed strip
+PACKED_MARGIN   = 16
+.assert PACKED_LINES = 5, error, "Menu_Strip computes cells * 5"
 REPEAT_DELAY    = 16                            ; frames before a held direction repeats
 REPEAT_RATE     = 4
 
@@ -730,6 +734,12 @@ POWERS          = 8
 @packed:
         and #.loword(~STRIP_RFLZ)
         sta mn_w
+        asl a                           ; unpacking needs about PACKED_LINES per cell
+        asl a
+        clc
+        adc mn_w
+        adc #PACKED_MARGIN
+        jsr Menu_YieldFor
         A8
         lda mn_src + 2
         sta core_arg_bank
@@ -1066,6 +1076,19 @@ Paint:
 .proc Menu_Yield
         .a16
         .i16
+        lda #VBLANK_LINE - YIELD_LINE
+        ; fall through
+.endproc
+
+; Wait for the next frame unless A more lines of drawing fit before the V-blank.
+; Keeps X and Y.
+.proc Menu_YieldFor
+        .a16
+        .i16
+        eor #$FFFF                      ; the last line to start on: VBLANK_LINE - A
+        sec
+        adc #VBLANK_LINE
+        pha
         A8
         lda f:STAT78                    ; resets the OPHCT/OPVCT read flip-flops
         lda f:SLHV                      ; latch H and V
@@ -1075,12 +1098,13 @@ Paint:
         and #$01
         xba
         A16                             ; A = line
-        cmp #YIELD_LINE
+        cmp 1, s
         bcc @done
         cmp #VBLANK_LINE
         bcs @done
         jsl Core_WaitFrame
 @done:
+        pla
         rts
 .endproc
 

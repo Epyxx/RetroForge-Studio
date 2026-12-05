@@ -247,10 +247,11 @@ public sealed class DatabaseTests
         var folder = ProjectTemplate.Create(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"),
             Path.Combine(TestPaths.NewWorkDirectory("database-build"), "Db", "Db.rfproj"), "Db");
         folder.Database.Items.Add(new Item { Name = "Lever", Kind = ItemKind.Switch });
+        var number = folder.Database.Items.Count;                       // after the starter's items
 
         var result = new BuildPipeline(toolchain).Build(folder, Path.Combine(folder.Root, "build"));
 
         Assert.False(result.Success);
-        Assert.Contains(result.Messages, m => m.ToString().Contains("item 1 (Lever): a switch item needs a switch", StringComparison.Ordinal));
+        Assert.Contains(result.Messages, m => m.ToString().Contains($"item {number} (Lever): a switch item needs a switch", StringComparison.Ordinal));
     }
 }

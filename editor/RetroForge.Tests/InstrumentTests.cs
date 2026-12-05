@@ -53,6 +53,7 @@ public sealed class InstrumentTests
         folder.Audio = new AudioData();
         folder.Songs.Clear();
         folder.SoundEffects.Clear();
+        folder.Project.TitleScreen.Music = null;
         foreach (var map in folder.Maps.Values)
         {
             map.Music = new MapMusic();

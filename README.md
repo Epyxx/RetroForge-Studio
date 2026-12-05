@@ -9,7 +9,7 @@ place events, fill the database, compose music, and press *Build*. The result is
 in emulators, on flash carts and on real cartridges. Developers who want more control can drop
 down to 65816 assembly at any time.
 
-> **Status:** Phase 3 (sound) complete, Phase 4 (database, menus, saving) in progress – the
+> **Status:** Phase 4 (database, menus, saving) complete, battles are next – the
 > editor has a map editor (tileset palette, two layers, drawing tools, walls and "above" flags,
 > start position, several maps, undo/redo), an RPG-Maker-style event editor (pages with
 > conditions, graphics, triggers and movement; messages with a live preview, choices, switches
@@ -20,8 +20,10 @@ down to 65816 assembly at any time.
 > effects with live errors and preview, MIDI import, WAV/SPC export, ARAM map) and a database
 > (actors with level and parameter curves and initial equipment, items, the start party and the
 > terms). The map panel shows the estimated CPU time per frame and a sprites-per-line heatmap.
-> *Build* turns the project into a ROM; the starter template contains a short 3-map adventure
-> with its own music and sound effects that a headless Mesen 2 test plays through at 60 fps. In
+> *Build* turns the project into a ROM; the starter template is a short complete game, "The Lost
+> Crystal" (title picture, four maps, a companion who joins, a village shop and inn, chests,
+> save points, its own music and sound effects), that a headless Mesen 2 test plays through at
+> 60 fps from the title screen to saving, a reset and continuing. In
 > the game, X opens the main menu: items (medicine on one member or the whole party), equipment
 > with a parameter preview and a status page; shops sell and buy items, inns let the party
 > rest, and the game saves to battery-backed SRAM (1-8 files, each kept in two copies, so a
