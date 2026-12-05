@@ -33,7 +33,10 @@ down to 65816 assembly at any time.
 > back to it. The game settings choose the main menu's commands and their order, where the
 > title's window is and the player's speed; messages and choices open at the top, in the middle
 > or at the bottom, and characters walk at six speeds (1/4 to 8 pixels per frame) with a
-> frequency for random movement. Battles follow in the next phase.
+> frequency for random movement. For battles, the rules are written down as a C# model that
+> replays the engine's random numbers, and the battle screen is in place (background picture and
+> music from the game settings, the troop's enemies, status and message windows, target cursor,
+> damage numbers, enemies flashing and dissolving); the battle flow itself comes next.
 
 ## Getting started (developers)
 

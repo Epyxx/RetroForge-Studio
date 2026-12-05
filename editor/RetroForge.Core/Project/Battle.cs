@@ -328,7 +328,7 @@ public sealed class Troop
     public const int MaxMembers = 8;
 
     /// <summary>The cells enemies may cover (above the party's status window).</summary>
-    public const int AreaColumns = 32, AreaRows = 19;
+    public const int AreaColumns = 32, AreaRows = 18;
 
     public string Name { get; set; } = "Troop";
 

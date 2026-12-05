@@ -133,7 +133,7 @@ public sealed class BattleDatabaseTests
         Has("enemy 1 (Slime): action 1 has the rating 0; it must be within 1-10.");
         Has("warning: Database, enemy 2 (Bat): it has no actions and only waits.");
         Has("enemy 2 (Bat): the battler picture is 130×20 pixels; it must be at most 128×96 with sides in multiples of 8.");
-        Has("troop 1 (Mixed): Bat (member 2) at cell (30, 6) does not fit into the battle area of 32×19 cells.");
+        Has("troop 1 (Mixed): Bat (member 2) at cell (30, 6) does not fit into the battle area of 32×18 cells.");
         Has("troop 2 (Empty): it has no enemies.");
         Has("terms: \"HP damage\" contains {amount}; it may use {user}, {target}, {value}.");
         Assert.Equal(20, problems.Count);

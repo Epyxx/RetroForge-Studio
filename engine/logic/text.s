@@ -39,9 +39,9 @@
 .include "assets.inc"
 .include "party.inc"
 
-.import Sound_PlaySfx
-.import game_vars: far
-.export Text_Init, Text_Show, Text_Choices, Text_Update
+.import Sound_PlaySfx, Menu_MarkRow, Menu_Yield, mn_x, mn_y
+.import game_vars: far, unpack_buf: far
+.export Text_Init, Text_Show, Text_Choices, Text_Update, Text_Canvas
 .exportzp text_state, text_choice
 .export text_position
 .export text_tiles
@@ -52,6 +52,7 @@ TILE_BYTES      = 16                    ; 2bpp
 TEXT_BYTES      = TEXT_COLS * TEXT_TILE_ROWS * TILE_BYTES
 LINE_BYTES      = TEXT_COLS * 2 * TILE_BYTES
 LINE_HEIGHT     = 16
+CANVAS_COLS     = 32                    ; menu canvas: cells per row (512 bytes)
 GLYPH_TOP       = 2
 GLYPH_BYTES     = 24                    ; 12 rows × (text mask, shadow mask)
 PEN_START       = 1
@@ -739,6 +740,185 @@ PowersLow:      .word .loword(100000), .loword(10000), 1000, 100, 10, 1
 PowersHigh:     .word ^100000, 0, 0, 0, 0, 0
 POWERS          = 6
 .segment "CODE"
+
+; Draw the $00-terminated text at X (bank core_arg_bank) into the menu canvas
+; (unpack_buf, cell n = tile n) with its pen at the left edge of cell (mn_x, mn_y),
+; glyph rows like a strip (2 cell rows, GLYPH_TOP); the cells hold the window
+; background. Glyphs are cut at the screen's right edge. Marks both cell rows.
+; A message's position (text_ptr) is kept. AXY16.
+.proc Text_Canvas
+        .a16
+        .i16
+        lda text_ptr
+        pha
+        lda text_ptr + 1
+        pha
+        stx text_ptr
+        A8
+        lda core_arg_bank
+        sta text_ptr + 2
+        A16
+        stz text_pen
+@char:
+        jsr Menu_Yield                  ; a long line waits for the next frame instead of lagging
+        lda [text_ptr]
+        and #$00FF
+        beq @done
+        jsr CanvasGlyph
+        inc text_ptr
+        bra @char
+@done:
+        lda mn_y
+        jsr Menu_MarkRow
+        lda mn_y
+        inc a
+        jsr Menu_MarkRow
+        pla
+        sta text_ptr + 1
+        pla
+        sta text_ptr
+        rts
+.endproc
+
+; Draw character A at text_pen of the canvas line at (mn_x, mn_y). AXY16.
+.proc CanvasGlyph
+        .a16
+        .i16
+        tay
+        A8
+        lda [text_adv], y
+        A16
+        and #$00FF
+        pha                             ; advance
+        tya
+        jsr GlyphAddress
+        lda mn_y
+        asl a
+        asl a
+        asl a
+        clc
+        adc #GLYPH_TOP
+        sta text_y
+        lda text_pen
+        and #7
+        sta text_shift
+        lda text_pen
+        lsr a
+        lsr a
+        lsr a
+        clc
+        adc mn_x
+        sta text_col                    ; screen column
+        asl a
+        asl a
+        asl a
+        asl a
+        sta text_colofs
+
+        ldy #0
+@row:
+        lda text_y                      ; X = (y / 8) × 512 + (y & 7) × 2 + column × 16
+        and #$FFF8
+        asl a
+        asl a
+        asl a
+        asl a
+        asl a
+        asl a
+        sta text_tmp
+        lda text_y
+        and #7
+        asl a
+        clc
+        adc text_tmp
+        adc text_colofs
+        tax
+        jsr GlyphBits
+        A8
+        lda text_col
+        cmp #CANVAS_COLS
+        bcs @done_row                   ; beyond the screen
+        lda text_sbits + 1              ; left cell
+        eor #$FF
+        and f:unpack_buf, x
+        sta f:unpack_buf, x
+        lda text_tbits + 1
+        eor #$FF
+        and f:unpack_buf + 1, x
+        sta f:unpack_buf + 1, x
+        lda text_col
+        cmp #CANVAS_COLS - 1
+        bcs @done_row
+        lda text_sbits                  ; right cell
+        eor #$FF
+        and f:unpack_buf + TILE_BYTES, x
+        sta f:unpack_buf + TILE_BYTES, x
+        lda text_tbits
+        eor #$FF
+        and f:unpack_buf + TILE_BYTES + 1, x
+        sta f:unpack_buf + TILE_BYTES + 1, x
+@done_row:
+        A16
+        inc text_y
+        iny
+        iny
+        cpy #GLYPH_BYTES
+        bne @row
+        pla
+        clc
+        adc text_pen
+        sta text_pen
+        rts
+.endproc
+
+; text_glyph = glyph data of character A. AXY16.
+.proc GlyphAddress
+        .a16
+        .i16
+        sec                             ; glyph index: $20-$7F -> 0-95, $A0-$FF -> 96-191
+        sbc #$20
+        cmp #$60
+        bcc :+
+        sbc #$20                        ; carry is set
+:       asl a
+        asl a
+        asl a
+        sta text_tmp                    ; × 8
+        asl a
+        clc
+        adc text_tmp                    ; × 24
+        clc
+        adc text_font
+        sta text_glyph
+        A8
+        lda text_font + 2
+        sta text_glyph + 2
+        A16
+        rts
+.endproc
+
+; Row Y of text_glyph shifted right by text_shift: text_tbits, text_sbits (text and
+; shadow << 8). Keeps X and Y. AXY16.
+.proc GlyphBits
+        .a16
+        .i16
+        lda [text_glyph], y             ; low byte = text mask, high byte = shadow mask
+        sta text_tmp
+        and #$00FF
+        xba
+        sta text_tbits
+        lda text_tmp
+        and #$FF00
+        sta text_sbits
+        lda text_shift
+        beq @done
+        sta text_cnt
+:       lsr text_tbits
+        lsr text_sbits
+        dec text_cnt
+        bne :-
+@done:  rts
+.endproc
 
 ; Draw character A at (text_pen, text_line) into text_tiles. AXY16.
 .proc DrawGlyph

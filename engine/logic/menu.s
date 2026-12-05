@@ -43,7 +43,7 @@
 .export Menu_Enter, Menu_Show, Menu_Leave, Menu_Update, Menu_Draw, Menu_ClearCanvas, Menu_Swap
 .export Menu_Window, Menu_Clear, Menu_Strip, Menu_Number, Menu_Palette, Menu_Char
 .export Menu_ListDraw, Menu_ListInput, Menu_ListCursor, Menu_ListUncursor, Menu_ListPush, Menu_ListPop
-.export Menu_Test, Menu_PlaySound, Menu_Close, Menu_Frame, Menu_Yield, Menu_Begin
+.export Menu_Test, Menu_PlaySound, Menu_Close, Menu_Frame, Menu_Yield, Menu_Begin, Menu_MarkRow
 .export mn_x, mn_y, mn_w, mn_h, mn_pal, mn_value, mn_attr
 .export ls_x, ls_y, ls_w, ls_rows, ls_count, ls_top, ls_cursor, ls_draw, ls_step, ls_pal
 
@@ -502,7 +502,7 @@ POWERS          = 8
         clc
         adc mn_row
         pha
-        jsr MarkRow
+        jsr Menu_MarkRow
         ldx mn_x
         pla
         jsr CellOffset
@@ -653,7 +653,7 @@ POWERS          = 8
         lda mn_y
         clc
         adc mn_row
-        jsr MarkRow
+        jsr Menu_MarkRow
         ldx mn_x
         lda mn_y
         clc
@@ -693,10 +693,10 @@ POWERS          = 8
         sta mn_src + 2
         A16
         lda mn_y
-        jsr MarkRow
+        jsr Menu_MarkRow
         lda mn_y
         inc a
-        jsr MarkRow
+        jsr Menu_MarkRow
         lda mn_w
         bit #STRIP_RFLZ
         bne @packed
@@ -851,10 +851,10 @@ POWERS          = 8
 @place:
         stx mn_tmp                      ; n digits
         lda mn_y
-        jsr MarkRow
+        jsr Menu_MarkRow
         lda mn_y
         inc a
-        jsr MarkRow
+        jsr Menu_MarkRow
         lda mn_tmp                      ; j = n - w: the digit of the field's first cell
         sec
         sbc mn_w
@@ -874,10 +874,10 @@ POWERS          = 8
         .i16
         pha
         lda mn_y
-        jsr MarkRow
+        jsr Menu_MarkRow
         lda mn_y
         inc a
-        jsr MarkRow
+        jsr Menu_MarkRow
         pla
         A8
         sta mn_digits
@@ -1057,7 +1057,7 @@ Paint:
 .endproc
 
 ; Mark cell row A for upload (after a Menu_Yield).
-.proc MarkRow
+.proc Menu_MarkRow
         .a16
         .i16
         pha

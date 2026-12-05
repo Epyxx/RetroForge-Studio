@@ -21,7 +21,7 @@
 .import Font8x8Debug, FONT8X8_DEBUG_SIZE
 .importzp core_soft_reset
 .import Core_SoftReset
-.import Map_Init, Map_Load, Map_FillWindow, Camera_Update
+.import Map_Init, Map_Load, Map_FillWindow, Camera_Update, Map_ReloadTileset, unpack_buf: far
 .import Player_Init, Player_Place, Player_Update
 .import Chars_Load, Chars_Update, Chars_Draw
 .importzp pl_x, pl_y, pl_speed, map_index
@@ -34,8 +34,8 @@
 .import Save_Init, Save_Load, SaveScreen_Run, req_save, req_load
 .import Title_Run, Title_Restart, GameOver_Run, req_title
 .exportzp req_map, req_x, req_y, req_facing, req_text, req_text_bank
-.export Main_FadeOut, Main_FadeIn, Main_EnableNmi, req_menu, req_menu_bank
-.import Menu_Test
+.export Main_FadeOut, Main_FadeIn, Main_EnableNmi, Main_RestoreMapScreen, req_menu, req_menu_bank
+.import Menu_Test, Battle_Test, req_battle: far
 
 ; Logic_Main is declared global in core_api.inc
 
@@ -45,6 +45,7 @@ VRAM_BG3_MAP    = $4800
 VRAM_BG1_MAP    = $5000
 VRAM_BG2_MAP    = $5800
 VRAM_OBJ_CHR    = $6000
+BG3_BYTES       = (VRAM_BG1_MAP - VRAM_BG3_CHR) * 2   ; BG3 characters, map and text tiles
 CGRAM_OBJ       = 128
 FADE_STEP       = 3                     ; brightness steps per frame: 15 -> 0 in 5 frames
 
@@ -65,6 +66,9 @@ req_facing:     .res 2
 fade_level:     .res 2
 req_text:       .res 2                  ; message request: address
 req_text_bank:  .res 2                  ; bank, 0 = none
+
+.segment "RODATA"
+ZeroByte:       .byte 0
 
 .segment "BSS"
 nmi_on:         .res 2                  ; non-zero: Main_EnableNmi has turned the NMI on
@@ -99,36 +103,8 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         ldy #VRAM_OBJ_CHR
         jsl Core_VramNow
 
-        A8
-        lda AssetPlayerInfo + PLINFO_PALETTE + 2
-        sta core_arg_bank
-        A16
-        lda AssetPlayerInfo + PLINFO_PALETTE_SIZE
-        ldx AssetPlayerInfo + PLINFO_PALETTE
-        ldy #CGRAM_OBJ
-        jsl Core_CgramNow
-
-        ; --- HUD font (1bpp glyphs into the low bytes of 2bpp tiles) and palette ---
-        A8
-        lda #^Font8x8Debug
-        sta core_arg_bank
-        lda #1
-        sta core_arg_mode
-        A16
-        lda #FONT8X8_DEBUG_SIZE
-        ldx #.loword(Font8x8Debug)
-        ldy #VRAM_BG3_CHR
-        jsl Core_VramNow
-
-        A8
-        lda #^TextPalette
-        sta core_arg_bank
-        A16
-        lda #TEXT_PALETTE_SIZE
-        ldx #.loword(TextPalette)
-        ldy #0
-        jsl Core_CgramNow
-        jsr Text_Init
+        jsr PlayerPalette
+        jsr Bg3Base
         jsr Sound_Init                  ; IPL upload: interrupts must still be off
 
         ; --- title screen: a new game or a loaded file (it turns the NMI on) ---
@@ -144,44 +120,7 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         sta req_map
 :
         ; --- map screen (forced blank) ---
-        lda #TEXT_ATTR(0)
-        sta print_attr
-        jsr InitHud
-        jsr UpdateHud
-        A8
-        lda #$80
-        sta VMAIN
-        A16
-        lda #VRAM_BG3_MAP + HUD_ROW * 32
-        sta VMADDL
-        ldx #0
-:       lda hud_line, x
-        sta VMDATAL
-        inx
-        inx
-        cpx #HUD_COLS * 2
-        bne :-
-        A8
-        lda #$09                        ; mode 1, BG3 high priority
-        sta BGMODE
-        lda #(VRAM_BG1_MAP >> 10) << 2 | 1 ; 64×32
-        sta BG1SC
-        lda #(VRAM_BG2_MAP >> 10) << 2 | 1
-        sta BG2SC
-        lda #(VRAM_BG3_MAP >> 10) << 2  ; 32×32
-        sta BG3SC
-        lda #(VRAM_MAP_CHR >> 12) | (VRAM_MAP_CHR >> 12) << 4
-        sta BG12NBA
-        lda #VRAM_BG3_CHR >> 12
-        sta BG34NBA
-        lda #VRAM_OBJ_CHR >> 13         ; OBJ sizes 8×8 / 16×16
-        sta OBJSEL
-        lda #$17                        ; main screen: BG1, BG2, BG3, OBJ
-        sta shadow_tm
-        A16
-        stz shadow_bg_scroll + 8
-        lda #$FFFF                      ; BG3 V = -1 (see Camera_Compute)
-        sta shadow_bg_scroll + 10
+        jsr MapScreen
         jsr LoadMap
 
 @frame:
@@ -230,6 +169,9 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
 :       lda req_menu_bank
         beq :+
         jsr Menu_Test                   ; (tests: a menu screen from a script in WRAM)
+:       lda f:req_battle
+        beq :+
+        jsr Battle_Test                 ; (tests: a battle screen from a script in WRAM)
 :       jsr Camera_Update
         jsr Chars_Draw
         jsr Text_Update
@@ -250,6 +192,127 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         bne :+
         jmp @frame
 :       jmp Title_Restart               ; L+R+Start+Select
+.endproc
+
+; The map screen's registers, BG3 scroll and the HUD row (forced blank). AXY16.
+.proc MapScreen
+        .a16
+        .i16
+        lda #TEXT_ATTR(0)
+        sta print_attr
+        jsr InitHud
+        jsr UpdateHud
+        A8
+        lda #$80
+        sta VMAIN
+        A16
+        lda #VRAM_BG3_MAP + HUD_ROW * 32
+        sta VMADDL
+        ldx #0
+:       lda hud_line, x
+        sta VMDATAL
+        inx
+        inx
+        cpx #HUD_COLS * 2
+        bne :-
+        A8
+        lda #$09                        ; mode 1, BG3 high priority
+        sta BGMODE
+        lda #(VRAM_BG1_MAP >> 10) << 2 | 1 ; 64×32
+        sta BG1SC
+        lda #(VRAM_BG2_MAP >> 10) << 2 | 1
+        sta BG2SC
+        lda #(VRAM_BG3_MAP >> 10) << 2  ; 32×32
+        sta BG3SC
+        lda #(VRAM_MAP_CHR >> 12) | (VRAM_MAP_CHR >> 12) << 4
+        sta BG12NBA
+        lda #VRAM_BG3_CHR >> 12
+        sta BG34NBA
+        lda #VRAM_OBJ_CHR >> 13         ; OBJ sizes 8×8 / 16×16
+        sta OBJSEL
+        stz MOSAIC
+        lda #$17                        ; main screen: BG1, BG2, BG3, OBJ
+        sta shadow_tm
+        A16
+        stz shadow_bg_scroll + 8
+        lda #$FFFF                      ; BG3 V = -1 (see Camera_Compute)
+        sta shadow_bg_scroll + 10
+        rts
+.endproc
+
+; HUD font (1bpp glyphs into the low bytes of 2bpp tiles), text palette, window
+; skin (forced blank). AXY16.
+.proc Bg3Base
+        .a16
+        .i16
+        A8
+        lda #^Font8x8Debug
+        sta core_arg_bank
+        lda #1
+        sta core_arg_mode
+        A16
+        lda #FONT8X8_DEBUG_SIZE
+        ldx #.loword(Font8x8Debug)
+        ldy #VRAM_BG3_CHR
+        jsl Core_VramNow
+        A8
+        lda #^TextPalette
+        sta core_arg_bank
+        A16
+        lda #TEXT_PALETTE_SIZE
+        ldx #.loword(TextPalette)
+        ldy #0
+        jsl Core_CgramNow
+        jmp Text_Init
+.endproc
+
+; The player's charset palette (OBJ palette 0). AXY16.
+.proc PlayerPalette
+        .a16
+        .i16
+        A8
+        lda AssetPlayerInfo + PLINFO_PALETTE + 2
+        sta core_arg_bank
+        A16
+        lda AssetPlayerInfo + PLINFO_PALETTE_SIZE
+        ldx AssetPlayerInfo + PLINFO_PALETTE
+        ldy #CGRAM_OBJ
+        jsl Core_CgramNow
+        rts
+.endproc
+
+; The map screen again after a screen that used its VRAM (a battle: BG3 characters
+; and map, BG1/BG2 tiles and maps, palettes 1-7 and OBJ palette 0): registers, the
+; BG3 font, skin, an empty BG3 map with the HUD row, the tileset, the BG window
+; around the camera and the player's palette. Charsets in VRAM stay. Forced blank.
+; AXY16.
+.proc Main_RestoreMapScreen
+        .a16
+        .i16
+        A8                              ; BG3 characters and map (-) zero first: the
+        lda #^ZeroByte                  ; font fills only the low bytes of its tiles
+        sta core_arg_bank
+        lda #^unpack_buf
+        sta core_arg_mode
+        A16
+        lda #BG3_BYTES
+        ldx #.loword(ZeroByte)
+        ldy #.loword(unpack_buf)
+        jsl Core_FillWram
+        A8
+        lda #^unpack_buf
+        sta core_arg_bank
+        stz core_arg_mode
+        A16
+        lda #BG3_BYTES
+        ldx #.loword(unpack_buf)
+        ldy #VRAM_BG3_CHR
+        jsl Core_VramNow
+        jsr Bg3Base
+        jsr MapScreen
+        jsr Map_ReloadTileset
+        jsr Map_FillWindow
+        jmp PlayerPalette
 .endproc
 
 ; Fade out, load map req_map with the player at (req_x, req_y) facing

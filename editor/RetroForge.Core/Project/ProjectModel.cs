@@ -139,6 +139,8 @@ public sealed class RfProject
 
     /// <summary>The main menu's commands and the number of save files.</summary>
     public MenuSettings Menu { get; set; } = new();
+
+    public BattleSettings Battle { get; set; } = new();
 }
 
 /// <summary>Facing direction; the order matches the rows of a charset image.</summary>
@@ -162,8 +164,17 @@ public sealed class StartSettings
     public Facing Facing { get; set; } = Facing.Down;
 }
 
-public sealed class TitleScreenSettings
+/// <summary>The look and sound of battles.</summary>
+public sealed class BattleSettings
 {
+    /// <summary>Background picture relative to the project folder (256×224, at most 4 palettes), or null for black.</summary>
+    public string? Background { get; set; }
+
+    /// <summary>Song key of the battle music, or null to keep the map's song.</summary>
+    public string? Music { get; set; }
+}
+
+public sealed class TitleScreenSettings{
     /// <summary>Picture relative to the project folder (256×224, 4bpp tiles), or null for black.</summary>
     public string? Picture { get; set; }
 

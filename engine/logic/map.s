@@ -26,7 +26,7 @@
 .export Map_Init, Map_Load, Map_FillWindow, Camera_Update, Map_CellIndex
 .exportzp map_w, map_h, map_index, map_tileset, map_info, cam_x, cam_y, win_mx0, win_my0, mt_mx, mt_my
 .export map_lower, map_upper, map_collision, meta_table
-.export Map_RestoreTileset, unpack_buf
+.export Map_RestoreTileset, Map_ReloadTileset, unpack_buf
 
 .importzp pl_px, pl_py
 
@@ -187,6 +187,15 @@ map_collision:  .res MAP_MAX_CELLS
         lda map_tileset
         jmp LoadTileset
 :       rts
+.endproc
+
+; Upload the loaded map's tileset again: graphics, palettes and metatile table (after
+; a battle used the map's VRAM and palettes). Forced blank only. AXY16.
+.proc Map_ReloadTileset
+        .a16
+        .i16
+        lda map_tileset
+        jmp LoadTileset
 .endproc
 
 ; Upload tileset A: graphics to VRAM, palettes to CGRAM, metatile table to

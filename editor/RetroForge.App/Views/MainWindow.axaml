@@ -275,6 +275,18 @@
                           Content="Skip the title screen (start a new game at once, for testing)" />
               </Grid>
 
+              <TextBlock Classes="section" Text="Battle" />
+              <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="6">
+                <TextBlock Classes="label" Grid.Row="0" Text="Background" />
+                <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Stretch"
+                          ItemsSource="{Binding TitlePictures}" SelectedItem="{Binding BattleBackground}" />
+                <TextBlock Classes="label" Grid.Row="1" Text="Music" />
+                <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch"
+                          ItemsSource="{Binding TitleSongs}" SelectedItem="{Binding BattleMusic}" />
+                <TextBlock Classes="hint" Grid.Row="2" Grid.Column="1" TextWrapping="Wrap"
+                           Text="256×224 pixels, at most 511 different 8×8 tiles and 4 palettes of 15 colors (the enemies use the other 3). Without music the map's song goes on." />
+              </Grid>
+
               <TextBlock Classes="section" Text="Player" />
               <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto" RowSpacing="6">
                 <TextBlock Classes="label" Grid.Row="0" Text="Speed" />

@@ -67,6 +67,9 @@ public sealed class CompiledAssets
     /// <summary>The title screen.</summary>
     public CompiledTitle Title { get; init; } = new(null, AssetCompiler.NoSound);
 
+    /// <summary>The battle screen's graphics and music.</summary>
+    public Battle.CompiledBattle? Battle { get; init; }
+
     public IReadOnlyList<AssetBlob> Blobs { get; init; } = [];
 
     /// <summary>Sound effect numbers for cursor, confirm and cancel (<see cref="AssetCompiler.NoSound"/> = silent).</summary>
@@ -226,6 +229,7 @@ public static class AssetCompiler
         var menu = Menus.MenuCompiler.Compile(folder, font, window, errors);
         var save = SaveLayoutFor(folder, errors);
         var title = TitleCompiler.Compile(folder, errors);
+        var battle = Battle.BattleCompiler.Compile(folder, window, font, errors);
         if (menu is not null)
         {
             Menus.MenuLayouts.Validate(menu, folder, errors);
@@ -303,6 +307,20 @@ public static class AssetCompiler
             Packed("title_map", title.MapBytes());
             blobs.Add(new AssetBlob("title_palettes", title.PaletteBytes()));
         }
+        if (battle.Background is { } battleBackground)
+        {
+            Packed("battle_bg_chr", battleBackground.Chr);
+            Packed("battle_bg_map", battle.BackgroundMapBytes());
+            blobs.Add(new AssetBlob("battle_bg_palettes", battle.BackgroundPaletteBytes()));
+        }
+        blobs.Add(new AssetBlob("battle_sprites", battle.SpriteTiles));
+        blobs.Add(new AssetBlob("battle_sprite_palette", battle.SpritePaletteBytes()));
+        foreach (var troop in battle.Troops)
+        {
+            Packed(Invariant($"troop{troop.Id}_chr"), troop.Graphics.Chr);
+            Packed(Invariant($"troop{troop.Id}_map"), troop.MapBytes());
+            blobs.Add(new AssetBlob(Invariant($"troop{troop.Id}_palettes"), troop.PaletteBytes()));
+        }
 
         return new CompiledAssets
         {
@@ -325,6 +343,7 @@ public static class AssetCompiler
             SystemSounds = systemSounds,
             Save = save,
             Title = title,
+            Battle = battle,
         };
     }
 
@@ -523,7 +542,7 @@ public static class AssetCompiler
         Line("");
         Line(".export AssetMapCount, AssetMapTable, AssetTilesetTable, AssetCharsetTable, AssetPlayerInfo, AssetStart, AssetText");
         Line(".export AssetVmCost, AssetAudio, AssetAudioUploads, AssetSongs, AssetSongAddress, AssetSystemSounds");
-        Line(".export AssetDatabase, AssetLevelTables, AssetMenu, AssetSave, AssetTitle");
+        Line(".export AssetDatabase, AssetLevelTables, AssetMenu, AssetSave, AssetTitle, AssetBattle");
         Line(".import game_gold: far, game_party: far, game_party_size: far, game_flags: far, game_time: far");
         Line(".import game_items: far, game_actors: far, game_switches: far, game_vars: far, game_self: far");
         foreach (var group in placements.GroupBy(p => p.Bank).OrderBy(g => g.Key))
@@ -715,7 +734,7 @@ public static class AssetCompiler
             Line("        .faraddr 0, 0");
         }
         Line(Invariant($"        .word {titleAssets.Song}, {menuAssets.TitleRow}"));
-        Line("AssetVmCost:                    ; VmCosts.EngineTable (units of 16 master clocks)");
+        WriteBattle(assets.Battle, Line, Size);        Line("AssetVmCost:                    ; VmCosts.EngineTable (units of 16 master clocks)");
         var costs = VmCosts.EngineTable();
         Line("        .word " + string.Join(", ", Enumerable.Range(0, costs.Length / 2)
             .Select(i => (costs[i * 2] | costs[i * 2 + 1] << 8).ToString(CultureInfo.InvariantCulture))));
@@ -723,6 +742,62 @@ public static class AssetCompiler
         var path = Path.Combine(directory, "assets.s");
         File.WriteAllText(path, sb.ToString());
         return path;
+    }
+
+    /// <summary>AssetBattle: background, song, sprites and the troops (BattleCompiler.cs, assets.inc).</summary>
+    private static void WriteBattle(Battle.CompiledBattle? battle, Action<string> Line, Func<string, int> size)
+    {
+        Line("AssetBattle:                    ; background (1 = picture), tiles, bytes, tilemap, palettes; song; sprites, bytes, palette; troops");
+        if (battle?.Background is { } background)
+        {
+            Line("        .word 1");
+            Line("        .faraddr Blob_battle_bg_chr");
+            Line(Invariant($"        .word {background.Chr.Length}"));
+            Line("        .faraddr Blob_battle_bg_map, Blob_battle_bg_palettes");
+        }
+        else
+        {
+            Line("        .word 0");
+            Line("        .faraddr 0");
+            Line("        .word 0");
+            Line("        .faraddr 0, 0");
+        }
+        Line(Invariant($"        .word {battle?.Song ?? NoSound}"));
+        if (battle is null)
+        {
+            Line("        .faraddr 0");
+            Line("        .word 0");
+            Line("        .faraddr 0");
+            Line("        .word 0");
+            Line("        .addr 0");
+            return;
+        }
+        Line("        .faraddr Blob_battle_sprites");
+        Line(Invariant($"        .word {size("battle_sprites")}"));
+        Line("        .faraddr Blob_battle_sprite_palette");
+        Line(Invariant($"        .word {battle.Troops.Count}"));
+        Line("        .addr BattleTroops");
+        Line("BattleTroops:");
+        Line(battle.Troops.Count == 0 ? "        ; (none)" : "        .addr " + string.Join(", ", battle.Troops.Select(t => Invariant($"BattleTroop{t.Id}"))));
+        foreach (var troop in battle.Troops)
+        {
+            Line(Invariant($"BattleTroop{troop.Id}:                ; tiles, bytes, tilemap, palettes, enemies; per enemy: id, x, y, w, h, name"));
+            Line(Invariant($"        .faraddr Blob_troop{troop.Id}_chr"));
+            Line(Invariant($"        .word {troop.Graphics.Chr.Length}"));
+            Line(Invariant($"        .faraddr Blob_troop{troop.Id}_map, Blob_troop{troop.Id}_palettes"));
+            Line(Invariant($"        .word {troop.Slots.Count}"));
+            for (var i = 0; i < troop.Slots.Count; i++)
+            {
+                var slot = troop.Slots[i];
+                Line(Invariant($"        .word {slot.Enemy}"));
+                Line(Invariant($"        .byte {slot.X}, {slot.Y}, {slot.W}, {slot.H}"));
+                Line(Invariant($"        .addr BattleTroop{troop.Id}Name{i}"));
+            }
+            for (var i = 0; i < troop.Slots.Count; i++)
+            {
+                Line(Invariant($"BattleTroop{troop.Id}Name{i}: .byte {string.Join(", ", Battle.BattleCompiler.NameBytes(troop.Slots[i].Name))}   ; {Comment(troop.Slots[i].Name)}"));
+            }
+        }
     }
 
     private static string Invariant(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);

@@ -41,7 +41,7 @@
                 <TextBlock Classes="label" Text="column" />
                 <NumericUpDown Width="110" Minimum="0" Maximum="31" Increment="1" FormatString="0" Value="{Binding X}" />
                 <TextBlock Classes="label" Text="row" />
-                <NumericUpDown Width="110" Minimum="0" Maximum="18" Increment="1" FormatString="0" Value="{Binding Y}" />
+                <NumericUpDown Width="110" Minimum="0" Maximum="17" Increment="1" FormatString="0" Value="{Binding Y}" />
                 <Button Content="✕" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove this enemy" />
               </StackPanel>
             </DataTemplate>

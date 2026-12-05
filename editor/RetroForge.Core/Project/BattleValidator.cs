@@ -226,6 +226,7 @@ internal static class BattleValidator
         {
             Error(Invariant($"it has {troop.Members.Count} enemies; at most {Troop.MaxMembers} are supported"));
         }
+        var boxes = new List<(int Member, string Name, int X, int Y, int W, int H)>();
         for (var i = 0; i < troop.Members.Count; i++)
         {
             var member = troop.Members[i];
@@ -239,6 +240,11 @@ internal static class BattleValidator
             {
                 Error(Invariant($"{enemy.Name} (member {i + 1}) at cell ({member.X}, {member.Y}) does not fit into the battle area of {Troop.AreaColumns}×{Troop.AreaRows} cells"));
             }
+            foreach (var other in boxes.Where(b => member.X < b.X + b.W && b.X < member.X + columns && member.Y < b.Y + b.H && b.Y < member.Y + rows))
+            {
+                Error(Invariant($"{enemy.Name} (member {i + 1}) overlaps {other.Name} (member {other.Member}); enemies need cells of their own"));
+            }
+            boxes.Add((i + 1, enemy.Name, member.X, member.Y, columns, rows));
         }
     }
 

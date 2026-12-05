@@ -10,7 +10,7 @@
 RF_ASSETS_INC = 1
 
 .global AssetMapCount, AssetMapTable, AssetTilesetTable, AssetCharsetTable, AssetPlayerInfo, AssetStart, AssetText
-.global AssetVmCost, AssetDatabase, AssetLevelTables, AssetMenu, AssetSave, AssetTitle
+.global AssetVmCost, AssetDatabase, AssetLevelTables, AssetMenu, AssetSave, AssetTitle, AssetBattle
 .global AssetAudio, AssetAudioUploads, AssetSongs, AssetSongAddress, AssetSystemSounds
 
 ; AssetAudio: far address of the sound driver in IPL ROM data blocks (length, address, data).
@@ -101,6 +101,32 @@ TITLE_PALETTES      = 10    ; far address: CGRAM 16-127 (BG palettes 1-7)
 TITLE_SONG          = 13    ; word: song number, $FF = silence
 TITLE_ROW           = 15    ; word: row of the first command (the window starts a row above)
 
+; AssetBattle (bank $80): the battle screen (BattleCompiler.cs)
+BATTLE_BACKGROUND   = 0     ; word: 1 = a picture on BG1, 0 = black
+BATTLE_BG_CHR       = 2     ; far address: 4bpp tiles for VRAM $0000 (RFLZ)
+BATTLE_BG_CHR_SIZE  = 5     ; word: their bytes
+BATTLE_BG_MAP       = 7     ; far address: BG1 tilemap, 32 × 32 words (RFLZ)
+BATTLE_BG_PALETTES  = 10    ; far address: CGRAM 16-79 (BG palettes 1-4)
+BATTLE_SONG         = 13    ; word: song number, $FF = the map's song goes on
+BATTLE_SPRITES      = 15    ; far address: OBJ tiles 384+ (cursor, digits 0-9 upper/lower)
+BATTLE_SPRITES_SIZE = 18    ; word: their bytes
+BATTLE_SPRITE_PAL   = 20    ; far address: OBJ palette 0 (32 bytes)
+BATTLE_TROOP_COUNT  = 23    ; word
+BATTLE_TROOPS       = 25    ; word address: per troop (id - 1) the address of its record (bank $80)
+; a troop record
+TROOP_CHR           = 0     ; far address: 4bpp tiles for VRAM $4000 (RFLZ)
+TROOP_CHR_SIZE      = 3     ; word: their bytes
+TROOP_MAP           = 5     ; far address: BG2 tilemap rows 0-17, 32 words each (RFLZ)
+TROOP_PALETTES      = 8     ; far address: CGRAM 80-127 (BG palettes 5-7)
+TROOP_COUNT         = 11    ; word: enemies
+TROOP_FOES          = 13    ; per enemy FOE_SIZE bytes:
+FOE_ENEMY           = 0     ;   word: enemy id
+FOE_X               = 2     ;   bytes: cell column, row, width, height of its battler
+FOE_Y               = 3
+FOE_W               = 4
+FOE_H               = 5
+FOE_NAME            = 6     ;   word: address of its name (bank $80, $00-terminated)
+FOE_SIZE            = 8
 ; AssetSave (bank $80): what a save holds (SaveLayout.cs); the copy format is in save.s
 SAVE_HASH           = 0     ; dword: layout hash
 SAVE_DATA_SIZE      = 4     ; word: core block and ranges
