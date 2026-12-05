@@ -4,11 +4,11 @@
 namespace RetroForge.Compiler.Audio;
 
 /// <summary>
-/// The sound driver's sequencer in C# (engine/spc/driver.s, version 4), driving an
+/// The sound driver's sequencer in C# (engine/spc/driver.s, version 5), driving an
 /// <see cref="SDsp"/> with the same register writes: timer 0 every 2 ms (64 samples) with the
 /// tempo counter, six music tracks and two effect tracks, key-offs before key-ons 2 Ts apart,
-/// echo start after the EDL wait, music fades. It reads the song, the instrument table and the
-/// effect table from the ARAM image, like the driver.
+/// echo start after the echo wait (240 ms), music fades. It reads the song, the instrument
+/// table and the effect table from the ARAM image, like the driver.
 /// </summary>
 public sealed class DriverSimulator
 {
@@ -490,9 +490,9 @@ public sealed class DriverSimulator
         if (!t.Legato)
         {
             _dsp.Write(voice + 4, _ram[entry]);
-            _dsp.Write(voice + 5, _ram[entry + 1]);
-            _dsp.Write(voice + 6, _ram[entry + 2]);
+            _dsp.Write(voice + 6, _ram[entry + 2]);              // ADSR2 and GAIN before ADSR1, like the driver
             _dsp.Write(voice + 7, _ram[entry + 3]);
+            _dsp.Write(voice + 5, _ram[entry + 1]);
             var (left, right) = DriverModel.Volume(t.Volume, _ram[entry + 6], t.Pan);
             (t.VolumeLeft, t.VolumeRight) = (left, right);
             if (x < Tracks && _fading)

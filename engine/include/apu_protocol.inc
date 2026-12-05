@@ -14,6 +14,10 @@
 ; - APU_UPLOAD: after the answer, the S-CPU sends 3 bytes per step in ports 1-3
 ;   and the previous port 0 value + 1 in port 0; the driver stores the bytes
 ;   (only as many as announced) and answers each step the same way.
+; - On the console a port read at the moment the other side writes the port can
+;   return a wrong value. So both sides wait for an expected value (an answer, an
+;   upload step), and the driver takes a new command only when two reads of
+;   port 0 agree.
 
 APU_READY0      = $00
 APU_READY1      = $D5

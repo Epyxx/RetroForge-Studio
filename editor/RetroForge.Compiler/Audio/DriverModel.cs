@@ -67,6 +67,10 @@ public static class DriverModel
     /// <summary>A volume while the music fades (level = high byte of the fade level).</summary>
     public static int Faded(int volume, int level) => volume * level >> 8;
 
-    /// <summary>Timer 0 steps (2 ms) the driver waits after setting EDL before echo writes start.</summary>
-    public static int EchoWaitSteps(int delay) => delay == 0 ? 0 : delay * 8 + 1;
+    /// <summary>
+    /// Timer 0 steps (2 ms) the driver waits after setting EDL before echo writes start: 240 ms
+    /// plus one step for any delay. The DSP takes a new EDL only when its echo position reaches
+    /// the end of the old buffer (up to 15 × 16 ms; after power-on EDL can hold any value).
+    /// </summary>
+    public static int EchoWaitSteps(int delay) => delay == 0 ? 0 : 121;
 }

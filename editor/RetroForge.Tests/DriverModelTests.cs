@@ -86,10 +86,10 @@ public sealed class DriverModelTests
     }
 
     [Fact]
-    public void Echo_waits_16_ms_per_delay_step()
+    public void Echo_waits_until_the_old_echo_buffer_has_passed()
     {
         Assert.Equal(0, DriverModel.EchoWaitSteps(0));
-        Assert.Equal(17, DriverModel.EchoWaitSteps(2));            // 2 × 16 ms in 2 ms steps, plus one
+        Assert.Equal(121, DriverModel.EchoWaitSteps(2));           // 240 ms in 2 ms steps, plus one
         Assert.Equal(121, DriverModel.EchoWaitSteps(15));
     }
 

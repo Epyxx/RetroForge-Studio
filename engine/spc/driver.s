@@ -30,11 +30,12 @@
         .include "spc.inc"
         .include "../include/apu_protocol.inc"
 
-DRIVER_VERSION  = 4
+DRIVER_VERSION  = 5
 SONG_VERSION    = 1
 TRACKS          = 6             ; music tracks (voices 0-5)
 ALL_TRACKS      = 8             ; plus the two effect tracks (voices 6-7)
 TIMER_DIVIDER   = 16            ; 8 kHz / 16 = 500 Hz
+ECHO_STEPS      = 121           ; 240 ms in 2 ms steps, plus one: the first step may come at once
 FL_ACTIVE       = $01           ; track flags
 FL_SLUR         = $02           ; the next note is held into the one after it
 FL_LEGATO       = $04           ; the current note continues the previous one
@@ -110,7 +111,9 @@ Main:
 @step:  call TimerStep
         dbnz steps, @step
 @commands:
-        mov a, CPUIO0
+        mov a, CPUIO0           ; read twice: a port read while the S-CPU writes the port
+        cmp a, CPUIO0           ; can return a wrong value on the console
+        bne Main
         cmp a, last
         beq Main
         mov last, a
@@ -169,7 +172,9 @@ CmdAddress:
 
 ; CPUIO1/2 = byte count; then 3 bytes per step until the count is reached.
 ; Y runs through the page at ptr; ptr+1 advances when it wraps. The loop is unrolled
-; (about 85 cycles per step): the S-CPU waits for every step.
+; (about 90 cycles per step): the S-CPU waits for every step. A step is the expected
+; port 0 value (the previous one + 1), not just a change: a port read while the S-CPU
+; writes the port can return a wrong value on the console, never the expected one.
 CmdUpload:
         mov count, CPUIO1
         mov count+1, CPUIO2
@@ -181,9 +186,10 @@ CmdUpload:
         beq @done
         cmp a, #3
         bcc @tail
-@full:  mov a, CPUIO0           ; wait for the next step (port 0 changes)
-        cmp a, last
-        beq @full
+@full:  mov a, last             ; wait for the next step
+        inc a
+@poll:  cmp a, CPUIO0
+        bne @poll
         mov last, a
         mov a, CPUIO1
         mov [ptr]+y, a
@@ -219,10 +225,11 @@ CmdUpload:
 @last:  mov CPUIO0, last
 @done:  jmp !Main
 
-; Wait for the next step (port 0 changes).
-Poll:   mov a, CPUIO0
-        cmp a, last
-        beq Poll
+; Wait for the next step (port 0 = the previous value + 1).
+Poll:   mov a, last
+        inc a
+@wait:  cmp a, CPUIO0
+        bne @wait
         mov last, a
         ret
 
@@ -494,8 +501,9 @@ StopSong:
         mov DSPDATA, #0
         ret
 
-; Echo registers from the song header at rp. After EDL and ESA the driver waits
-; EDL * 16 ms before echo writes start, and sets the echo volume last (sound cautions).
+; Echo registers from the song header at rp. The DSP takes a new EDL only when its echo
+; position reaches the end of the old buffer: up to 240 ms later (EDL 15; after power-on
+; EDL can hold any value). Echo writes start only then, the echo volume is set last.
 EchoSetup:
         mov y, #3
         mov a, [rp]+y
@@ -529,10 +537,8 @@ EchoSetup:
         bne @fir
         mov a, tmp
         beq @done               ; no echo: writes stay off
-        mov y, #8               ; 2 ms steps
-        mul ya
-        movw echowait, ya
-        incw echowait           ; the first step may come at once
+        mov echowait, #ECHO_STEPS
+        mov echowait+1, #0
 @done:  ret
 
 EchoStart:
@@ -940,13 +946,8 @@ NoteEvent:
         mov y, a
         mov a, #DSP_SRCN
         call SetVoiceReg
-        mov y, #1
-        mov a, [inst]+y
-        mov y, a
-        mov a, #DSP_ADSR1
-        call SetVoiceReg
-        mov y, #2
-        mov a, [inst]+y
+        mov y, #2               ; ADSR2 and GAIN before ADSR1: the DSP may otherwise
+        mov a, [inst]+y         ; still use the old ADSR2/GAIN with the new ADSR1
         mov y, a
         mov a, #DSP_ADSR2
         call SetVoiceReg
@@ -954,6 +955,11 @@ NoteEvent:
         mov a, [inst]+y
         mov y, a
         mov a, #DSP_GAIN
+        call SetVoiceReg
+        mov y, #1
+        mov a, [inst]+y
+        mov y, a
+        mov a, #DSP_ADSR1
         call SetVoiceReg
         call CalcVolume
         mov a, #DSP_VOLL

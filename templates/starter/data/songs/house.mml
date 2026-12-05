@@ -3,7 +3,7 @@
 #echo delay=2 feedback=30 volume=24
 
 ; melody
-#1 @Flute v92 p64 q8 E1 l4
+#1 @Flute v86 p64 q7 E1 l4
    /
    o5 a2 > c   < g2 e   f4. e8 d   d2 f
    a2 > c   < b-4. a8 g   e g > c   < b-2.

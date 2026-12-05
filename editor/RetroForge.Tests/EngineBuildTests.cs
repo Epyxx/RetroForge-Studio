@@ -636,6 +636,7 @@ public sealed partial class EngineBuildTests
         var audio = result.Audio!;
         var symbols = audio.Driver.Symbols;
         static string Bytes(byte[] data) => "{ " + string.Join(", ", data.Select(b => b.ToString(CultureInfo.InvariantCulture))) + " }";
+        static uint Fnv(byte[] data) => data.Aggregate(2166136261u, (h, b) => unchecked((h ^ b) * 16777619u));
         int Song(string key) => folder.Songs.Keys.ToList().IndexOf(key);
         int Effect(string key) => folder.SoundEffects.Keys.ToList().IndexOf(key);
         var prefix = string.Create(CultureInfo.InvariantCulture,
@@ -643,7 +644,8 @@ public sealed partial class EngineBuildTests
             $"effectDone = {symbols["EffectDone"]}, songAt = {audio.Plan.SongAddress}, " +
             $"meadow = {Bytes(audio.SongImages[Song("meadow")])}, cave = {Bytes(audio.SongImages[Song("cave")])}, " +
             $"meadowNumber = {Song("meadow")}, caveNumber = {Song("cave")}, " +
-            $"blip = {Effect("blip")}, chord = {Effect("chord")}, low = {Effect("low")} }}\n");
+            $"blip = {Effect("blip")}, chord = {Effect("chord")}, low = {Effect("low")}, " +
+            $"uploads = {{ {string.Join(", ", audio.Uploads.Select(u => $"{{ {u.Address}, {u.Data.Length}, {Fnv(u.Data)} }}"))} }} }}\n");
 
         var run = RunScript(toolchain, result, "sound_test.lua", prefix);
 
@@ -673,6 +675,11 @@ public sealed partial class EngineBuildTests
         Assert.Equal(["10", "10"], lines.Single(p => p[0] == "PRIO")[1..]);
         Assert.All(lines.Single(p => p[0] == "ENV")[1..], v => Assert.True(int.Parse(v, CultureInfo.InvariantCulture) > 0x200, "both chord voices sound"));
         Assert.Contains("RESULT OK (0 command errors)", run.Output, StringComparison.Ordinal);
+        // wrong port reads (as on the console) were injected, and every upload still arrived intact
+        Assert.True(At("GLITCHES") > 100, $"{At("GLITCHES")} wrong port reads injected");
+        var uploads = lines.Where(p => p[0] == "UPLOAD").ToList();
+        Assert.Equal(audio.Uploads.Count, uploads.Count);
+        Assert.All(uploads, u => Assert.True(u[2] == "OK", $"the upload at ${u[1]} arrived changed"));
     }
 
     /// <summary>
