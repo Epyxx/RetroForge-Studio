@@ -14,6 +14,12 @@ public sealed class ActorState
     public int Mp { get; set; }
     public int[] Equipment { get; } = new int[5];
     public int NameStrip { get; set; }
+
+    /// <summary>Skill ids the actor knows, in the order it learned them.</summary>
+    public List<int> Skills { get; } = [];
+
+    /// <summary>State ids the actor has, in id order.</summary>
+    public List<int> States { get; } = [];
 }
 
 /// <summary>
@@ -28,8 +34,8 @@ public sealed class GameState(DatabaseData db)
     public int[] Items { get; } = new int[256];
     public List<ActorState> Actors { get; } = [];
 
-    /// <summary>A new game: start gold, every actor from its record, the start party.</summary>
-    public static GameState NewGame(DatabaseData db, CompiledMenu menu)
+    /// <summary>A new game: start gold, every actor from its record, the start party (name strips from the menu, if given).</summary>
+    public static GameState NewGame(DatabaseData db, CompiledMenu? menu = null)
     {
         var state = new GameState(db) { Gold = db.StartGold };
         for (var i = 0; i < db.Actors.Count; i++)
@@ -43,13 +49,14 @@ public sealed class GameState(DatabaseData db)
                 Exp = actor.Exp.TotalFor(level),
                 Hp = actor.ParameterAt(Core.Project.Parameter.MaxHp, level),
                 Mp = actor.ParameterAt(Core.Project.Parameter.MaxMp, level),
-                NameStrip = menu.ActorNameStrips[i],
+                NameStrip = menu?.ActorNameStrips[i] ?? 0,
             };
             foreach (var slot in Enum.GetValues<EquipSlot>())
             {
                 a.Equipment[(int)slot] = actor.Equipment[slot];
             }
             state.Actors.Add(a);
+            state.Learn(i + 1, 0, level);
         }
         foreach (var id in db.StartParty.Where(id => id >= 1 && id <= db.Actors.Count).Distinct().Take(DatabaseData.MaxPartySize))
         {
@@ -146,6 +153,49 @@ public sealed class GameState(DatabaseData db)
 
     /// <summary>How many party members have the item equipped (in any slot).</summary>
     public int EquippedCount(int itemId) => Party.Sum(id => Actor(id).Equipment.Count(e => e == itemId));
+
+    /// <summary>
+    /// EXP +/- an amount, kept within 0-9,999,999; the level follows (up to the maximum level), and
+    /// HP and MP change by as much as their maximum (HP at least 1), like party.s. Returns the levels
+    /// gained (negative: lost).
+    /// </summary>
+    public int ChangeExp(int actorId, int amount)
+    {
+        var record = db.Actors[actorId - 1];
+        var a = Actor(actorId);
+        a.Exp = Math.Clamp(a.Exp + amount, 0, ExpCurve.MaxTotal);
+        var maxLevel = Math.Clamp(record.MaxLevel, 1, Core.Project.Actor.LevelLimit);
+        var level = 1;
+        while (level < maxLevel && record.Exp.TotalFor(level + 1) <= a.Exp)
+        {
+            level++;
+        }
+        var old = a.Level;
+        if (level != old)
+        {
+            var (oldHp, oldMp) = (MaxHp(actorId), MaxMp(actorId));
+            a.Level = level;
+            a.Hp = Math.Clamp(a.Hp + MaxHp(actorId) - oldHp, 1, MaxHp(actorId));
+            a.Mp = Math.Clamp(a.Mp + MaxMp(actorId) - oldMp, 0, MaxMp(actorId));
+        }
+        return level - old;
+    }
+
+    /// <summary>The actor learns the skills of the levels above <paramref name="from"/> up to <paramref name="to"/>; returns them.</summary>
+    public List<int> Learn(int actorId, int from, int to)
+    {
+        var known = Actor(actorId).Skills;
+        var learned = new List<int>();
+        foreach (var entry in db.Actors[actorId - 1].Skills ?? [])
+        {
+            if (entry.Level > from && entry.Level <= to && db.Skill(entry.Skill) is not null && !known.Contains(entry.Skill))
+            {
+                known.Add(entry.Skill);
+                learned.Add(entry.Skill);
+            }
+        }
+        return learned;
+    }
 
     /// <summary>EXP still needed for the next level (0 at the maximum level).</summary>
     public int ExpToNext(int actorId)
