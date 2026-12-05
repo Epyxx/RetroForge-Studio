@@ -224,6 +224,14 @@ public static partial class DatabaseEditing
                 actor.Equipment[slot] = map(actor.Equipment[slot]);
             }
         }
+        foreach (var enemy in folder.Database.Enemies.Where(e => e.DropItem != 0))
+        {
+            enemy.DropItem = map(enemy.DropItem);
+            if (enemy.DropItem == 0)
+            {
+                enemy.DropChance = 0;
+            }
+        }
         int Event(int id) => id <= 0 ? id : map(id) is var n && n != 0 ? n : Removed;
         foreach (var command in AudioEditing.Commands(folder))
         {

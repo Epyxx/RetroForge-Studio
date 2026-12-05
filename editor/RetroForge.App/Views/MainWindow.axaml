@@ -4,6 +4,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:RetroForge.App.ViewModels"
         xmlns:controls="using:RetroForge.App.Controls"
+        xmlns:views="using:RetroForge.App.Views"
         x:Class="RetroForge.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="{Binding WindowTitle}"
@@ -672,6 +673,27 @@
                         </ItemsControl.ItemTemplate>
                       </ItemsControl>
 
+                      <TextBlock Classes="section" Text="Battle" />
+                      <Grid ColumnDefinitions="130,260">
+                        <TextBlock Classes="label" Text="Critical hits (%)" ToolTip.Tip="Chance of a critical hit with a normal attack" />
+                        <NumericUpDown Grid.Column="1" Minimum="0" Maximum="100" Increment="1" FormatString="0" Value="{Binding Database.ActorCritical}" />
+                      </Grid>
+
+                      <TextBlock Classes="section" Text="Skills learned" />
+                      <ItemsControl ItemsSource="{Binding Database.LearnedSkills}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:LearnedSkillRow">
+                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,6">
+                              <TextBlock Classes="label" Text="at level" />
+                              <NumericUpDown Width="110" Minimum="1" Maximum="99" Increment="1" FormatString="0" Value="{Binding Level}" />
+                              <ComboBox Width="220" ItemsSource="{Binding Choices}" SelectedItem="{Binding Selected}" />
+                              <Button Content="✕" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove" />
+                            </StackPanel>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <Button Content="Add skill" Command="{Binding Database.AddLearnedSkillCommand}" HorizontalAlignment="Left"
+                              ToolTip.Tip="A new game starts with the skills up to the initial level" />
                       <TextBlock Classes="section" Text="Levels" />
                       <TextBlock Text="{Binding Database.LevelTableHeader}" FontFamily="Cascadia Mono,Consolas,Menlo,monospace" FontSize="12" Opacity="0.7" />
                       <Border BorderBrush="#33FFFFFF" BorderThickness="1" Margin="0,2,0,0">
@@ -689,6 +711,10 @@
                     </StackPanel>
                   </ScrollViewer>
                 </Grid>
+              </TabItem>
+
+              <TabItem Header="Skills">
+                <views:SkillsPage DataContext="{Binding Database}" />
               </TabItem>
 
               <TabItem Header="Items">
@@ -782,6 +808,18 @@
                     </StackPanel>
                   </ScrollViewer>
                 </Grid>
+              </TabItem>
+
+              <TabItem Header="States">
+                <views:StatesPage DataContext="{Binding Database}" />
+              </TabItem>
+
+              <TabItem Header="Enemies">
+                <views:EnemiesPage DataContext="{Binding Database}" />
+              </TabItem>
+
+              <TabItem Header="Troops">
+                <views:TroopsPage DataContext="{Binding Database}" />
               </TabItem>
 
               <TabItem Header="New game">

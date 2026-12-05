@@ -1,0 +1,92 @@
+<!-- SPDX-FileCopyrightText: 2026 Epyx -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RetroForge.App.ViewModels"
+             x:Class="RetroForge.App.Views.EnemiesPage"
+             x:DataType="vm:DatabaseViewModel">
+  <Grid ColumnDefinitions="270,5,*">
+    <DockPanel Grid.Column="0" Margin="12,8,8,8">
+      <UniformGrid DockPanel.Dock="Bottom" Columns="5" Margin="0,6,0,0">
+        <Button Content="New" Command="{Binding EnemyList.AddCommand}" Classes="small" ToolTip.Tip="Add a new enemy" />
+        <Button Content="Copy" Command="{Binding EnemyList.CopyCommand}" Classes="small" ToolTip.Tip="Insert a copy of the selected enemy" />
+        <Button Content="Del" Command="{Binding EnemyList.RemoveCommand}" Classes="small" ToolTip.Tip="Remove the selected enemy (troops lose it)" />
+        <Button Content="▲" Command="{Binding EnemyList.UpCommand}" Classes="small" ToolTip.Tip="Move up (ids are positions; references follow)" />
+        <Button Content="▼" Command="{Binding EnemyList.DownCommand}" Classes="small" ToolTip.Tip="Move down (ids are positions; references follow)" />
+      </UniformGrid>
+      <ListBox Classes="maps" ItemsSource="{Binding EnemyList.Labels}" SelectedIndex="{Binding EnemyList.Selected}" />
+    </DockPanel>
+    <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="#22FFFFFF" />
+    <ScrollViewer Grid.Column="2" Padding="12,0,16,12">
+      <StackPanel HorizontalAlignment="Left" IsVisible="{Binding HasEnemy}">
+        <TextBlock Classes="section" Text="Enemy" />
+        <StackPanel Orientation="Horizontal" Spacing="24">
+          <Grid ColumnDefinitions="130,300" RowDefinitions="Auto,Auto,Auto" RowSpacing="6" VerticalAlignment="Top">
+            <TextBlock Classes="label" Grid.Row="0" Text="Name" />
+            <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding EnemyName}" MaxLength="16" />
+            <TextBlock Classes="label" Grid.Row="1" Text="Battler" />
+            <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding BattlerChoices}" SelectedItem="{Binding EnemyBattlerChoice}" />
+            <TextBlock Classes="hint" Grid.Row="2" Grid.Column="1" TextWrapping="Wrap" Text="{Binding EnemyBattlerInfo}" />
+          </Grid>
+          <Border Width="264" Height="200" Background="#16161C" CornerRadius="4" VerticalAlignment="Top">
+            <Image Source="{Binding EnemyBattlerImage}" Width="{Binding EnemyBattlerWidth}" Height="{Binding EnemyBattlerHeight}" Stretch="Fill" RenderOptions.BitmapInterpolationMode="None" />
+          </Border>
+        </StackPanel>
+
+        <TextBlock Classes="section" Text="Parameters" />
+        <Grid ColumnDefinitions="130,130,16,100,130" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="6">
+          <TextBlock Classes="label" Grid.Row="0" Text="{Binding MaxHpLabel}" />
+          <NumericUpDown Grid.Row="0" Grid.Column="1" Minimum="1" Maximum="9999" Increment="10" FormatString="0" Value="{Binding EnemyHp}" />
+          <TextBlock Classes="label" Grid.Row="0" Grid.Column="3" Text="{Binding MaxMpLabel}" />
+          <NumericUpDown Grid.Row="0" Grid.Column="4" Minimum="0" Maximum="999" Increment="5" FormatString="0" Value="{Binding EnemyMp}" />
+          <TextBlock Classes="label" Grid.Row="1" Text="{Binding AttackLabel}" />
+          <NumericUpDown Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="999" Increment="1" FormatString="0" Value="{Binding EnemyAttack}" />
+          <TextBlock Classes="label" Grid.Row="1" Grid.Column="3" Text="{Binding DefenseLabel}" />
+          <NumericUpDown Grid.Row="1" Grid.Column="4" Minimum="0" Maximum="999" Increment="1" FormatString="0" Value="{Binding EnemyDefense}" />
+          <TextBlock Classes="label" Grid.Row="2" Text="{Binding MindLabel}" />
+          <NumericUpDown Grid.Row="2" Grid.Column="1" Minimum="0" Maximum="999" Increment="1" FormatString="0" Value="{Binding EnemyMind}" />
+          <TextBlock Classes="label" Grid.Row="2" Grid.Column="3" Text="{Binding AgilityLabel}" />
+          <NumericUpDown Grid.Row="2" Grid.Column="4" Minimum="0" Maximum="999" Increment="1" FormatString="0" Value="{Binding EnemyAgility}" />
+          <TextBlock Classes="label" Grid.Row="3" Text="Critical hits (%)" />
+          <NumericUpDown Grid.Row="3" Grid.Column="1" Minimum="0" Maximum="100" Increment="1" FormatString="0" Value="{Binding EnemyCritical}" />
+        </Grid>
+
+        <TextBlock Classes="section" Text="Rewards" />
+        <Grid ColumnDefinitions="130,130,16,100,130" RowDefinitions="Auto,Auto" RowSpacing="6">
+          <TextBlock Classes="label" Grid.Row="0" Text="{Binding ExpLabel}" />
+          <NumericUpDown Grid.Row="0" Grid.Column="1" Minimum="0" Maximum="99999" Increment="1" FormatString="0" Value="{Binding EnemyExp}" />
+          <TextBlock Classes="label" Grid.Row="0" Grid.Column="3" Text="{Binding CurrencyInfo}" />
+          <NumericUpDown Grid.Row="0" Grid.Column="4" Minimum="0" Maximum="99999" Increment="1" FormatString="0" Value="{Binding EnemyGold}" />
+          <TextBlock Classes="label" Grid.Row="1" Text="Drops" />
+          <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding DropChoices}" SelectedItem="{Binding EnemyDropChoice}" />
+          <TextBlock Classes="label" Grid.Row="1" Grid.Column="3" Text="chance %" />
+          <NumericUpDown Grid.Row="1" Grid.Column="4" Minimum="0" Maximum="100" Increment="5" FormatString="0" Value="{Binding EnemyDropChance}" />
+        </Grid>
+
+        <TextBlock Classes="section" Text="Actions" />
+        <TextBlock Classes="hint" Margin="0,0,0,6" TextWrapping="Wrap" MaxWidth="660" HorizontalAlignment="Left"
+                   Text="Each turn the enemy picks one of the actions whose condition holds; a higher rating (1-10) makes an action more likely." />
+        <ItemsControl ItemsSource="{Binding EnemyActions}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:EnemyActionRow">
+              <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,6">
+                <TextBlock Classes="label" Width="22" Text="{Binding Label}" />
+                <ComboBox Width="110" ItemsSource="{x:Static vm:EnemyActionRow.Kinds}" SelectedItem="{Binding KindChoice}" />
+                <ComboBox Width="160" ItemsSource="{Binding Skills}" SelectedItem="{Binding SkillChoice}" IsVisible="{Binding IsSkill}" />
+                <ComboBox Width="165" ItemsSource="{x:Static vm:EnemyActionRow.Conditions}" SelectedItem="{Binding ConditionChoice}" />
+                <TextBlock Classes="label" Text="{Binding ALabel}" IsVisible="{Binding HasA}" />
+                <NumericUpDown Width="110" Minimum="0" Maximum="999" Increment="1" FormatString="0" Value="{Binding A}" IsVisible="{Binding HasA}" />
+                <TextBlock Classes="label" Text="every" IsVisible="{Binding HasB}" />
+                <NumericUpDown Width="110" Minimum="0" Maximum="999" Increment="1" FormatString="0" Value="{Binding B}" IsVisible="{Binding HasB}" />
+                <TextBlock Classes="label" Text="rating" />
+                <NumericUpDown Width="100" Minimum="1" Maximum="10" Increment="1" FormatString="0" Value="{Binding Rating}" />
+                <Button Content="✕" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove this action" />
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Button Content="Add action" Command="{Binding AddActionCommand}" HorizontalAlignment="Left" />
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

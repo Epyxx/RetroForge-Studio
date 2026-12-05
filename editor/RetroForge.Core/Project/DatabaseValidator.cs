@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Epyx
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using RetroForge.Core.Imaging;
 using static System.FormattableString;
 
 namespace RetroForge.Core.Project;
@@ -15,35 +16,69 @@ public sealed record DatabaseProblem(string Message, bool IsWarning = false)
 /// Checks the database. Every message names the entry ("Database, item 3 (Potion): ...").
 /// Lengths are counted in characters here; the menus check pixel widths when they are built.
 /// </summary>
-public static class DatabaseValidator
+public static partial class DatabaseValidator
 {
     public const int MaxNameLength = 16;
     public const int MaxDescriptionLength = 48;
     public const int MaxTermLength = 16;
 
     public static List<DatabaseProblem> Validate(ProjectFolder folder) =>
-        Validate(folder.Database, path => File.Exists(folder.Resolve(path)));
+        Validate(folder.Database, path => File.Exists(folder.Resolve(path)), path => ImageSize(folder.Resolve(path)));
 
-    public static List<DatabaseProblem> Validate(DatabaseData db, Func<string, bool>? fileExists = null)
+    private static (int Width, int Height)? ImageSize(string file)
+    {
+        try
+        {
+            return File.Exists(file) ? Png.ReadSize(file) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    /// <param name="imageSize">The size of a picture (null: unknown or unreadable); battler checks need it.</param>
+    public static List<DatabaseProblem> Validate(DatabaseData db, Func<string, bool>? fileExists = null,
+        Func<string, (int Width, int Height)?>? imageSize = null)
     {
         var problems = new List<DatabaseProblem>();
         void Error(string message) => problems.Add(new DatabaseProblem(message));
 
-        if (db.Actors.Count > DatabaseData.MaxActors)
+        foreach (var (count, max, what) in new[]
         {
-            Error(Invariant($"Database: there are {db.Actors.Count} actors; at most {DatabaseData.MaxActors} are supported."));
-        }
-        if (db.Items.Count > DatabaseData.MaxItems)
+            (db.Actors.Count, DatabaseData.MaxActors, "actors"), (db.Skills.Count, DatabaseData.MaxSkills, "skills"),
+            (db.Items.Count, DatabaseData.MaxItems, "items"), (db.States.Count, DatabaseData.MaxStates, "states"),
+            (db.Enemies.Count, DatabaseData.MaxEnemies, "enemies"), (db.Troops.Count, DatabaseData.MaxTroops, "troops"),
+        })
         {
-            Error(Invariant($"Database: there are {db.Items.Count} items; at most {DatabaseData.MaxItems} are supported."));
+            if (count > max)
+            {
+                Error(Invariant($"Database: there are {count} {what}; at most {max} are supported."));
+            }
         }
         for (var i = 0; i < db.Actors.Count; i++)
         {
             CheckActor(db, i + 1, db.Actors[i], fileExists, problems);
         }
+        for (var i = 0; i < db.Skills.Count; i++)
+        {
+            BattleValidator.CheckSkill(db, i + 1, db.Skills[i], problems);
+        }
         for (var i = 0; i < db.Items.Count; i++)
         {
             CheckItem(db, i + 1, db.Items[i], problems);
+        }
+        for (var i = 0; i < db.States.Count; i++)
+        {
+            BattleValidator.CheckState(db, i + 1, db.States[i], problems);
+        }
+        for (var i = 0; i < db.Enemies.Count; i++)
+        {
+            BattleValidator.CheckEnemy(db, i + 1, db.Enemies[i], fileExists, imageSize, problems);
+        }
+        for (var i = 0; i < db.Troops.Count; i++)
+        {
+            BattleValidator.CheckTroop(db, i + 1, db.Troops[i], imageSize, problems);
         }
 
         if (db.StartParty.Count > DatabaseData.MaxPartySize)
@@ -77,9 +112,24 @@ public static class DatabaseValidator
             {
                 Error(Invariant($"Database, terms: \"{term.Label}\" has {text.Length} characters; at most {term.MaxLength} are allowed."));
             }
+            if (term.Placeholders is { } allowed)
+            {
+                foreach (var unknown in Placeholders(text).Where(p => !allowed.Contains(p)).Distinct())
+                {
+                    Error($"Database, terms: \"{term.Label}\" contains {{{unknown}}}; it may use " +
+                        (allowed.Length == 0 ? "no placeholders." : string.Join(", ", allowed.Select(a => $"{{{a}}}")) + "."));
+                }
+            }
         }
         return problems;
     }
+
+    /// <summary>The {words} in a text.</summary>
+    internal static IEnumerable<string> Placeholders(string text) =>
+        PlaceholderPattern().Matches(text).Select(m => m.Groups[1].Value);
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\{(\w+)\}")]
+    private static partial System.Text.RegularExpressions.Regex PlaceholderPattern();
 
     private static void CheckActor(DatabaseData db, int id, Actor actor, Func<string, bool>? fileExists, List<DatabaseProblem> problems)
     {
@@ -90,6 +140,21 @@ public static class DatabaseValidator
         if (actor.Charset is { Length: > 0 } charset && fileExists is not null && !fileExists(charset))
         {
             Error($"charset image not found: {charset}");
+        }
+        if (actor.CriticalRate is < 0 or > 100)
+        {
+            Error(Invariant($"the critical hit chance {actor.CriticalRate} % is outside 0-100 %"));
+        }
+        foreach (var learned in actor.Skills ?? [])
+        {
+            if (db.Skill(learned.Skill) is not { } skill)
+            {
+                Error(Invariant($"learns skill {learned.Skill}, which does not exist"));
+            }
+            else if (learned.Level < 1 || learned.Level > Math.Max(1, actor.MaxLevel))
+            {
+                Error(Invariant($"learns {skill.Name} at level {learned.Level}, outside 1-{actor.MaxLevel} (the maximum level)"));
+            }
         }
         if (actor.MaxLevel is < 1 or > Actor.LevelLimit)
         {
@@ -199,7 +264,7 @@ public static class DatabaseValidator
         }
     }
 
-    private static void CheckName(string name, Action<string> error)
+    internal static void CheckName(string name, Action<string> error)
     {
         if (string.IsNullOrWhiteSpace(name))
         {

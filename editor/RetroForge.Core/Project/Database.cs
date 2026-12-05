@@ -7,20 +7,32 @@ using System.Text.Json.Serialization;
 namespace RetroForge.Core.Project;
 
 /// <summary>
-/// The game database (data/database.json): actors, items, the party and gold of a new game and
-/// the words the engine shows. Actors and items are numbered from 1 by their position, like
-/// switches and variables; 0 means "none".
+/// The game database (data/database.json): actors, skills, items, states, enemies, troops, the
+/// party and gold of a new game and the words the engine shows. Entries are numbered from 1 by
+/// their position, like switches and variables; 0 means "none".
 /// </summary>
 public sealed class DatabaseData
 {
     public const int MaxActors = 32;
     public const int MaxItems = 255;
+    public const int MaxSkills = 255;
+    public const int MaxStates = 32;
+    public const int MaxEnemies = 255;
+    public const int MaxTroops = 255;
     public const int MaxPartySize = 4;
     public const int MaxGold = 999_999;
 
     public List<Actor> Actors { get; set; } = [];
 
+    public List<Skill> Skills { get; set; } = [];
+
     public List<Item> Items { get; set; } = [];
+
+    public List<State> States { get; set; } = [];
+
+    public List<Enemy> Enemies { get; set; } = [];
+
+    public List<Troop> Troops { get; set; } = [];
 
     /// <summary>Actor ids of the party at the start of a new game (at most four).</summary>
     public List<int> StartParty { get; set; } = [];
@@ -35,6 +47,14 @@ public sealed class DatabaseData
 
     /// <summary>The item with an id from 1, or null.</summary>
     public Item? Item(int id) => id >= 1 && id <= Items.Count ? Items[id - 1] : null;
+
+    public Skill? Skill(int id) => id >= 1 && id <= Skills.Count ? Skills[id - 1] : null;
+
+    public State? State(int id) => id >= 1 && id <= States.Count ? States[id - 1] : null;
+
+    public Enemy? Enemy(int id) => id >= 1 && id <= Enemies.Count ? Enemies[id - 1] : null;
+
+    public Troop? Troop(int id) => id >= 1 && id <= Troops.Count ? Troops[id - 1] : null;
 }
 
 public enum Parameter
@@ -76,6 +96,12 @@ public sealed class Actor
     public ActorParameters Parameters { get; set; } = new();
 
     public ActorEquipment Equipment { get; set; } = new();
+
+    /// <summary>Chance in percent of a critical hit with a normal attack.</summary>
+    public int CriticalRate { get; set; } = 4;
+
+    /// <summary>Skills the actor learns, with the level (a new game starts with those up to the initial level).</summary>
+    public List<LearnedSkill>? Skills { get; set; }
 
     /// <summary>The actor's parameter at a level (from 1 to <see cref="MaxLevel"/>).</summary>
     public int ParameterAt(Parameter parameter, int level) => Parameters[parameter].ValueAt(level, MaxLevel);
@@ -433,6 +459,36 @@ public sealed class Terms
     public string InnLeave { get; set; } = "Leave";
     public string InnNoMoney { get; set; } = "You don't have enough money.";
 
+    public string Fight { get; set; } = "Fight";
+    public string Escape { get; set; } = "Escape";
+    public string AttackCommand { get; set; } = "Attack";
+    public string SkillCommand { get; set; } = "Skill";
+    public string DefendCommand { get; set; } = "Defend";
+
+    public string BattleEncounter { get; set; } = "{enemy} appears!";
+    public string BattleAttack { get; set; } = "{user} attacks!";
+    public string BattleDefend { get; set; } = "{user} defends.";
+    public string BattleSkill { get; set; } = "{user} uses {skill}!";
+    public string BattleItem { get; set; } = "{user} uses {item}!";
+    public string BattleDamage { get; set; } = "{target} takes {value} damage!";
+    public string BattleMpDamage { get; set; } = "{target} loses {value} {mp}!";
+    public string BattleRecover { get; set; } = "{target} recovers {value} {stat}!";
+    public string BattleMiss { get; set; } = "{target} dodges!";
+    public string BattleNoEffect { get; set; } = "Nothing happens.";
+    public string BattleCritical { get; set; } = "A critical hit!";
+    public string BattleActorDown { get; set; } = "{target} falls!";
+    public string BattleEnemyDown { get; set; } = "{target} is defeated!";
+    public string BattleEscaped { get; set; } = "The party escapes!";
+    public string BattleEscapeFailed { get; set; } = "The party cannot escape!";
+    public string BattleEnemyEscape { get; set; } = "{user} runs away!";
+    public string BattleVictory { get; set; } = "Victory!";
+    public string BattleExp { get; set; } = "Gained {value} {exp}.";
+    public string BattleGold { get; set; } = "Found {value} {currency}.";
+    public string BattleDrop { get; set; } = "Found {item}.";
+    public string BattleLevelUp { get; set; } = "{actor} is now {level} {value}!";
+    public string BattleLearn { get; set; } = "{actor} learns {skill}!";
+    public string BattleDefeat { get; set; } = "The party has fallen...";
+
     /// <summary>The inn's message for a price (the currency follows the number).</summary>
     public string InnMessage(int price) =>
         InnPrompt.Replace("{price}", string.Create(CultureInfo.InvariantCulture, $"{price} {Currency}"), StringComparison.Ordinal);
@@ -473,7 +529,7 @@ public sealed class Terms
         new("Shop", "Greeting", t => t.ShopGreeting, (t, v) => t.ShopGreeting = v, TermKind.Line),
         new("Shop", "How many", t => t.ShopHowMany, (t, v) => t.ShopHowMany = v, TermKind.Line),
         new("Shop", "Thanks", t => t.ShopThanks, (t, v) => t.ShopThanks = v, TermKind.Line),
-        new("Inn", "Message ({price} = price)", t => t.InnPrompt, (t, v) => t.InnPrompt = v, TermKind.Message),
+        new("Inn", "Message ({price} = price)", t => t.InnPrompt, (t, v) => t.InnPrompt = v, TermKind.Message, ["price"]),
         new("Inn", "Stay", t => t.InnStay, (t, v) => t.InnStay = v, TermKind.Option),
         new("Inn", "Leave", t => t.InnLeave, (t, v) => t.InnLeave = v, TermKind.Option),
         new("Inn", "Not enough gold", t => t.InnNoMoney, (t, v) => t.InnNoMoney = v, TermKind.Message),
@@ -485,6 +541,35 @@ public sealed class Terms
         new("Title", "Game over", t => t.GameOver, (t, v) => t.GameOver = v, TermKind.Line),
         new("Menu", "Quit: to title", t => t.ToTitle, (t, v) => t.ToTitle = v),
         new("Menu", "Quit: cancel", t => t.Cancel, (t, v) => t.Cancel = v),
+        // new terms go to the end: the engine finds strips by their place in this list
+        new("Battle", "Fight command", t => t.Fight, (t, v) => t.Fight = v),
+        new("Battle", "Escape command", t => t.Escape, (t, v) => t.Escape = v),
+        new("Battle", "Attack command", t => t.AttackCommand, (t, v) => t.AttackCommand = v),
+        new("Battle", "Skill command", t => t.SkillCommand, (t, v) => t.SkillCommand = v),
+        new("Battle", "Defend command", t => t.DefendCommand, (t, v) => t.DefendCommand = v),
+        new("Battle message", "Enemy appears", t => t.BattleEncounter, (t, v) => t.BattleEncounter = v, TermKind.Battle, ["enemy"]),
+        new("Battle message", "Attack", t => t.BattleAttack, (t, v) => t.BattleAttack = v, TermKind.Battle, ["user"]),
+        new("Battle message", "Defend", t => t.BattleDefend, (t, v) => t.BattleDefend = v, TermKind.Battle, ["user"]),
+        new("Battle message", "Skill", t => t.BattleSkill, (t, v) => t.BattleSkill = v, TermKind.Battle, ["user", "skill"]),
+        new("Battle message", "Item", t => t.BattleItem, (t, v) => t.BattleItem = v, TermKind.Battle, ["user", "item"]),
+        new("Battle message", "HP damage", t => t.BattleDamage, (t, v) => t.BattleDamage = v, TermKind.Battle, ["user", "target", "value"]),
+        new("Battle message", "MP damage", t => t.BattleMpDamage, (t, v) => t.BattleMpDamage = v, TermKind.Battle, ["user", "target", "value", "mp"]),
+        new("Battle message", "Recovery", t => t.BattleRecover, (t, v) => t.BattleRecover = v, TermKind.Battle, ["user", "target", "value", "stat"]),
+        new("Battle message", "Miss", t => t.BattleMiss, (t, v) => t.BattleMiss = v, TermKind.Battle, ["user", "target"]),
+        new("Battle message", "No effect", t => t.BattleNoEffect, (t, v) => t.BattleNoEffect = v, TermKind.Battle, ["user", "target"]),
+        new("Battle message", "Critical hit", t => t.BattleCritical, (t, v) => t.BattleCritical = v, TermKind.Battle, ["user", "target"]),
+        new("Battle message", "Actor falls", t => t.BattleActorDown, (t, v) => t.BattleActorDown = v, TermKind.Battle, ["target"]),
+        new("Battle message", "Enemy defeated", t => t.BattleEnemyDown, (t, v) => t.BattleEnemyDown = v, TermKind.Battle, ["target"]),
+        new("Battle message", "Escaped", t => t.BattleEscaped, (t, v) => t.BattleEscaped = v, TermKind.Battle, []),
+        new("Battle message", "Escape failed", t => t.BattleEscapeFailed, (t, v) => t.BattleEscapeFailed = v, TermKind.Battle, []),
+        new("Battle message", "Enemy runs away", t => t.BattleEnemyEscape, (t, v) => t.BattleEnemyEscape = v, TermKind.Battle, ["user"]),
+        new("Battle message", "Victory", t => t.BattleVictory, (t, v) => t.BattleVictory = v, TermKind.Battle, []),
+        new("Battle message", "EXP gained", t => t.BattleExp, (t, v) => t.BattleExp = v, TermKind.Battle, ["value", "exp"]),
+        new("Battle message", "Gold found", t => t.BattleGold, (t, v) => t.BattleGold = v, TermKind.Battle, ["value", "currency"]),
+        new("Battle message", "Item found", t => t.BattleDrop, (t, v) => t.BattleDrop = v, TermKind.Battle, ["item"]),
+        new("Battle message", "Level up", t => t.BattleLevelUp, (t, v) => t.BattleLevelUp = v, TermKind.Battle, ["actor", "level", "value"]),
+        new("Battle message", "Skill learned", t => t.BattleLearn, (t, v) => t.BattleLearn = v, TermKind.Battle, ["actor", "skill"]),
+        new("Battle message", "Defeat", t => t.BattleDefeat, (t, v) => t.BattleDefeat = v, TermKind.Battle, []),
     ];
 
     public string this[Parameter parameter] => parameter switch
@@ -518,18 +603,24 @@ public enum TermKind
     Message,
     /// <summary>An option of a choice in the text window.</summary>
     Option,
+    /// <summary>A line in the battle's message window; its placeholders are filled in during the battle.</summary>
+    Battle,
 }
 
-/// <summary>One entry of <see cref="Terms.Catalog"/>.</summary>
-public sealed record TermInfo(string Group, string Label, Func<Terms, string> Get, Action<Terms, string> Set, TermKind Kind = TermKind.Word)
+/// <summary>
+/// One entry of <see cref="Terms.Catalog"/>. <paramref name="Placeholders"/> are the {words} the
+/// term may contain (null: none are filled in, braces are plain text).
+/// </summary>
+public sealed record TermInfo(string Group, string Label, Func<Terms, string> Get, Action<Terms, string> Set,
+    TermKind Kind = TermKind.Word, string[]? Placeholders = null)
 {
-    /// <summary>Menus show words and lines as strips; messages and options are text window texts.</summary>
+    /// <summary>Menus show words and lines as strips; the others are drawn as text when they are shown.</summary>
     public bool IsStrip => Kind is TermKind.Word or TermKind.Line;
 
     /// <summary>Characters the term may have (the pixel width is checked by the build).</summary>
     public int MaxLength => Kind switch
     {
-        TermKind.Line => 40,
+        TermKind.Line or TermKind.Battle => 40,
         TermKind.Message => 120,
         _ => DatabaseValidator.MaxTermLength,
     };

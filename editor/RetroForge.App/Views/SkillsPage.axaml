@@ -1,0 +1,87 @@
+<!-- SPDX-FileCopyrightText: 2026 Epyx -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RetroForge.App.ViewModels"
+             x:Class="RetroForge.App.Views.SkillsPage"
+             x:DataType="vm:DatabaseViewModel">
+  <Grid ColumnDefinitions="270,5,*">
+    <DockPanel Grid.Column="0" Margin="12,8,8,8">
+      <UniformGrid DockPanel.Dock="Bottom" Columns="5" Margin="0,6,0,0">
+        <Button Content="New" Command="{Binding SkillList.AddCommand}" Classes="small" ToolTip.Tip="Add a new skill" />
+        <Button Content="Copy" Command="{Binding SkillList.CopyCommand}" Classes="small" ToolTip.Tip="Insert a copy of the selected skill" />
+        <Button Content="Del" Command="{Binding SkillList.RemoveCommand}" Classes="small" ToolTip.Tip="Remove the selected skill (actors and enemies lose it)" />
+        <Button Content="▲" Command="{Binding SkillList.UpCommand}" Classes="small" ToolTip.Tip="Move up (ids are positions; references follow)" />
+        <Button Content="▼" Command="{Binding SkillList.DownCommand}" Classes="small" ToolTip.Tip="Move down (ids are positions; references follow)" />
+      </UniformGrid>
+      <ListBox Classes="maps" ItemsSource="{Binding SkillList.Labels}" SelectedIndex="{Binding SkillList.Selected}" />
+    </DockPanel>
+    <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="#22FFFFFF" />
+    <ScrollViewer Grid.Column="2" Padding="12,0,16,12">
+      <StackPanel HorizontalAlignment="Left" Width="560" IsVisible="{Binding HasSkill}">
+        <TextBlock Classes="section" Text="Skill" />
+        <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
+          <TextBlock Classes="label" Grid.Row="0" Text="Name" />
+          <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding SkillName}" MaxLength="16" />
+          <TextBlock Classes="label" Grid.Row="1" Text="Description" />
+          <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding SkillDescription}" MaxLength="48" />
+          <TextBlock Classes="hint" Grid.Row="2" Grid.Column="1" Text="{Binding SkillDescriptionInfo}" />
+          <TextBlock Classes="label" Grid.Row="3" Text="Kind" />
+          <ComboBox Grid.Row="3" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding SkillKinds}" SelectedItem="{Binding SkillKindChoice}" />
+          <TextBlock Classes="label" Grid.Row="4" Text="Target" />
+          <ComboBox Grid.Row="4" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding SkillTargets}" SelectedItem="{Binding SkillTargetChoice}" />
+          <TextBlock Classes="label" Grid.Row="5" Text="Usable" />
+          <ComboBox Grid.Row="5" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding SkillUses}" SelectedItem="{Binding SkillUseChoice}" />
+          <TextBlock Classes="label" Grid.Row="6" Text="MP cost" />
+          <NumericUpDown Grid.Row="6" Grid.Column="1" Width="160" HorizontalAlignment="Left" Minimum="0" Maximum="999" Increment="1" FormatString="0" Value="{Binding SkillMpCost}" />
+        </Grid>
+
+        <StackPanel IsVisible="{Binding IsAmountSkill}">
+          <TextBlock Classes="section" Text="Amount" />
+          <Grid ColumnDefinitions="130,130,16,130,130" RowDefinitions="Auto,Auto,Auto" RowSpacing="6">
+            <TextBlock Classes="label" Grid.Row="0" Text="Changes" />
+            <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding SkillStats}" SelectedItem="{Binding SkillStatChoice}" />
+            <TextBlock Classes="label" Grid.Row="0" Grid.Column="3" Text="Power" />
+            <NumericUpDown Grid.Row="0" Grid.Column="4" Minimum="0" Maximum="9999" Increment="5" FormatString="0" Value="{Binding SkillPower}" />
+            <TextBlock Classes="label" Grid.Row="1" Text="Attack influence" ToolTip.Tip="How much the user's Attack adds (the target's Defense takes off half as much)" />
+            <NumericUpDown Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="10" Increment="1" FormatString="0" Value="{Binding SkillAttackInfluence}" />
+            <TextBlock Classes="label" Grid.Row="1" Grid.Column="3" Text="Mind influence" ToolTip.Tip="How much the user's Mind adds (the target's Mind takes off half as much)" />
+            <NumericUpDown Grid.Row="1" Grid.Column="4" Minimum="0" Maximum="10" Increment="1" FormatString="0" Value="{Binding SkillMindInfluence}" />
+            <TextBlock Classes="label" Grid.Row="2" Text="Variance" ToolTip.Tip="Random spread: 5 % per step" />
+            <NumericUpDown Grid.Row="2" Grid.Column="1" Minimum="0" Maximum="10" Increment="1" FormatString="0" Value="{Binding SkillVariance}" />
+          </Grid>
+          <TextBlock Classes="hint" Margin="0,6,0,0" TextWrapping="Wrap"
+                     Text="The amount is the power plus the user's Attack and Mind by their influence, less the target's Defense and Mind (half as much); the variance spreads it." />
+        </StackPanel>
+
+        <StackPanel IsVisible="{Binding HasSkillStates}">
+          <TextBlock Classes="section" Text="Hit rate and states" />
+          <Grid ColumnDefinitions="130,130,Auto">
+            <TextBlock Classes="label" Text="Hit rate (%)" />
+            <NumericUpDown Grid.Column="1" Minimum="0" Maximum="100" Increment="5" FormatString="0" Value="{Binding SkillHitRate}" />
+          </Grid>
+          <TextBlock Classes="hint" Margin="0,8,0,4" Text="No states yet: add them on the States page." IsVisible="{Binding !HasStatesToChange}" />
+          <ItemsControl ItemsSource="{Binding SkillStateRows}" Margin="0,6,0,0">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:SkillStateRow">
+                <Grid ColumnDefinitions="220,90,90" Margin="0,0,0,2">
+                  <TextBlock Classes="label" Text="{Binding Label}" />
+                  <CheckBox Grid.Column="1" Content="adds" IsChecked="{Binding Adds}" />
+                  <CheckBox Grid.Column="2" Content="removes" IsChecked="{Binding Removes}" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+
+        <StackPanel IsVisible="{Binding IsSwitchSkill}">
+          <TextBlock Classes="section" Text="Effect" />
+          <Grid ColumnDefinitions="130,*">
+            <TextBlock Classes="label" Text="Turns on" />
+            <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding SkillSwitches}" SelectedItem="{Binding SkillSwitchChoice}" />
+          </Grid>
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

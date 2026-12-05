@@ -14,11 +14,11 @@ using static System.FormattableString;
 namespace RetroForge.App.ViewModels;
 
 /// <summary>
-/// The "Database" tab: actors (levels, EXP and parameter curves, initial equipment), items,
-/// the party and gold of a new game, and the terms the menus show. Every change is one undo
+/// The "Database" tab: actors (levels, EXP and parameter curves, initial equipment, skills),
+/// skills, items, states, enemies, troops, the party and gold of a new game, and the terms. Every change is one undo
 /// step; typing into the same field merges into one step.
 /// </summary>
-public sealed class DatabaseViewModel : ViewModelBase, IDisposable
+public sealed partial class DatabaseViewModel : ViewModelBase, IDisposable
 {
     public const double ChartWidth = 160;
     public const double ChartHeight = 40;
@@ -60,6 +60,7 @@ public sealed class DatabaseViewModel : ViewModelBase, IDisposable
             () => _item > 0 && CurrentItem is not null);
         ItemDownCommand = new RelayCommand(() => Structural("move item", () => MoveItem(1)),
             () => _item >= 0 && _item < Db.Items.Count - 1);
+        InitBattlePages();
         Refresh();
     }
 
@@ -77,7 +78,7 @@ public sealed class DatabaseViewModel : ViewModelBase, IDisposable
 
     private DatabaseData Db => _folder.Database;
 
-    /// <summary>The sub-tab: 0 actors, 1 items, 2 new game, 3 terms.</summary>
+    /// <summary>The sub-tab: 0 actors, 1 skills, 2 items, 3 states, 4 enemies, 5 troops, 6 new game, 7 terms.</summary>
     public int SelectedPage
     {
         get => _page;
@@ -269,6 +270,7 @@ public sealed class DatabaseViewModel : ViewModelBase, IDisposable
             OnPropertyChanged(name);
         }
         UpdateCurves();
+        ShowActorSkills();
         RaiseCommands();
     }
 
@@ -538,6 +540,7 @@ public sealed class DatabaseViewModel : ViewModelBase, IDisposable
         _loading = true;
         _actor = Math.Min(Math.Max(_actor, Db.Actors.Count > 0 ? 0 : -1), Db.Actors.Count - 1);
         _item = Math.Min(Math.Max(_item, Db.Items.Count > 0 ? 0 : -1), Db.Items.Count - 1);
+        RefreshBattlePages();
         List<Choice<string?>> charsets = [new Choice<string?>(null, "(none)"), .. CharsetPaths().Select(p => new Choice<string?>(p, p))];
         if (!charsets.SequenceEqual(_charsetChoices))        // a new list while the selection changes can lose the selection
         {
@@ -557,6 +560,7 @@ public sealed class DatabaseViewModel : ViewModelBase, IDisposable
         _loading = false;
         ShowActor();
         ShowItem();
+        ShowBattlePages();
         Validate();
     }
 
@@ -574,11 +578,12 @@ public sealed class DatabaseViewModel : ViewModelBase, IDisposable
     {
         Replace(Actors, Db.Actors.Select((a, n) => Invariant($"{n + 1:D3}: {a.Name}")));
         Replace(Items, Db.Items.Select((i, n) => Invariant($"{n + 1:D3}: {i.Name}")));
+        UpdateBattleLabels();
         OnPropertyChanged(nameof(SelectedActor));
         OnPropertyChanged(nameof(SelectedItem));
     }
 
-    private void Replace(ObservableCollection<string> target, IEnumerable<string> items)
+    internal void Replace(ObservableCollection<string> target, IEnumerable<string> items)
     {
         var list = items.ToList();
         if (target.Count == list.Count)
@@ -615,6 +620,7 @@ public sealed class DatabaseViewModel : ViewModelBase, IDisposable
         {
             command.RaiseCanExecuteChanged();
         }
+        RaiseBattleCommands();
     }
 
     // --- changes and undo --------------------------------------------------------------------
@@ -659,7 +665,7 @@ public sealed class DatabaseViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>A change that adds, removes or moves entries: one undo step, then everything is reloaded.</summary>
-    private void Structural(string description, Action change)
+    internal void Structural(string description, Action change)
     {
         _lastEdit = null;
         var before = Capture();
@@ -668,7 +674,7 @@ public sealed class DatabaseViewModel : ViewModelBase, IDisposable
         Refresh();
     }
 
-    /// <summary>For the smoke test: adds an item, edits it, undoes both and checks the database is as before.</summary>
+    /// <summary>For the smoke test: adds an item and a skill, edits them, undoes everything and checks the database is as before.</summary>
     public bool SelfTest()
     {
         var before = Capture();
@@ -685,7 +691,20 @@ public sealed class DatabaseViewModel : ViewModelBase, IDisposable
         var oneNameStep = _undo.UndoDescription == "new item";
         _undo.Undo();
         Refresh();
-        return merged && oneNameStep && Capture() == before;
+        var itemsUndone = Capture() == before;
+
+        SkillList.AddCommand.Execute(null);                 // a skill through the list buttons, renamed, of another kind
+        var skill = SkillList.Id;
+        SkillName = "Spark";
+        SkillName = "Sparks";
+        SkillKindChoice = SkillKinds.First(k => k.Value == SkillKind.Recovery);
+        var kindStep = _undo.UndoDescription == Invariant($"kind of skill {skill}") && CurrentSkill?.Use == SkillUse.Battle;
+        _undo.Undo();
+        var nameStep = _undo.UndoDescription == Invariant($"name of skill {skill}");
+        _undo.Undo();
+        _undo.Undo();
+        Refresh();
+        return merged && oneNameStep && itemsUndone && kindStep && nameStep && Capture() == before;
     }
 
     public void Dispose() => _charsets.Dispose();
@@ -807,7 +826,7 @@ public sealed class TermRow(DatabaseViewModel owner, TermInfo term, Func<Terms> 
     public int MaxLength => term.MaxLength;
 
     /// <summary>Lines and messages get a wider box than words.</summary>
-    public double BoxWidth => term.Kind is TermKind.Line or TermKind.Message ? 460 : 240;
+    public double BoxWidth => term.Kind is TermKind.Line or TermKind.Message or TermKind.Battle ? 460 : 240;
 
     public string Text
     {

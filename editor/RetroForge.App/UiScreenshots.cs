@@ -7,6 +7,7 @@ using Avalonia.Media.Imaging;
 using RetroForge.App.ViewModels;
 using RetroForge.App.Views;
 using RetroForge.Core.Editing;
+using RetroForge.Core.Imaging;
 using RetroForge.Core.Project;
 
 namespace RetroForge.App;
@@ -17,7 +18,7 @@ namespace RetroForge.App;
 /// and the event dialogs to PNG files. Used to check layouts and to make pictures for the
 /// documentation. The audio pages show the project's first instrument, its first one with a
 /// short sample-based ring (the "Bell" of the starter, if any), first song and effect. The
-/// database pages show a sample database if the project has no actors.
+/// database pages show a sample database if the project has no actors, and sample battle entries if it has no enemies.
 /// </summary>
 internal static class UiScreenshots
 {
@@ -62,6 +63,7 @@ internal static class UiScreenshots
 
         var dialog = editor.EventEditor(guard, isNew: false)!;
         AddSampleDatabase(dialog.Context.Folder);
+        AddSampleBattleDatabase(dialog.Context.Folder);
         var eventWindow = new EventEditorWindow { DataContext = dialog };
         eventWindow.Show(main);
         await Task.Delay(500);
@@ -136,17 +138,36 @@ internal static class UiScreenshots
             await Task.Delay(800);
             Save(main, folder, "database_actor");
             main.Height = height;
-            database.SelectedPage = 1;
-            foreach (var (name, shot) in new[] { ("Bronze sword", "database_item_weapon"), ("Potion", "database_item_medicine") })
+            database.SelectedPage = 2;
+            var items = dialog.Context.Folder.Database.Items;
+            foreach (var (kind, shot) in new[] { (ItemKind.Weapon, "database_item_weapon"), (ItemKind.Medicine, "database_item_medicine") })
             {
-                database.SelectedItem = dialog.Context.Folder.Database.Items.FindIndex(i => i.Name == name);
+                database.SelectedItem = items.FindIndex(i => i.Kind == kind);
                 await Task.Delay(500);
                 Save(main, folder, shot);
             }
-            database.SelectedPage = 2;
+            main.Height = 1100;                         // the whole skill, enemy and troop pages
+            database.SelectedPage = 1;
+            database.SkillList.Selected = 0;
+            await Task.Delay(500);
+            Save(main, folder, "database_skill");
+            database.SelectedPage = 3;
+            database.StateList.Selected = 0;
+            await Task.Delay(500);
+            Save(main, folder, "database_state");
+            database.SelectedPage = 4;
+            database.EnemyList.Selected = 0;
+            await Task.Delay(500);
+            Save(main, folder, "database_enemy");
+            database.SelectedPage = 5;
+            database.TroopList.Selected = 0;
+            await Task.Delay(500);
+            Save(main, folder, "database_troop");
+            main.Height = height;
+            database.SelectedPage = 6;
             await Task.Delay(400);
             Save(main, folder, "database_new_game");
-            database.SelectedPage = 3;
+            database.SelectedPage = 7;
             await Task.Delay(400);
             Save(main, folder, "database_terms");
         }
@@ -181,6 +202,83 @@ internal static class UiScreenshots
         db.Actors[0].Equipment.Armor = 4;
         db.StartParty = [1];
         db.StartGold = 100;
+    }
+
+    /// <summary>
+    /// Two states, three skills, an enemy with a generated battler picture and a troop (only in the
+    /// temporary copy, unless the project has enemies).
+    /// </summary>
+    private static void AddSampleBattleDatabase(ProjectFolder folder)
+    {
+        var db = folder.Database;
+        if (db.Enemies.Count > 0 || db.Actors.Count == 0)
+        {
+            return;
+        }
+        const string battler = "assets/battlers/sample_slime.png";
+        Directory.CreateDirectory(Path.GetDirectoryName(folder.Resolve(battler))!);
+        Png.Save(SampleBattler(), folder.Resolve(battler));
+        var poison = DatabaseEditing.AddState(folder, new State
+        {
+            Name = "Poison", Priority = 60, HpPerTurn = -10, HpOnMap = -2, Steps = 4, RecoveryTurns = 3, RecoveryChance = 30,
+            ActorMessage = "{name} is poisoned!", EnemyMessage = "{name} is poisoned!", RecoveredMessage = "{name} feels better.",
+        });
+        DatabaseEditing.AddState(folder, new State
+        {
+            Name = "Sleep", Priority = 70, Restriction = StateRestriction.CannotAct, DefensePercent = 80, RecoveryTurns = 1,
+            RecoveryChance = 50, DamageRecovery = 100, AfterBattle = true,
+            ActorMessage = "{name} falls asleep.", EnemyMessage = "{name} falls asleep.", RecoveredMessage = "{name} wakes up.",
+        });
+        var fire = DatabaseEditing.AddSkill(folder, new Skill { Name = "Fire", Description = "Burns one enemy.", MpCost = 4, Power = 20, MindInfluence = 4, Variance = 3 });
+        var heal = DatabaseEditing.AddSkill(folder, new Skill
+        {
+            Name = "Heal", Description = "Restores HP to one ally.", Kind = SkillKind.Recovery, Target = SkillTarget.Ally,
+            Use = SkillUse.Both, MpCost = 3, Power = 30, MindInfluence = 3, Variance = 2,
+        });
+        var sting = DatabaseEditing.AddSkill(folder, new Skill
+        {
+            Name = "Poison Sting", Description = "A sting that may poison.", Power = 6, AttackInfluence = 2, Variance = 2,
+            HitRate = 90, AddStates = [poison],
+        });
+        db.Actors[0].Skills = [new LearnedSkill { Level = 1, Skill = fire }, new LearnedSkill { Level = 4, Skill = heal }];
+        var slime = DatabaseEditing.AddEnemy(folder, new Enemy
+        {
+            Name = "Slime", Battler = battler, Hp = 40, Attack = 14, Defense = 8, Mind = 6, Agility = 9, Exp = 6, Gold = 8,
+            DropItem = 1, DropChance = 25,
+            Actions =
+            [
+                new EnemyAction { Rating = 6 },
+                new EnemyAction { Kind = EnemyActionKind.Skill, Skill = sting, Condition = EnemyActionCondition.Turns, ConditionA = 2, ConditionB = 3, Rating = 4 },
+                new EnemyAction { Kind = EnemyActionKind.Defend, Condition = EnemyActionCondition.HpBelow, ConditionA = 30, Rating = 3 },
+            ],
+        });
+        DatabaseEditing.AddTroop(folder, new Troop
+        {
+            Name = "Three slimes",
+            Members = [new TroopMember { Enemy = slime, X = 6, Y = 12 }, new TroopMember { Enemy = slime, X = 14, Y = 13 }, new TroopMember { Enemy = slime, X = 22, Y = 12 }],
+        });
+    }
+
+    /// <summary>A 32×24 green blob with eyes.</summary>
+    private static RgbaImage SampleBattler()
+    {
+        const int width = 32, height = 24;
+        var pixels = new uint[width * height];
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                var (dx, dy) = ((x - 15.5) / 15.5, (y - 23.0) / 20.0);
+                var inside = dx * dx + dy * dy <= 1 && y < height;
+                var edge = inside && dx * dx + dy * dy > 0.8;
+                pixels[y * width + x] = !inside ? 0u : edge ? 0xFF205830u : y < 10 ? 0xFF78D878u : 0xFF40A850u;
+            }
+        }
+        foreach (var (ex, ey) in new[] { (11, 12), (20, 12) })
+        {
+            pixels[ey * width + ex] = pixels[(ey + 1) * width + ex] = 0xFF101818u;
+        }
+        return new RgbaImage(width, height, pixels);
     }
 
     private static MapEvent AddSampleEvents(MapEditorViewModel editor, GameMap map)

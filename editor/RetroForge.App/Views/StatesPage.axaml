@@ -1,0 +1,77 @@
+<!-- SPDX-FileCopyrightText: 2026 Epyx -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RetroForge.App.ViewModels"
+             x:Class="RetroForge.App.Views.StatesPage"
+             x:DataType="vm:DatabaseViewModel">
+  <Grid ColumnDefinitions="270,5,*">
+    <DockPanel Grid.Column="0" Margin="12,8,8,8">
+      <UniformGrid DockPanel.Dock="Bottom" Columns="5" Margin="0,6,0,0">
+        <Button Content="New" Command="{Binding StateList.AddCommand}" Classes="small" ToolTip.Tip="Add a new state" />
+        <Button Content="Copy" Command="{Binding StateList.CopyCommand}" Classes="small" ToolTip.Tip="Insert a copy of the selected state" />
+        <Button Content="Del" Command="{Binding StateList.RemoveCommand}" Classes="small" ToolTip.Tip="Remove the selected state (skills stop adding and removing it)" />
+        <Button Content="▲" Command="{Binding StateList.UpCommand}" Classes="small" ToolTip.Tip="Move up (ids are positions; references follow)" />
+        <Button Content="▼" Command="{Binding StateList.DownCommand}" Classes="small" ToolTip.Tip="Move down (ids are positions; references follow)" />
+      </UniformGrid>
+      <ListBox Classes="maps" ItemsSource="{Binding StateList.Labels}" SelectedIndex="{Binding StateList.Selected}" />
+    </DockPanel>
+    <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="#22FFFFFF" />
+    <ScrollViewer Grid.Column="2" Padding="12,0,16,12">
+      <StackPanel HorizontalAlignment="Left" Width="600" IsVisible="{Binding HasState}">
+        <TextBlock Classes="section" Text="State" />
+        <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="6">
+          <TextBlock Classes="label" Grid.Row="0" Text="Name" />
+          <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding StateName}" MaxLength="16" />
+          <TextBlock Classes="label" Grid.Row="1" Text="Priority" ToolTip.Tip="The state with the highest priority is the one shown next to a name" />
+          <NumericUpDown Grid.Row="1" Grid.Column="1" Width="160" HorizontalAlignment="Left" Minimum="0" Maximum="100" Increment="5" FormatString="0" Value="{Binding StatePriority}" />
+          <TextBlock Classes="label" Grid.Row="2" Text="Restriction" />
+          <ComboBox Grid.Row="2" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding StateRestrictions}" SelectedItem="{Binding StateRestrictionChoice}" />
+        </Grid>
+
+        <TextBlock Classes="section" Text="Parameters (percent)" />
+        <Grid ColumnDefinitions="130,130,16,100,130" RowDefinitions="Auto,Auto" RowSpacing="6">
+          <TextBlock Classes="label" Grid.Row="0" Text="{Binding AttackLabel}" />
+          <NumericUpDown Grid.Row="0" Grid.Column="1" Minimum="0" Maximum="200" Increment="10" FormatString="0" Value="{Binding StateAttack}" />
+          <TextBlock Classes="label" Grid.Row="0" Grid.Column="3" Text="{Binding DefenseLabel}" />
+          <NumericUpDown Grid.Row="0" Grid.Column="4" Minimum="0" Maximum="200" Increment="10" FormatString="0" Value="{Binding StateDefense}" />
+          <TextBlock Classes="label" Grid.Row="1" Text="{Binding MindLabel}" />
+          <NumericUpDown Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="200" Increment="10" FormatString="0" Value="{Binding StateMind}" />
+          <TextBlock Classes="label" Grid.Row="1" Grid.Column="3" Text="{Binding AgilityLabel}" />
+          <NumericUpDown Grid.Row="1" Grid.Column="4" Minimum="0" Maximum="200" Increment="10" FormatString="0" Value="{Binding StateAgility}" />
+        </Grid>
+
+        <TextBlock Classes="section" Text="HP change (percent of Max HP, negative hurts)" />
+        <Grid ColumnDefinitions="130,130,16,100,130" RowDefinitions="Auto,Auto" RowSpacing="6">
+          <TextBlock Classes="label" Grid.Row="0" Text="Per turn" />
+          <NumericUpDown Grid.Row="0" Grid.Column="1" Minimum="-100" Maximum="100" Increment="1" FormatString="0" Value="{Binding StateHpPerTurn}" />
+          <TextBlock Classes="label" Grid.Row="1" Text="On the map" />
+          <NumericUpDown Grid.Row="1" Grid.Column="1" Minimum="-100" Maximum="100" Increment="1" FormatString="0" Value="{Binding StateHpOnMap}" />
+          <TextBlock Classes="label" Grid.Row="1" Grid.Column="3" Text="every steps" />
+          <NumericUpDown Grid.Row="1" Grid.Column="4" Minimum="0" Maximum="999" Increment="1" FormatString="0" Value="{Binding StateSteps}" />
+        </Grid>
+
+        <TextBlock Classes="section" Text="Recovery" />
+        <Grid ColumnDefinitions="130,130,16,100,130" RowDefinitions="Auto,Auto" RowSpacing="6">
+          <TextBlock Classes="label" Grid.Row="0" Text="After turns" ToolTip.Tip="0: it does not wear off by itself" />
+          <NumericUpDown Grid.Row="0" Grid.Column="1" Minimum="0" Maximum="99" Increment="1" FormatString="0" Value="{Binding StateRecoveryTurns}" />
+          <TextBlock Classes="label" Grid.Row="0" Grid.Column="3" Text="chance %" ToolTip.Tip="Chance per turn once the turns have passed" />
+          <NumericUpDown Grid.Row="0" Grid.Column="4" Minimum="0" Maximum="100" Increment="5" FormatString="0" Value="{Binding StateRecoveryChance}" />
+          <TextBlock Classes="label" Grid.Row="1" Text="On a hit (%)" />
+          <NumericUpDown Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="100" Increment="5" FormatString="0" Value="{Binding StateDamageRecovery}" />
+          <CheckBox Grid.Row="1" Grid.Column="3" Grid.ColumnSpan="2" Content="Ends after battle" IsChecked="{Binding StateAfterBattle}" />
+        </Grid>
+
+        <TextBlock Classes="section" Text="Battle messages ({name} = who has the state)" />
+        <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="6">
+          <TextBlock Classes="label" Grid.Row="0" Text="Actor gets it" />
+          <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding StateActorMessage}" MaxLength="40" />
+          <TextBlock Classes="label" Grid.Row="1" Text="Enemy gets it" />
+          <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding StateEnemyMessage}" MaxLength="40" />
+          <TextBlock Classes="label" Grid.Row="2" Text="It ends" />
+          <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding StateRecoveredMessage}" MaxLength="40" />
+        </Grid>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

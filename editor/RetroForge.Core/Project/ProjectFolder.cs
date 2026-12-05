@@ -43,7 +43,7 @@ public sealed class ProjectFolder
     /// <summary>Instruments and sound settings (data/audio.json).</summary>
     public AudioData Audio { get; set; } = new();
 
-    /// <summary>Actors, items, the start party and the terms (data/database.json).</summary>
+    /// <summary>Actors, skills, items, states, enemies, troops, the start party and the terms (data/database.json).</summary>
     public DatabaseData Database { get; set; } = new();
 
     /// <summary>Songs as MML text (data/songs/&lt;key&gt;.mml).</summary>
@@ -204,7 +204,10 @@ public sealed class ProjectFolder
     }
 
     /// <summary>Project-relative paths of all PNG files under assets/ with the given size, sorted.</summary>
-    public List<string> FindImages(int width, int height)
+    public List<string> FindImages(int width, int height) => FindImages((w, h) => w == width && h == height);
+
+    /// <summary>PNG files below assets/ whose size passes <paramref name="fits"/>, as project paths.</summary>
+    public List<string> FindImages(Func<int, int, bool> fits)
     {
         var assets = Path.Combine(Root, "assets");
         if (!Directory.Exists(assets))
@@ -216,9 +219,9 @@ public sealed class ProjectFolder
             {
                 try
                 {
-                    return Png.ReadSize(file) == (width, height);
+                    return Png.ReadSize(file) is var (width, height) && fits(width, height);
                 }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
                 {
                     return false;
                 }
