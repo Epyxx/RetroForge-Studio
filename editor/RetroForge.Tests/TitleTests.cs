@@ -42,7 +42,7 @@ public sealed partial class TitleTests
     /// 777 G, turns switch 1 on and opens the save screen, then turns switch 2 on; page 3 (switch 2)
     /// turns it off again and returns to the title; page 4 (switch 3) turns it off and ends the game.
     /// </summary>
-    private static ProjectFolder TitleProject(string workName)
+    internal static ProjectFolder TitleProject(string workName)
     {
         var folder = MenuTests.MenuProject(workName);
         folder.Project.TitleScreen.Skip = false;

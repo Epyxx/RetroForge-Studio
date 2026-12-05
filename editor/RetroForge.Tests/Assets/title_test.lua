@@ -3,12 +3,14 @@
 --
 -- Headless Mesen 2 test of the game flow: title, new game, save, back to the title, continue,
 -- game over, quit, soft reset and reset. The C# test puts EXPECTED in front of this script: the
--- size of the save area (cleared before the game starts), the picture's VRAM and CGRAM hashes,
--- and steps. A step can do an action first (gameover: switch 3 on; softreset: L+R+Start+Select;
--- reset: the console's reset), then press its keys (a, b, u, d, x), wait `settle` frames and
--- compare the menu canvas with the reference hashes (if given), the picture (picture = true) and
--- print the game state (state = true: STATE step gold map x y, actor 1's name strip); at the end the
--- SRAM is printed (SRAM).
+-- size of the save area and its contents at power-on (sramData as hex, randomSram = a seed for
+-- random bytes, otherwise zeros), the picture's VRAM and CGRAM hashes, and steps. A step can do
+-- an action first (gameover: switch 3 on; softreset: L+R+Start+Select; reset: the console's
+-- reset; gold = n: the party's gold), then press its keys (a, b, u, d, x), wait `settle` frames
+-- and compare the menu canvas with the reference hashes (if given), the picture (picture = true),
+-- print the game state (state = true: STATE step gold map x y, actor 1's name strip) and the SRAM
+-- (sram = true: SRAM<step> hex); at the end the SRAM is printed (SRAM). noScreenshots = true
+-- leaves out the screenshots.
 -- Double-brace symbol placeholders are replaced with addresses from the ld65 debug file.
 
 local SYM = { gold = {{game_gold}}, map = {{map_index}}, x = {{pl_x}}, y = {{pl_y}}, switches = {{game_switches}},
@@ -21,9 +23,19 @@ local wram, vram, sram, cgram = emu.memType.snesWorkRam, emu.memType.snesVideoRa
 local function w(addr) if addr >= 0x7E0000 then return addr - 0x7E0000 else return addr & 0xFFFF end end
 local function word(addr) return emu.readWord(w(addr), wram) end
 
--- no files yet, or the files of another build (sramData)
+-- no files yet, prepared files (sramData) or random contents (randomSram)
+if EXPECTED.randomSram then math.randomseed(EXPECTED.randomSram) end
 for i = 0, EXPECTED.sram - 1 do
-  emu.write(i, EXPECTED.sramData and tonumber(EXPECTED.sramData:sub(i * 2 + 1, i * 2 + 2), 16) or 0, sram)
+  local value = 0
+  if EXPECTED.sramData then value = tonumber(EXPECTED.sramData:sub(i * 2 + 1, i * 2 + 2), 16)
+  elseif EXPECTED.randomSram then value = math.random(0, 255) end
+  emu.write(i, value, sram)
+end
+
+local function sramHex()
+  local parts = {}
+  for i = 0, EXPECTED.sram - 1 do parts[#parts + 1] = string.format("%02X", emu.read(i, sram)) end
+  return table.concat(parts)
 end
 
 local failures = 0
@@ -63,6 +75,10 @@ emu.addEventCallback(function()
     elseif s.action == "reset" then
       emu.reset()
     end
+    if s.gold then
+      emu.writeWord(w(SYM.gold), s.gold & 0xFFFF, wram)
+      emu.writeWord(w(SYM.gold) + 2, s.gold >> 16, wram)
+    end
   end
   wait = wait + 1
   if press < #s.keys then
@@ -85,21 +101,22 @@ emu.addEventCallback(function()
       check(hash(32, 224, cgram) == p.pal, name .. ": the picture's palettes are in CGRAM")
     end
     if s.state then
-      print(string.format("STATE %d %d %d %d %d %d", step, emu.readWord(w(SYM.gold), wram), word(SYM.map), word(SYM.x), word(SYM.y),
-        word(SYM.actors + 34)))
+      print(string.format("STATE %d %d %d %d %d %d", step, word(SYM.gold) + (word(SYM.gold + 2) << 16), word(SYM.map), word(SYM.x),
+        word(SYM.y), word(SYM.actors + 34)))
     end
-    print("SCREENSHOT" .. step .. " " .. (emu.takeScreenshot():gsub(".", function(c) return string.format("%02X", c:byte()) end)))
+    if s.sram then print("SRAM" .. step .. " " .. sramHex()) end
+    if not EXPECTED.noScreenshots then
+      print("SCREENSHOT" .. step .. " " .. (emu.takeScreenshot():gsub(".", function(c) return string.format("%02X", c:byte()) end)))
+    end
     step, press, wait, started = step + 1, 0, 0, false
     if step > #EXPECTED.steps then
-      local parts = {}
-      for i = 0, EXPECTED.sram - 1 do parts[#parts + 1] = string.format("%02X", emu.read(i, sram)) end
-      print("SRAM " .. table.concat(parts))
+      print("SRAM " .. sramHex())
       finished = true
       print(string.format("RESULT %s (%d failures)", failures == 0 and "OK" or "FAILED", failures))
       emu.stop(failures == 0 and 0 or 1)
     end
   end
-  if frames > 6000 then
+  if frames > 20000 then
     finished = true
     print("FAIL timeout at step " .. step)
     print("RESULT FAILED")
