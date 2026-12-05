@@ -45,8 +45,8 @@ public sealed class TitleScreens(CompiledMenu menu, WindowSkin skin)
     {
         Canvas.Reset();
         Canvas.Run(menu.Layouts[6]);
-        Canvas.Palette(L.TitleCommandX - 1, L.TitleCommandY + 2, L.TitleHighlightW, 2, Palette(1));
-        _list = new MenuList(Canvas, L.TitleCommandX, L.TitleCommandY, L.TitleHighlightW, 2, 2, (_, _, _) => { }, 2, Palette) { Cursor = cursor };
+        Canvas.Palette(L.TitleCommandX - 1, menu.TitleRow + 2, L.TitleHighlightW, 2, Palette(1));
+        _list = new MenuList(Canvas, L.TitleCommandX, menu.TitleRow, L.TitleHighlightW, 2, 2, (_, _, _) => { }, 2, Palette) { Cursor = cursor };
         _list.ShowCursor();
     }
 }

@@ -15,9 +15,9 @@ public static class Op
 {
     /// <summary>End of the commands (also "exit").</summary>
     public const byte End = 0x00;
-    /// <summary>Message bytes (TextEncoder), terminated by $00.</summary>
+    /// <summary>position8 (<see cref="Core.Project.WindowPosition"/>), message bytes (TextEncoder), terminated by $00.</summary>
     public const byte Text = 0x02;
-    /// <summary>count8, cancel8 ($FF = B does nothing), count × target16, count × option text ($00-terminated).</summary>
+    /// <summary>count8, cancel8 ($FF = B does nothing), position8, count × target16, count × option text ($00-terminated).</summary>
     public const byte Choices = 0x04;
     /// <summary>target16.</summary>
     public const byte Jump = 0x06;
@@ -33,7 +33,7 @@ public static class Op
     public const byte SelfSwitch = 0x10;
     /// <summary>map16, x16, y16, facing8 ($FF = keep).</summary>
     public const byte Teleport = 0x12;
-    /// <summary>target8, flags8, count8, steps8 × count.</summary>
+    /// <summary>target8, flags8 (bits 4-6: speed, 0 = the target's own), count8, steps8 × count.</summary>
     public const byte Move = 0x14;
     public const byte WaitMoves = 0x16;
     /// <summary>target8, x16, y16.</summary>
@@ -79,12 +79,16 @@ public static class Op
     public const byte GameOver = 0x40;
     /// <summary>The title screen (a restart).</summary>
     public const byte ToTitle = 0x42;
+    /// <summary>speed8 (<see cref="Core.Project.MoveSpeed"/>): the player's own speed.</summary>
+    public const byte PlayerSpeed = 0x44;
 
     public const byte TargetPlayer = 0xFF;
     public const byte TargetThis = 0xFE;
     public const byte MoveRepeat = 0x01;
     public const byte MoveSkippable = 0x02;
     public const byte MoveWait = 0x04;
+    /// <summary>Bits 4-6 of a move route's flags: its speed (0 = the target's own).</summary>
+    public const int MoveSpeedShift = 4;
     public const byte KeepFacing = 0xFF;
     public const byte NoCancel = 0xFF;
     public const byte StopMusic = 0xFF;
@@ -171,6 +175,7 @@ public static class EventLayout
     public const int PageTrigger = 12;           // byte: action, touch, autorun, parallel
     public const int PagePriority = 13;          // byte: below, same, above
     public const int PageMovement = 14;          // byte: fixed, random, route
+    public const int PageSpeed = 15;             // byte: speed (bits 0-3), frequency of random movement (bits 4-7)
     public const int PageScript = 16;            // word: blob offset of the commands
     public const int PageRoute = 18;             // word: blob offset of flags8, count8, steps (or $FFFF)
     public const byte FlagSwitch = 1;
@@ -237,12 +242,16 @@ public static class EventDisassembler
                 text = "end";
                 break;
             case Op.Text:
-                text = $"text \"{ReadString(blob, ref pc)}\"";
+            {
+                var position = Position(blob[pc++]);
+                text = $"text {position}\"{ReadString(blob, ref pc)}\"";
                 break;
+            }
             case Op.Choices:
             {
                 var n = blob[pc++];
                 var cancel = blob[pc++];
+                var position = Position(blob[pc++]);
                 var targets = new List<int>();
                 for (var i = 0; i < n; i++)
                 {
@@ -253,7 +262,7 @@ public static class EventDisassembler
                 {
                     options.Add(ReadString(blob, ref pc));
                 }
-                text = $"choices cancel {(cancel == Op.NoCancel ? "none" : cancel.ToString(CultureInfo.InvariantCulture))} " +
+                text = $"choices {position}cancel {(cancel == Op.NoCancel ? "none" : cancel.ToString(CultureInfo.InvariantCulture))} " +
                        string.Join(", ", options.Select((o, i) => Inv($"\"{o}\"->@{targets[i]:X4}")));
                 break;
             }
@@ -391,6 +400,9 @@ public static class EventDisassembler
             case Op.ToTitle:
                 text = "return to title";
                 break;
+            case Op.PlayerSpeed:
+                text = Inv($"player speed {blob[pc++]}");
+                break;
             case Op.SaveAccess:
                 text = blob[pc++] != 0 ? "saving allowed" : "saving forbidden";
                 break;
@@ -426,8 +438,18 @@ public static class EventDisassembler
         if ((flags & Op.MoveRepeat) != 0) options.Add("repeat");
         if ((flags & Op.MoveSkippable) != 0) options.Add("skip");
         if ((flags & Op.MoveWait) != 0) options.Add("wait");
+        if (flags >> Op.MoveSpeedShift is > 0 and var speed) options.Add(Inv($"speed {speed}"));
         return $"[{string.Join(" ", steps)}]{(options.Count > 0 ? " " + string.Join(" ", options) : string.Empty)}";
     }
+
+    /// <summary>A window position for the listing: nothing for the bottom (the default).</summary>
+    private static string Position(byte position) => position switch
+    {
+        0 => string.Empty,
+        1 => "middle ",
+        2 => "top ",
+        _ => Inv($"position {position} "),
+    };
 
     private static string Target(byte target) => target switch
     {

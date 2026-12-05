@@ -72,6 +72,7 @@ public static class CommandEditors
         Shop c => new ShopEditorViewModel(context, c),
         Inn c => new InnEditorViewModel(context, c),
         SaveAccess c => new SaveAccessEditorViewModel(context, c),
+        ChangePlayerSpeed c => new PlayerSpeedEditorViewModel(context, c),
         Comment c => new CommentEditorViewModel(context, c),
         _ => null,
     };
@@ -96,11 +97,19 @@ public sealed class TextEditorViewModel : CommandEditorViewModel
     private string? _problem;
     private string _previewInfo = string.Empty;
 
+    private WindowPosition _position;
+
     public TextEditorViewModel(EventEditorContext context, ShowText command) : base(context, "Show text")
     {
         _text = CommandDescriber.ToEditorText(command.Text);
+        _position = command.Position;
         UpdatePreview();
     }
+
+    public IReadOnlyList<Choice<WindowPosition>> PositionChoices => SettingChoices.Positions;
+
+    /// <summary>Where the message window opens.</summary>
+    public Choice<WindowPosition>? Position { get => Find(SettingChoices.Positions, _position); set => _position = value?.Value ?? _position; }
 
     public string Text
     {
@@ -126,7 +135,7 @@ public sealed class TextEditorViewModel : CommandEditorViewModel
 
     public override string? Problem => _problem;
 
-    public override EventCommand Build() => new ShowText { Text = CommandDescriber.FromEditorText(_text) };
+    public override EventCommand Build() => new ShowText { Text = CommandDescriber.FromEditorText(_text), Position = _position };
 
     private void UpdatePreview()
     {
@@ -175,6 +184,7 @@ public sealed class ChoicesEditorViewModel : CommandEditorViewModel
             _options[i] = i < command.Options.Count ? command.Options[i].Text : string.Empty;
         }
         _cancel = command.Cancel;
+        _position = command.Position;
         CancelChoices =
         [
             new(-1, "B does nothing"),
@@ -245,9 +255,16 @@ public sealed class ChoicesEditorViewModel : CommandEditorViewModel
         }
     }
 
+    private WindowPosition _position;
+
+    public IReadOnlyList<Choice<WindowPosition>> PositionChoices => SettingChoices.Positions;
+
+    /// <summary>Where the choice window opens.</summary>
+    public Choice<WindowPosition>? Position { get => Find(SettingChoices.Positions, _position); set => _position = value?.Value ?? _position; }
+
     public override EventCommand Build()
     {
-        var result = new ShowChoices();
+        var result = new ShowChoices { Position = _position };
         for (var i = 0; i < _options.Length; i++)
         {
             var text = _options[i].Trim();
@@ -966,6 +983,7 @@ public sealed class MoveRouteEditorViewModel : CommandEditorViewModel
         _isCommand = command is not null;
         _target = command?.Target ?? EventTarget.This;
         (_repeat, _skippable, _wait) = command is null ? (false, false, false) : (command.Repeat, command.Skippable, command.Wait);
+        _speed = command?.Speed;
         foreach (var step in steps)
         {
             Steps.Add(new RouteStepItem(step));
@@ -1015,6 +1033,13 @@ public sealed class MoveRouteEditorViewModel : CommandEditorViewModel
     public bool Skippable { get => _skippable; set => SetField(ref _skippable, value); }
     public bool Wait { get => _wait; set { if (SetField(ref _wait, value)) Validate(); } }
 
+    private MoveSpeed? _speed;
+
+    public IReadOnlyList<Choice<MoveSpeed?>> SpeedChoices => SettingChoices.RouteSpeeds;
+
+    /// <summary>Speed of the route's steps (null: the target's own speed).</summary>
+    public Choice<MoveSpeed?>? Speed { get => Find(SettingChoices.RouteSpeeds, _speed); set => _speed = value is null ? _speed : value.Value; }
+
     public List<MoveStep> StepList => [.. Steps.Select(s => s.Step)];
 
     public override string? Problem
@@ -1040,6 +1065,7 @@ public sealed class MoveRouteEditorViewModel : CommandEditorViewModel
         Repeat = _repeat,
         Skippable = _skippable,
         Wait = _wait,
+        Speed = _speed,
     };
 
     private StepButton Button(string label, MoveStep step) => new(label, new RelayCommand(() =>
@@ -1530,4 +1556,15 @@ public sealed class MenuAccessEditorViewModel(EventEditorContext context, MenuAc
     public Choice<bool>? Access { get => Find(Choices, _allowed); set => _allowed = value?.Value ?? _allowed; }
 
     public override EventCommand Build() => new MenuAccess { Allowed = _allowed };
+}
+
+public sealed class PlayerSpeedEditorViewModel(EventEditorContext context, ChangePlayerSpeed command) : CommandEditorViewModel(context, "Change player speed")
+{
+    private MoveSpeed _speed = command.Speed;
+
+    public IReadOnlyList<Choice<MoveSpeed>> SpeedChoices => SettingChoices.Speeds;
+
+    public Choice<MoveSpeed>? Speed { get => Find(SettingChoices.Speeds, _speed); set => _speed = value?.Value ?? _speed; }
+
+    public override EventCommand Build() => new ChangePlayerSpeed { Speed = _speed };
 }

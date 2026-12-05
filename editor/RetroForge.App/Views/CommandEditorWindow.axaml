@@ -16,6 +16,10 @@
       <StackPanel Spacing="8">
         <TextBox x:Name="FirstInput" Text="{Binding Text}" AcceptsReturn="True" TextWrapping="NoWrap" Height="132"
                  FontFamily="Cascadia Mono,Consolas,Menlo,monospace" />
+        <DockPanel>
+          <TextBlock Classes="label" Text="Window" Width="90" />
+          <ComboBox Width="160" ItemsSource="{Binding PositionChoices}" SelectedItem="{Binding Position}" />
+        </DockPanel>
         <TextBlock Classes="hint"
                    Text="Lines wrap automatically and a new page starts after 4 lines. A line with only [page] starts a new page. Values: \v[n] variable n, \n[n] name of actor n (0 = party leader), \g gold; the preview shows them as at the start of a new game." />
         <TextBlock Text="Preview" FontWeight="SemiBold" Margin="0,4,0,0" />
@@ -35,7 +39,7 @@
 
     <!-- Show choices -->
     <DataTemplate DataType="vm:ChoicesEditorViewModel">
-      <Grid ColumnDefinitions="90,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
+      <Grid ColumnDefinitions="90,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
         <TextBlock Classes="label" Grid.Row="0" Text="Option 1" />
         <TextBox Grid.Row="0" Grid.Column="1" x:Name="FirstInput" Text="{Binding Option1}" />
         <TextBlock Classes="label" Grid.Row="1" Text="Option 2" />
@@ -47,7 +51,9 @@
         <TextBlock Classes="label" Grid.Row="4" Text="Cancel (B)" />
         <ComboBox Grid.Row="4" Grid.Column="1" HorizontalAlignment="Stretch"
                   ItemsSource="{Binding CancelChoices}" SelectedItem="{Binding Cancel}" />
-        <TextBlock Classes="hint" Grid.Row="5" Grid.Column="1"
+        <TextBlock Classes="label" Grid.Row="5" Text="Window" />
+        <ComboBox Grid.Row="5" Grid.Column="1" Width="160" ItemsSource="{Binding PositionChoices}" SelectedItem="{Binding Position}" />
+        <TextBlock Classes="hint" Grid.Row="6" Grid.Column="1"
                    Text="Each option gets its own branch in the command list (:When [option])." />
       </Grid>
     </DataTemplate>
@@ -209,6 +215,10 @@
             <TextBlock Classes="hint" Text="New steps go after the selected step. A step moves one cell (16 pixels)." />
           </StackPanel>
         </Grid>
+        <DockPanel IsVisible="{Binding IsCommand}">
+          <TextBlock Classes="label" Text="Speed" Width="90" />
+          <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding SpeedChoices}" SelectedItem="{Binding Speed}" />
+        </DockPanel>
         <StackPanel IsVisible="{Binding IsCommand}" Spacing="2">
           <CheckBox Content="Repeat the route" IsChecked="{Binding Repeat}" />
           <CheckBox Content="Skip blocked steps (otherwise wait until the way is free)" IsChecked="{Binding Skippable}" />
@@ -365,6 +375,15 @@
       <StackPanel Spacing="8">
         <ComboBox Width="330" ItemsSource="{Binding AccessChoices}" SelectedItem="{Binding Access}" />
         <TextBlock Classes="hint" Text="A new game starts with the menu allowed. Events can forbid it, e.g. during a cut scene." />
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- Change player speed -->
+    <DataTemplate DataType="vm:PlayerSpeedEditorViewModel">
+      <StackPanel Spacing="8">
+        <ComboBox Width="330" ItemsSource="{Binding SpeedChoices}" SelectedItem="{Binding Speed}" />
+        <TextBlock Classes="hint" TextWrapping="Wrap" MaxWidth="330"
+                   Text="The player walks at this speed until it changes again; saves keep it. A new game starts with the speed from the game settings." />
       </StackPanel>
     </DataTemplate>
 

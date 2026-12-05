@@ -24,6 +24,9 @@
 ;   text, FAST_CHARS per frame, so long options never stall a frame.
 ; - The window tilemap is built once (Text_Init); closing uploads an empty
 ;   copy (text_blank), so opening a window costs little CPU time.
+; - Position: text_position (0 bottom, 1 middle, 2 top) places the next window
+;   (rows 17-26, 9-18 or 2-11; row 1 is the debug line); opening resets it to
+;   the bottom, closing clears the rows the window used.
 ; - Layout constants match editor/RetroForge.Compiler/Text/Font.cs (TextLayout)
 ;   and the reference renderer VwfRenderer.
 
@@ -40,6 +43,7 @@
 .import game_vars: far
 .export Text_Init, Text_Show, Text_Choices, Text_Update
 .exportzp text_state, text_choice
+.export text_position
 .export text_tiles
 
 TEXT_COLS       = 25
@@ -87,7 +91,7 @@ WIN_COL         = 2
 WIN_ROW         = 17
 WIN_ROWS        = 10
 MAP_BYTES       = WIN_ROWS * 32 * 2
-ARROW_VRAM      = VRAM_BG3_MAP + (WIN_ROW + TEXT_TILE_ROWS) * 32 + WIN_COL + 1 + TEXT_COLS
+ARROW_OFFSET    = TEXT_TILE_ROWS * 32 + WIN_COL + 1 + TEXT_COLS   ; from the window's first row
 
 STATE_CLOSED    = 0
 STATE_TYPING    = 2
@@ -126,6 +130,8 @@ text_ccancel:   .res 2                  ; $FF: B does nothing
 text_cursor:    .res 3                  ; cursor tile in the skin (ROM)
 
 .segment "BSS"
+text_position:  .res 2                  ; where the next window opens: 0 bottom, 1 middle, 2 top
+text_vram:      .res 2                  ; VRAM address of the open window's first tilemap row
 text_saved:     .res 3                  ; message position while a value is typed
 text_number:    .res 4                  ; number being written
 
@@ -136,6 +142,7 @@ text_blank:     .res MAP_BYTES              ; stays zero (WRAM is cleared at res
 text_insert:    .res INSERT_SIZE            ; an inserted value as text
 
 .segment "RODATA"
+WindowVram:     .word VRAM_BG3_MAP + WIN_ROW * 32, VRAM_BG3_MAP + 9 * 32, VRAM_BG3_MAP + 2 * 32
 RowOffset:      .repeat TEXT_TILE_ROWS, i
                 .word i * TEXT_COLS * TILE_BYTES
                 .endrepeat
@@ -276,10 +283,20 @@ RowTile:        .repeat TEXT_TILE_ROWS, i
         jmp UploadDirty
 .endproc
 
-; Queue all text lines and the window tilemap; input is ignored for one frame. AXY16.
+; Queue all text lines and the window tilemap at text_position (then reset to
+; the bottom); input is ignored for one frame. AXY16.
 .proc OpenWindow
         .a16
         .i16
+        lda text_position
+        cmp #3
+        bcc :+
+        lda #0
+:       asl a
+        tax
+        lda WindowVram, x
+        sta text_vram
+        stz text_position
         lda #$000F
         sta text_dirty                  ; all lines (tiles before the map)
         jsr UploadDirty
@@ -289,7 +306,7 @@ RowTile:        .repeat TEXT_TILE_ROWS, i
         A16
         lda #MAP_BYTES
         ldx #.loword(text_map)
-        ldy #VRAM_BG3_MAP + WIN_ROW * 32
+        ldy text_vram
         jsl Core_QueueVram
         lda #1
         sta text_skip
@@ -466,7 +483,7 @@ RowTile:        .repeat TEXT_TILE_ROWS, i
         A16
         lda #MAP_BYTES
         ldx #.loword(text_blank)
-        ldy #VRAM_BG3_MAP + WIN_ROW * 32
+        ldy text_vram
         jsl Core_QueueVram
         lda #STATE_RELEASE
         sta text_state
@@ -1037,9 +1054,12 @@ FillByte:       .byte $FF
         A8
         stz core_arg_bank
         A16
+        lda text_vram
+        clc
+        adc #ARROW_OFFSET
+        tay
         lda #2
         ldx #text_arrow
-        ldy #ARROW_VRAM
         jsl Core_QueueVram
         rts
 .endproc

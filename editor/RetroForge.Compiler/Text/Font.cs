@@ -22,6 +22,20 @@ public static class TextLayout
     public const int PenStart = 1;
     /// <summary>Glyph box rows start this many pixels below the top of a line.</summary>
     public const int GlyphTop = 2;
+
+    /// <summary>Tilemap rows of the message window, frame included (engine WIN_ROWS).</summary>
+    public const int WindowRows = 10;
+
+    /// <summary>
+    /// First tilemap row of the message window at a position (engine WindowVram): rows 17-26 at
+    /// the bottom, 9-18 in the middle, 2-11 at the top (row 1 is the debug line).
+    /// </summary>
+    public static int WindowRow(Core.Project.WindowPosition position) => position switch
+    {
+        Core.Project.WindowPosition.Middle => 9,
+        Core.Project.WindowPosition.Top => 2,
+        _ => 17,
+    };
 }
 
 /// <summary>

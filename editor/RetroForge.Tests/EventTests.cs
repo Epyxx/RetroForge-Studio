@@ -134,16 +134,16 @@ public sealed class EventTests
               page 0: flags 0 trigger 0 priority 1 charset 0 script @001E
             script @001E
               001E: text "Hi"
-              0022: jump if not (switch 1 on) @002F
-              0028: switch 2 on
-              002C: jump @0036
-              002F: variable 1 add 1
-              0036: wait 10
-              0039: jump if not (variable 1 >= 3) @0046
-              0043: jump @0049
-              0046: jump @0036
-              0049: teleport map 0 (5,6) up
-              0051: end
+              0023: jump if not (switch 1 on) @0030
+              0029: switch 2 on
+              002D: jump @0037
+              0030: variable 1 add 1
+              0037: wait 10
+              003A: jump if not (variable 1 >= 3) @0047
+              0044: jump @004A
+              0047: jump @0037
+              004A: teleport map 0 (5,6) up
+              0052: end
 
             """.ReplaceLineEndings("\n"),
             EventDisassembler.Disassemble(events.Blob));
@@ -166,10 +166,10 @@ public sealed class EventTests
 
         Assert.True(events is not null, string.Join("\n", errors));
         var listing = EventDisassembler.Disassemble(events.Blob);
-        // 001E choices (1+1+1+2+2+"Yes\0"+"No\0" = 14 bytes) → option 1 at 002C, jump at 0030, option 2 at 0033, end at 0037
-        Assert.Contains("001E: choices cancel 1 \"Yes\"->@002C, \"No\"->@0033", listing);
-        Assert.Contains("0030: jump @0037", listing);
-        Assert.Contains("0037: erase", listing);
+        // 001E choices (1+1+1+1+2+2+"Yes\0"+"No\0" = 15 bytes) → option 1 at 002D, jump at 0031, option 2 at 0034, end at 0038
+        Assert.Contains("001E: choices cancel 1 \"Yes\"->@002D, \"No\"->@0034", listing);
+        Assert.Contains("0031: jump @0038", listing);
+        Assert.Contains("0038: erase", listing);
     }
 
     [Fact]

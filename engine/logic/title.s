@@ -39,7 +39,6 @@
 LAYOUT_TITLE    = 6
 LAYOUT_GAME_OVER = 8
 TITLE_X         = 12
-TITLE_Y         = 20
 TITLE_W         = 10
 CMD_NEW_GAME    = 0
 CMD_CONTINUE    = 1
@@ -203,7 +202,7 @@ ti_save:        .res 2                  ; non-zero: a file can be loaded
         jsr DrawLayout
         lda #TITLE_X
         sta ls_x
-        lda #TITLE_Y
+        lda AssetTitle + TITLE_ROW      ; (the window's position from the game settings)
         sta ls_y
         lda #TITLE_W
         sta ls_w
@@ -222,7 +221,9 @@ ti_save:        .res 2                  ; non-zero: a file can be loaded
         sta mn_pal
         lda #TITLE_X - 1
         sta mn_x
-        lda #TITLE_Y + 2
+        lda AssetTitle + TITLE_ROW
+        inc a
+        inc a
         sta mn_y
         lda #TITLE_W
         sta mn_w

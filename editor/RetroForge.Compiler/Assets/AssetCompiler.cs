@@ -56,6 +56,12 @@ public sealed class CompiledAssets
     public required int StartX { get; init; }
     public required int StartY { get; init; }
     public required Facing StartFacing { get; init; }
+
+    /// <summary>The player's speed at the start of a new game.</summary>
+    public MoveSpeed PlayerSpeed { get; init; } = MoveSpeed.Normal;
+
+    /// <summary>Quarter pixels per frame of a speed (the engine's unit): 1, 2, 4, 8, 16, 32.</summary>
+    public static int QuarterPixels(MoveSpeed speed) => 1 << ((int)speed - 1);
     /// <summary>What a save holds; null without SRAM (no saving).</summary>
     public Saves.SaveLayout? Save { get; init; }
     /// <summary>The title screen.</summary>
@@ -205,6 +211,10 @@ public static class AssetCompiler
                 errors.Add($"Start position ({start.X}, {start.Y}) on map '{start.Map}' is inside a wall.");
             }
         }
+        if (!Enum.IsDefined(folder.Project.Player.Speed))
+        {
+            errors.Add(Invariant($"Game settings, player: speed {(int)folder.Project.Player.Speed} does not exist (1-6)."));
+        }
 
         if (errors.Count > errorCount || player is null || startMap is null || font is null || window is null)
         {
@@ -309,6 +319,7 @@ public static class AssetCompiler
             StartX = start.X,
             StartY = start.Y,
             StartFacing = start.Facing,
+            PlayerSpeed = Enum.IsDefined(folder.Project.Player.Speed) ? folder.Project.Player.Speed : MoveSpeed.Normal,
             Blobs = blobs,
             UnpackedBytes = unpacked,
             SystemSounds = systemSounds,
@@ -333,6 +344,11 @@ public static class AssetCompiler
             }
             return null;
         }
+        var files = folder.Project.Menu.SaveFiles;
+        if (files is < MenuSettings.MinSaveFiles or > MenuSettings.MaxSaveFiles)
+        {
+            errors.Add(Invariant($"Game settings, save files: {files} is not {MenuSettings.MinSaveFiles}-{MenuSettings.MaxSaveFiles}."));
+        }
         var layout = Saves.SaveLayout.For(folder);
         if (layout.CopySize > Saves.SaveFormat.MaxCopySize)
         {
@@ -340,7 +356,7 @@ public static class AssetCompiler
         }
         else if (layout.SramBytes > cart.SramSizeKb * 1024)
         {
-            errors.Add(Invariant($"Saving needs {layout.SramBytes:N0} bytes of SRAM ({Saves.SaveFormat.Files} files × 2 copies × {layout.CopySize:N0} bytes); ") +
+            errors.Add(Invariant($"Saving needs {layout.SramBytes:N0} bytes of SRAM ({layout.Files} {(layout.Files == 1 ? "file" : "files")} × 2 copies × {layout.CopySize:N0} bytes); ") +
                        Invariant($"the cartridge has {cart.SramSizeKb} KiB. Choose a larger SRAM size in the game settings."));
         }
         return layout;
@@ -582,7 +598,7 @@ public static class AssetCompiler
         Line("        .faraddr Blob_window_palette");
         Line(Invariant($"        .word {assets.TextSpeed}"));
         Line("AssetStart:");
-        Line(Invariant($"        .word {assets.StartMap.Index}, {assets.StartX}, {assets.StartY}, {(int)assets.StartFacing}"));
+        Line(Invariant($"        .word {assets.StartMap.Index}, {assets.StartX}, {assets.StartY}, {(int)assets.StartFacing}, {CompiledAssets.QuarterPixels(assets.PlayerSpeed)}"));
         if (assets.Audio is { } audio)
         {
             Line("AssetAudio:                     ; sound driver in IPL ROM data blocks");
@@ -633,7 +649,7 @@ public static class AssetCompiler
         Line("AssetMenu:                      ; strips, count, digits, palettes, strips of terms, item names, descriptions");
         Line(Invariant($"        .addr MenuStrips, {menuAssets.Strips.Count}"));
         Line("        .faraddr Blob_menu_digits");
-        Line("        .addr MenuPalettes, MenuTerms, MenuItemNames, MenuItemDescriptions, MenuLayouts, MenuMapNames, MenuNames");
+        Line("        .addr MenuPalettes, MenuTerms, MenuItemNames, MenuItemDescriptions, MenuLayouts, MenuMapNames, MenuNames, MenuCommands");
         Line("MenuStrips:                     ; far address, cells (+ $80: RFLZ-compressed)");
         for (var i = 0; i < menuAssets.Strips.Count; i++)
         {
@@ -663,6 +679,9 @@ public static class AssetCompiler
             var bytes = System.Text.Encoding.Latin1.GetBytes(menuAssets.NameStrips[i].Name);
             Line(Invariant($"MenuName{i}:   .byte {string.Join(", ", bytes.Append((byte)0))}"));
         }
+        Line("MenuCommands:                   ; count, then the main menu's commands (0 items, 1 equipment, 2 status, 3 save, 4 quit)");
+        Line(Invariant($"        .word {menuAssets.Commands.Count}"));
+        Line(Words(menuAssets.Commands.Select(c => (int)c)));
         Line("MenuLayouts:                    ; main, items, equipment, status, shop, save (MenuLayouts.cs)");
         Line("        .addr " + string.Join(", ", Enumerable.Range(0, menuAssets.Layouts.Count).Select(i => Invariant($"MenuLayout{i}"))));
         for (var i = 0; i < menuAssets.Layouts.Count; i++)
@@ -671,9 +690,9 @@ public static class AssetCompiler
             Line("        .byte " + string.Join(", ", menuAssets.Layouts[i].Select(b => b.ToString(CultureInfo.InvariantCulture))));
         }
         var save = assets.Save;
-        Line("AssetSave:                      ; layout hash, data size, copy size (0 = no saving), range count, ranges (SaveLayout.cs)");
+        Line("AssetSave:                      ; layout hash, data size, copy size (0 = no saving), range count, files, ranges (SaveLayout.cs)");
         Line(Invariant($"        .dword ${save?.Hash ?? 0:X8}"));
-        Line(Invariant($"        .word {save?.DataSize ?? 0}, {save?.CopySize ?? 0}, {save?.Ranges.Count ?? 0}"));
+        Line(Invariant($"        .word {save?.DataSize ?? 0}, {save?.CopySize ?? 0}, {save?.Ranges.Count ?? 0}, {save?.Files ?? 1}"));
         foreach (var range in save?.Ranges ?? [])
         {
             Line(Invariant($"        .faraddr {range.Symbol} + {range.Offset}"));
@@ -695,7 +714,7 @@ public static class AssetCompiler
             Line("        .word 0");
             Line("        .faraddr 0, 0");
         }
-        Line(Invariant($"        .word {titleAssets.Song}"));
+        Line(Invariant($"        .word {titleAssets.Song}, {menuAssets.TitleRow}"));
         Line("AssetVmCost:                    ; VmCosts.EngineTable (units of 16 master clocks)");
         var costs = VmCosts.EngineTable();
         Line("        .word " + string.Join(", ", Enumerable.Range(0, costs.Length / 2)

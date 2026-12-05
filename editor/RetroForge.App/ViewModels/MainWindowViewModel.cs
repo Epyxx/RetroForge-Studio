@@ -288,6 +288,71 @@ public sealed class MainWindowViewModel : ViewModelBase
         set => Update(() => _project.TitleScreen.Music = value is null or NoChoice ? null : value);
     }
 
+    public IReadOnlyList<Choice<WindowPosition>> WindowPositions => SettingChoices.Positions;
+
+    /// <summary>Where the title's command window is.</summary>
+    public Choice<WindowPosition>? TitleCommandPosition
+    {
+        get => SettingChoices.Positions.FirstOrDefault(c => c.Value == _project.TitleScreen.CommandPosition);
+        set
+        {
+            if (value is not null && value.Value != _project.TitleScreen.CommandPosition)
+            {
+                Update(() => _project.TitleScreen.CommandPosition = value.Value);
+            }
+        }
+    }
+
+    public IReadOnlyList<Choice<MoveSpeed>> PlayerSpeeds => SettingChoices.Speeds;
+
+    /// <summary>The player's speed at the start of a new game.</summary>
+    public Choice<MoveSpeed>? PlayerSpeed
+    {
+        get => SettingChoices.Speeds.FirstOrDefault(c => c.Value == _project.Player.Speed);
+        set
+        {
+            if (value is not null && value.Value != _project.Player.Speed)
+            {
+                Update(() => _project.Player.Speed = value.Value);
+            }
+        }
+    }
+
+    public decimal SaveFiles
+    {
+        get => _project.Menu.SaveFiles;
+        set => Update(() => _project.Menu.SaveFiles = (int)Math.Clamp(value, MenuSettings.MinSaveFiles, MenuSettings.MaxSaveFiles));
+    }
+
+    /// <summary>Every main menu command: the shown ones in their order, then the hidden ones.</summary>
+    public ObservableCollection<MenuCommandEntry> MenuCommands { get; } = [];
+
+    private void LoadMenuCommands()
+    {
+        MenuCommands.Clear();
+        var shown = _project.Menu.Commands.Where(Enum.IsDefined).Distinct().ToList();
+        foreach (var command in shown.Concat(Enum.GetValues<MainMenuCommand>().Except(shown)))
+        {
+            MenuCommands.Add(new MenuCommandEntry(command, shown.Contains(command), this));
+        }
+    }
+
+    /// <summary>The list changed: the project gets the shown commands in their order.</summary>
+    internal void ApplyMenuCommands() =>
+        Update(() => _project.Menu.Commands = [.. MenuCommands.Where(e => e.Shown).Select(e => e.Command)], nameof(MenuCommands));
+
+    internal void MoveMenuCommand(MenuCommandEntry entry, int delta)
+    {
+        var index = MenuCommands.IndexOf(entry);
+        var target = index + delta;
+        if (index < 0 || target < 0 || target >= MenuCommands.Count)
+        {
+            return;
+        }
+        MenuCommands.Move(index, target);
+        ApplyMenuCommands();
+    }
+
     // --- Derived state -----------------------------------------------------------------
 
     public bool IsDirty => _settingsDirty || _undo.IsDirty;
@@ -570,12 +635,14 @@ public sealed class MainWindowViewModel : ViewModelBase
         Audio = new AudioViewModel(folder, _undo, AppendLog, () => Dialogs,
             _rootDirectory is null ? null : Path.Combine(_rootDirectory, "engine", "spc", "driver.s"));
         Database = new DatabaseViewModel(folder, _undo, AppendLog);
+        LoadMenuCommands();
         foreach (var property in new[]
                  {
                      nameof(Name), nameof(Title), nameof(MakerCode), nameof(GameCode), nameof(Destination),
                      nameof(Version), nameof(MapMode), nameof(FastRom), nameof(RomSize), nameof(SramSize),
                      nameof(Battery), nameof(HasProject), nameof(TitlePictures), nameof(TitlePicture),
-                     nameof(TitleSongs), nameof(TitleMusic), nameof(SkipTitle),
+                     nameof(TitleSongs), nameof(TitleMusic), nameof(SkipTitle), nameof(TitleCommandPosition),
+                     nameof(PlayerSpeed), nameof(SaveFiles),
                  })
         {
             OnPropertyChanged(property);
@@ -660,4 +727,46 @@ public sealed class MainWindowViewModel : ViewModelBase
         _log.AppendLine(line);
         OnPropertyChanged(nameof(BuildLogText));
     }
+}
+
+/// <summary>A main menu command in the game settings: shown or not, moved up or down.</summary>
+public sealed class MenuCommandEntry : ViewModelBase
+{
+    private readonly MainWindowViewModel _owner;
+    private bool _shown;
+
+    public MenuCommandEntry(MainMenuCommand command, bool shown, MainWindowViewModel owner)
+    {
+        Command = command;
+        _shown = shown;
+        _owner = owner;
+        UpCommand = new RelayCommand(() => _owner.MoveMenuCommand(this, -1));
+        DownCommand = new RelayCommand(() => _owner.MoveMenuCommand(this, 1));
+    }
+
+    public MainMenuCommand Command { get; }
+
+    public string Label => Command switch
+    {
+        MainMenuCommand.Items => "Items",
+        MainMenuCommand.Equipment => "Equipment",
+        MainMenuCommand.Status => "Status",
+        MainMenuCommand.Save => "Save",
+        _ => "Quit (to the title)",
+    };
+
+    public bool Shown
+    {
+        get => _shown;
+        set
+        {
+            if (SetField(ref _shown, value))
+            {
+                _owner.ApplyMenuCommands();
+            }
+        }
+    }
+
+    public RelayCommand UpCommand { get; }
+    public RelayCommand DownCommand { get; }
 }

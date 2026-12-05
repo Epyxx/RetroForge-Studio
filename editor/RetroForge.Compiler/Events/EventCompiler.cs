@@ -169,6 +169,15 @@ public static class EventCompiler
         header[offset + EventLayout.PageTrigger] = (byte)page.Trigger;
         header[offset + EventLayout.PagePriority] = (byte)page.Priority;
         header[offset + EventLayout.PageMovement] = (byte)page.Movement;
+        if (!Enum.IsDefined(page.Speed))
+        {
+            context.Error($"speed {(int)page.Speed} does not exist (1-6)");
+        }
+        if (page.Frequency is < EventPage.MinFrequency or > EventPage.MaxFrequency)
+        {
+            context.Error($"frequency {page.Frequency} is not {EventPage.MinFrequency}-{EventPage.MaxFrequency}");
+        }
+        header[offset + EventLayout.PageSpeed] = (byte)(((int)page.Speed & 0x0F) | (Math.Clamp(page.Frequency, 1, 8) << 4));
 
         Put16(header, offset + EventLayout.PageScript, writer.Position);
         writer.Commands(page.Commands, context, "command");
@@ -383,6 +392,7 @@ public static class EventCompiler
                 {
                     var encoded = TextEncoder.Encode(text.Text, context.Font, context.Where + " (text)", context.Errors, context.Codes);
                     Byte(Op.Text);
+                    Byte(WindowPositionCode(text.Position, context));
                     Bytes0(encoded ?? [TextEncoder.End]);
                     break;
                 }
@@ -471,7 +481,7 @@ public static class EventCompiler
                     Byte(Op.Move);
                     Byte(context.EventTarget(move.Target, "move route", allowPlayer: true));
                     var flags = (move.Repeat ? Op.MoveRepeat : 0) | (move.Skippable ? Op.MoveSkippable : 0) |
-                                (move.Wait ? Op.MoveWait : 0);
+                                (move.Wait ? Op.MoveWait : 0) | (SpeedCode(move.Speed, context) << Op.MoveSpeedShift);
                     if (move is { Repeat: true, Wait: true })
                     {
                         context.Error("a repeating move route cannot be waited for");
@@ -593,6 +603,10 @@ public static class EventCompiler
                 case ReturnToTitle:
                     Byte(Op.ToTitle);
                     break;
+                case ChangePlayerSpeed speed:
+                    Byte(Op.PlayerSpeed);
+                    Byte(SpeedCode(speed.Speed, context));
+                    break;
                 case SaveAccess access:
                     Byte(Op.SaveAccess);
                     Byte(access.Allowed ? 1 : 0);
@@ -662,6 +676,7 @@ public static class EventCompiler
             Byte(Op.Choices);
             Byte(count);
             Byte(choices.Cancel < 0 ? Op.NoCancel : choices.Cancel);
+            Byte(WindowPositionCode(choices.Position, context));
             var targets = Enumerable.Range(0, count).Select(_ => Placeholder()).ToList();
             for (var i = 0; i < count; i++)
             {
@@ -802,6 +817,31 @@ public static class EventCompiler
             Word(teleport.X);
             Word(teleport.Y);
             Byte(teleport.Facing is { } facing ? (int)facing : Op.KeepFacing);
+        }
+
+        private static int WindowPositionCode(WindowPosition position, Context context)
+        {
+            if (!Enum.IsDefined(position))
+            {
+                context.Error($"window position {(int)position} does not exist");
+                return 0;
+            }
+            return (int)position;
+        }
+
+        /// <summary>A speed as 1-6, or 0 for null (the target's own speed).</summary>
+        private static int SpeedCode(MoveSpeed? speed, Context context)
+        {
+            if (speed is not { } value)
+            {
+                return 0;
+            }
+            if (!Enum.IsDefined(value))
+            {
+                context.Error($"speed {(int)value} does not exist (1-6)");
+                return 0;
+            }
+            return (int)value;
         }
 
         public void Steps(List<MoveStep> steps, int flags, Context context, string what)

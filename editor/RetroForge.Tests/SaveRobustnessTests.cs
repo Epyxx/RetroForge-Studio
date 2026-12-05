@@ -273,7 +273,7 @@ public sealed class SaveRobustnessTests
         Assert.Contains(lines, l => l.StartsWith("STATE 54 1010 ", StringComparison.Ordinal));   // file 2: cycle 10
         Assert.Contains(lines, l => l.StartsWith("STATE 56 1011 ", StringComparison.Ordinal));   // file 3: cycle 11
         var final = Value(lines, "SRAM");
-        for (var file = 0; file < SaveFormat.Files; file++)
+        for (var file = 0; file < game.Layout.Files; file++)
         {
             Assert.Equal(Hex(CopyOf(game, final, file, 0)), Hex(CopyOf(game, final, file, 1)));
             Assert.True(SaveFormat.IsValid(CopyOf(game, final, file, 0), game.Layout));
@@ -300,7 +300,7 @@ public sealed class SaveRobustnessTests
         Assert.True(run.ExitCode == 0, run.Output);
         var sram = Value(Lines(run.Output), "SRAM");
         var saved = 0;
-        for (var file = 0; file < SaveFormat.Files; file++)
+        for (var file = 0; file < layout.Files; file++)
         {
             for (var copy = 0; copy < 2; copy++)
             {

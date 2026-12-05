@@ -110,7 +110,7 @@
           </Grid>
 
           <TextBlock Classes="section" Text="Behaviour" />
-          <Grid ColumnDefinitions="76,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="6">
+          <Grid ColumnDefinitions="76,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
             <TextBlock Classes="label" Grid.Row="0" Text="Trigger" />
             <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Stretch"
                       ItemsSource="{Binding TriggerChoices}" SelectedItem="{Binding Trigger}" />
@@ -123,6 +123,14 @@
               <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding MovementChoices}" SelectedItem="{Binding Movement}" />
             </DockPanel>
             <TextBlock Grid.Row="3" Grid.Column="1" Classes="hint" Text="{Binding RouteText}" />
+            <TextBlock Classes="label" Grid.Row="4" Text="Speed" />
+            <ComboBox Grid.Row="4" Grid.Column="1" HorizontalAlignment="Stretch"
+                      ItemsSource="{Binding SpeedChoices}" SelectedItem="{Binding Speed}"
+                      ToolTip.Tip="Speed of the random movement and the route; move routes can have a speed of their own" />
+            <TextBlock Classes="label" Grid.Row="5" Text="Frequency" />
+            <ComboBox Grid.Row="5" Grid.Column="1" HorizontalAlignment="Stretch" IsEnabled="{Binding IsRandom}"
+                      ItemsSource="{Binding FrequencyChoices}" SelectedItem="{Binding Frequency}"
+                      ToolTip.Tip="How often random movement takes a step" />
           </Grid>
         </StackPanel>
       </ScrollViewer>

@@ -181,7 +181,7 @@ public sealed partial class SaveTests
             (labels[values["TERM_LEVEL"]], labels[values["TERM_FILE"]], labels[values["TERM_EMPTY"]], labels[values["TERM_SAVE_WHICH"]], labels[values["TERM_SAVED"]]));
         var expected = new Dictionary<string, int>
         {
-            ["FILES"] = SaveFormat.Files, ["SV_HASH"] = SaveFormat.HashOffset, ["SV_SEQUENCE"] = SaveFormat.SequenceOffset,
+            ["FILES"] = SaveFormat.MaxFiles, ["SV_HASH"] = SaveFormat.HashOffset, ["SV_SEQUENCE"] = SaveFormat.SequenceOffset,
             ["SV_LENGTH"] = SaveFormat.LengthOffset, ["SV_NAME"] = SaveFormat.NameOffset, ["SV_LEVEL"] = SaveFormat.LevelOffset,
             ["SV_MAP"] = SaveFormat.MapOffset, ["SV_TIME"] = SaveFormat.TimeOffset, ["SV_DATA"] = SaveFormat.HeaderSize,
             ["CORE_SIZE"] = SaveFormat.CoreSize, ["BUF_SIZE"] = SaveFormat.MaxCopySize, ["LAYOUT_SAVE"] = 5,
@@ -268,12 +268,14 @@ public sealed partial class SaveTests
         byte[] Hex(string key) => Convert.FromHexString(lines.Single(l => l.StartsWith(key + " ", StringComparison.Ordinal))[(key.Length + 1)..]);
         var saved = layout.Ranges.Select((_, i) => Hex(FormattableString.Invariant($"RANGE {i + 1}"))).ToList();
 
-        // the copies: the core block (start position), the ranges, a summary of the leader
+        // the copies: the core block (start position; the facing with the player's speed in the high byte),
+        // the ranges, a summary of the leader
         var data = new List<byte>();
-        foreach (var value in new[] { assets.StartMap.Index, assets.StartX, assets.StartY, (int)assets.StartFacing })
+        foreach (var value in new[] { assets.StartMap.Index, assets.StartX, assets.StartY })
         {
             data.AddRange([(byte)value, (byte)(value >> 8)]);
         }
+        data.AddRange([(byte)assets.StartFacing, (byte)CompiledAssets.QuarterPixels(assets.PlayerSpeed)]);
         saved.ForEach(data.AddRange);
         byte[] Range(string symbol) => saved[layout.Ranges.ToList().FindIndex(r => r.Symbol == symbol)];
         var actor = (Range("game_party")[0] - 1) * SaveLayout.ActorStateSize;

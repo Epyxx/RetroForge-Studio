@@ -89,8 +89,11 @@ internal static class UiScreenshots
         eventWindow.Close();
 
         main.FindControl<TabControl>("MainTabs")!.SelectedIndex = 1;
+        var gameHeight = main.Height;
+        main.Height = 1560;                             // the whole settings page
         await Task.Delay(500);
         Save(main, folder, "game_settings");
+        main.Height = gameHeight;
         main.FindControl<TabControl>("MainTabs")!.SelectedIndex = 2;
         audio.SettingsCommand.Execute(null);
         await Task.Delay(1500);                         // the ARAM map comes from a background build
@@ -262,7 +265,7 @@ internal static class UiScreenshots
 
     private static IEnumerable<EventCommand> SampleCommands(EventEditorContext context) =>
     [
-        new ShowText { Text = "Welcome to the castle!\nThe king expects you in the great hall.\f[page 2] Follow the red carpet." },
+        new ShowText { Text = "Welcome to the castle!\nThe king expects you in the great hall.\f[page 2] Follow the red carpet.", Position = WindowPosition.Top },
         SampleScript()[2],
         new IfCommand { Condition = new VariableCondition { Id = 1, Compare = Comparison.GreaterOrEqual, Operand = new Operand { Value = 100 } } },
         new WaitCommand { Frames = 90 },
@@ -270,7 +273,8 @@ internal static class UiScreenshots
         new SetVariable { Id = 1, Operation = VariableOperation.Add, Operand = new Operand { Kind = OperandKind.Random, Value = 1, Max = 6 } },
         new SetSelfSwitch { Name = "B" },
         new Teleport { Map = context.MapKey, X = 10, Y = 8, Facing = Facing.Up },
-        new MoveRoute { Target = EventTarget.Player, Steps = [MoveStep.Up, MoveStep.Up, MoveStep.TurnLeft], Skippable = true },
+        new MoveRoute { Target = EventTarget.Player, Steps = [MoveStep.Up, MoveStep.Up, MoveStep.TurnLeft], Skippable = true, Speed = MoveSpeed.Fast },
+        new ChangePlayerSpeed { Speed = MoveSpeed.Fast },
         new SetEventPosition { X = 4, Y = 6 },
         new FadeScreen(),
         new PlayMusic { Song = context.Folder.Songs.Keys.FirstOrDefault() },

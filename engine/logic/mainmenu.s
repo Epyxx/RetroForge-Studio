@@ -55,8 +55,8 @@ TERM_REMOVE     = 17
 ; main screen
 COMMAND_X       = 2
 COMMAND_Y       = 1
-COMMANDS        = 5
 COMMAND_W       = 7                     ; highlight from COMMAND_X - 1
+; command ids (the order of the rows comes from the game settings: MENU_COMMANDS)
 CMD_ITEMS       = 0
 CMD_EQUIP       = 1
 CMD_STATUS      = 2
@@ -190,6 +190,7 @@ Actions:        .addr ItemsCommand, EquipCommand, StatusCommand, SaveCommand, Qu
         bra @frame
 @confirm:
         lda ls_cursor
+        jsr CommandId
         asl a
         tax
         jsr (Actions, x)
@@ -214,7 +215,8 @@ Actions:        .addr ItemsCommand, EquipCommand, StatusCommand, SaveCommand, Qu
         sta ls_y
         lda #COMMAND_W
         sta ls_w
-        lda #COMMANDS
+        ldx AssetMenu + MENU_COMMANDS   ; count
+        lda a:0, x
         sta ls_rows
         sta ls_count
         lda #2
@@ -227,8 +229,28 @@ Actions:        .addr ItemsCommand, EquipCommand, StatusCommand, SaveCommand, Qu
         rts
 .endproc
 
-; Palette of command A: saving needs SRAM and may be forbidden.
+; Command id of row A (MENU_COMMANDS). Clobbers X. AXY16.
+.proc CommandId
+        .a16
+        .i16
+        asl a
+        clc
+        adc AssetMenu + MENU_COMMANDS
+        tax
+        lda a:2, x
+        rts
+.endproc
+
+; Palette of the command in row A.
 .proc CommandPalette
+        .a16
+        .i16
+        jsr CommandId
+        ; fall through
+.endproc
+
+; Palette of command id A: saving needs SRAM and may be forbidden.
+.proc IdPalette
         .a16
         .i16
         cmp #CMD_SAVE
@@ -292,7 +314,7 @@ Actions:        .addr ItemsCommand, EquipCommand, StatusCommand, SaveCommand, Qu
         .a16
         .i16
         lda #CMD_SAVE
-        jsr CommandPalette
+        jsr IdPalette
         cmp #PAL_WINDOW
         beq :+
         jmp Buzzer
@@ -331,8 +353,7 @@ Actions:        .addr ItemsCommand, EquipCommand, StatusCommand, SaveCommand, Qu
         jsr Menu_ClearCanvas
         lda #LAYOUT_MAIN
         jsr DrawLayout
-        lda #CMD_SAVE                   ; commands in their palettes
-        sta mm_i
+        stz mm_i                        ; commands in their palettes
 :       lda mm_i
         jsr CommandPalette
         sta mn_pal
@@ -349,8 +370,9 @@ Actions:        .addr ItemsCommand, EquipCommand, StatusCommand, SaveCommand, Qu
         sta mn_h
         jsr Menu_Palette
         inc mm_i
+        ldx AssetMenu + MENU_COMMANDS
         lda mm_i
-        cmp #COMMANDS
+        cmp a:0, x
         bne :-
         lda f:game_gold
         sta mn_value

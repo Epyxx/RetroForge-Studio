@@ -83,8 +83,18 @@ public static class MenuLayouts
     public const int FileMapCells = 12, FileTimeRight = 28;
 
     // --- title screen (over the picture on BG1) ---
+    /// <summary>The title's command window at the bottom (the default position).</summary>
     public static readonly CellRect TitleCommands = new(10, 19, 12, 6);
     public const int TitleCommandX = 12, TitleCommandY = 20, TitleHighlightW = 10, TitleCommandCells = 8;
+
+    /// <summary>The title's command window at a position (bottom, middle or top of the screen).</summary>
+    public static CellRect TitleWindow(WindowPosition position) => TitleCommands with
+    {
+        Y = position switch { WindowPosition.Middle => 11, WindowPosition.Top => 3, _ => TitleCommands.Y },
+    };
+
+    /// <summary>Row of the first title command (New game) for a window position.</summary>
+    public static int TitleCommandRow(WindowPosition position) => TitleWindow(position).Y + TitleCommandY - TitleCommands.Y;
 
     // --- quit (main menu): to the title or back ---
     public static readonly CellRect QuitWindow = new(9, 11, 14, 6);
@@ -96,8 +106,32 @@ public static class MenuLayouts
     /// <summary>The four parameters menus show (Max HP and Max MP appear as HP and MP).</summary>
     public static readonly Parameter[] ShownParameters = [Parameter.Attack, Parameter.Defense, Parameter.Mind, Parameter.Agility];
 
-    /// <summary>The terms of the command window, in order.</summary>
-    public static IReadOnlyList<string> CommandTerms(Terms t) => [t.Items, t.Equip, t.Status, t.Save, t.Quit];
+    /// <summary>The term of a main menu command.</summary>
+    public static string CommandTerm(Terms t, MainMenuCommand command) => command switch
+    {
+        MainMenuCommand.Items => t.Items,
+        MainMenuCommand.Equipment => t.Equip,
+        MainMenuCommand.Status => t.Status,
+        MainMenuCommand.Save => t.Save,
+        _ => t.Quit,
+    };
+
+    /// <summary>Checks the main menu's commands: at least one, each at most once.</summary>
+    public static void ValidateCommands(IReadOnlyList<MainMenuCommand> commands, ICollection<string> errors)
+    {
+        if (commands.Count == 0)
+        {
+            errors.Add("Game settings, main menu: the main menu needs at least one command.");
+        }
+        foreach (var command in commands.Where(c => !Enum.IsDefined(c)).Distinct())
+        {
+            errors.Add(FormattableString.Invariant($"Game settings, main menu: command {(int)command} does not exist."));
+        }
+        foreach (var command in commands.Where(Enum.IsDefined).GroupBy(c => c).Where(g => g.Count() > 1).Select(g => g.Key))
+        {
+            errors.Add($"Game settings, main menu: the command \"{command}\" is in the list more than once.");
+        }
+    }
 
     // --- layout scripts (Menu_Draw) ---
 
@@ -105,10 +139,9 @@ public static class MenuLayouts
     {
         var s = new ScriptBuilder(menu);
         s.Window(Commands);
-        var commands = CommandTerms(terms);
-        for (var i = 0; i < commands.Count; i++)
+        for (var i = 0; i < menu.Commands.Count; i++)
         {
-            s.Strip(commands[i], CommandX, CommandY + 2 * i);
+            s.Strip(CommandTerm(terms, menu.Commands[i]), CommandX, CommandY + 2 * i);
         }
         s.Window(Gold);
         s.Strip(terms.Currency, CurrencyX, CurrencyY);
@@ -187,9 +220,9 @@ public static class MenuLayouts
     public static byte[] TitleScript(CompiledMenu menu, Terms terms)
     {
         var s = new ScriptBuilder(menu);
-        s.Window(TitleCommands);
-        s.Strip(terms.NewGame, TitleCommandX, TitleCommandY);
-        s.Strip(terms.Continue, TitleCommandX, TitleCommandY + 2);
+        s.Window(TitleWindow(menu.TitlePosition));
+        s.Strip(terms.NewGame, TitleCommandX, menu.TitleRow);
+        s.Strip(terms.Continue, TitleCommandX, menu.TitleRow + 2);
         return s.End();
     }
 
@@ -236,6 +269,11 @@ public static class MenuLayouts
                 errors.Add(FormattableString.Invariant(
                     $"{what}: \"{text}\" is {menu.Strips[index].Cells} cells ({menu.Strips[index].Cells * 8} pixels) wide; the menu has room for {cells} cells ({cells * 8} pixels)."));
             }
+        }
+        ValidateCommands(folder.Project.Menu.Commands, errors);
+        if (!Enum.IsDefined(folder.Project.TitleScreen.CommandPosition))
+        {
+            errors.Add(FormattableString.Invariant($"Game settings, title screen: window position {(int)folder.Project.TitleScreen.CommandPosition} does not exist."));
         }
         var t = db.Terms;
         foreach (var (label, text) in new[] { ("Items command", t.Items), ("Equipment command", t.Equip), ("Status command", t.Status), ("Save command", t.Save), ("Quit command", t.Quit) })

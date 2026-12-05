@@ -24,7 +24,7 @@
 .import Map_Init, Map_Load, Map_FillWindow, Camera_Update
 .import Player_Init, Player_Place, Player_Update
 .import Chars_Load, Chars_Update, Chars_Draw
-.importzp pl_x, pl_y, map_index
+.importzp pl_x, pl_y, pl_speed, map_index
 .import Text_Init, Text_Show, Text_Update
 .import Sound_Init, Sound_Update, Sound_MapMusic
 .import Menu_Yield
@@ -84,6 +84,8 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         jsr Map_Init
         jsr Events_Init
         jsr Party_NewGame               ; party, items and gold of a new game
+        lda AssetStart + START_SPEED    ; the player's speed of a new game (a loaded file sets its own)
+        sta pl_speed
         jsr Save_Init                   ; play time 0
 
         ; --- player graphics ---

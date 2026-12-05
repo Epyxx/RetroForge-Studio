@@ -196,6 +196,13 @@ public sealed class MenuList(MenuCanvas canvas, int x, int y, int width, int row
     /// <summary>Sets the first visible item (before <see cref="Draw"/>).</summary>
     public void SetTop(int top) => Top = top;
 
+    /// <summary>Puts the cursor on an item before <see cref="Draw"/>; the list scrolls as little as needed to show it.</summary>
+    public void Select(int cursor)
+    {
+        Cursor = cursor;
+        Top = Math.Max(0, cursor - rows + 1);
+    }
+
     private int Palette(int index) => index < count && rowPalette is not null ? rowPalette(index) : MenuCanvas.WindowPalette;
 
     private void Paint(int index, int palette) =>

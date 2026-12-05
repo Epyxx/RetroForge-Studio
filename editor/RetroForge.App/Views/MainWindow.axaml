@@ -258,7 +258,7 @@
               </Grid>
 
               <TextBlock Classes="section" Text="Title screen" />
-              <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="6">
+              <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
                 <TextBlock Classes="label" Grid.Row="0" Text="Picture" />
                 <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Stretch"
                           ItemsSource="{Binding TitlePictures}" SelectedItem="{Binding TitlePicture}" />
@@ -267,8 +267,45 @@
                           ItemsSource="{Binding TitleSongs}" SelectedItem="{Binding TitleMusic}" />
                 <TextBlock Classes="hint" Grid.Row="2" Grid.Column="1" TextWrapping="Wrap"
                            Text="256×224 pixels, at most 512 different 8×8 tiles and 7 palettes of 15 colors. The commands (New game, Continue) are terms of the database." />
-                <CheckBox Grid.Row="3" Grid.Column="1" IsChecked="{Binding SkipTitle}"
+                <TextBlock Classes="label" Grid.Row="3" Text="Command window" />
+                <ComboBox Grid.Row="3" Grid.Column="1" HorizontalAlignment="Stretch"
+                          ItemsSource="{Binding WindowPositions}" SelectedItem="{Binding TitleCommandPosition}" />
+                <CheckBox Grid.Row="4" Grid.Column="1" IsChecked="{Binding SkipTitle}"
                           Content="Skip the title screen (start a new game at once, for testing)" />
+              </Grid>
+
+              <TextBlock Classes="section" Text="Player" />
+              <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto" RowSpacing="6">
+                <TextBlock Classes="label" Grid.Row="0" Text="Speed" />
+                <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Stretch"
+                          ItemsSource="{Binding PlayerSpeeds}" SelectedItem="{Binding PlayerSpeed}" />
+                <TextBlock Classes="hint" Grid.Row="1" Grid.Column="1" TextWrapping="Wrap"
+                           Text="The speed of a new game; the event command Change player speed changes it, and saves keep it. A step is always one cell (16 pixels)." />
+              </Grid>
+
+              <TextBlock Classes="section" Text="Main menu and saves" />
+              <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="6">
+                <TextBlock Classes="label" Grid.Row="0" Text="Commands" VerticalAlignment="Top" Margin="0,6,0,0" />
+                <ItemsControl Grid.Row="0" Grid.Column="1" ItemsSource="{Binding MenuCommands}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:MenuCommandEntry">
+                      <DockPanel Margin="0,0,0,2">
+                        <Button DockPanel.Dock="Right" Content="↓" Command="{Binding DownCommand}" Margin="4,0,0,0"
+                                ToolTip.Tip="Move the command down" />
+                        <Button DockPanel.Dock="Right" Content="↑" Command="{Binding UpCommand}" Margin="4,0,0,0"
+                                ToolTip.Tip="Move the command up" />
+                        <CheckBox IsChecked="{Binding Shown}" Content="{Binding Label}" />
+                      </DockPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Classes="hint" Grid.Row="1" Grid.Column="1" TextWrapping="Wrap"
+                           Text="The main menu (X on the map) shows the ticked commands from top to bottom; it needs at least one. Their texts are terms of the database." />
+                <TextBlock Classes="label" Grid.Row="2" Text="Save files" />
+                <NumericUpDown Grid.Row="2" Grid.Column="1" Minimum="1" Maximum="8" Increment="1"
+                               FormatString="0" Value="{Binding SaveFiles}" />
+                <TextBlock Classes="hint" Grid.Row="3" Grid.Column="1" TextWrapping="Wrap"
+                           Text="Each file is kept twice in SRAM; the save screen shows three files at a time and scrolls." />
               </Grid>
 
               <TextBlock Classes="section" Text="Cartridge" />

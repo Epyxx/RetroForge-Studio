@@ -1090,6 +1090,8 @@ public sealed partial class EngineBuildTests
                                     new MenuAccess { Allowed = true },
                                     new SaveAccess { Allowed = false },
                                     new SaveAccess { Allowed = true },
+                                    new ChangePlayerSpeed { Speed = MoveSpeed.Fastest },
+                                    new ChangePlayerSpeed { Speed = MoveSpeed.Normal },
                                     If(new GoldCondition { Amount = 100 }),
                                     If(new GoldCondition { AtLeast = false, Amount = 100 }),
                                     If(new ItemCondition { Item = 1 }),

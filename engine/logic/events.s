@@ -39,10 +39,12 @@
 
 .importzp map_info, map_index, pl_x, pl_y, pl_facing, mt_mx, mt_my
 .importzp req_map, req_x, req_y, req_facing, text_state, text_choice
-.import Text_Show, Text_Choices
+.import Text_Show, Text_Choices, text_position
 .import Sound_PlaySong, Sound_FadeSong, Sound_PlaySfx
 .import shadow_inidisp
 .import Chars_PageChanged, Chars_SetRoute, Chars_RouteActive, Chars_AnyRoute, Chars_FacePlayer
+.import Chars_SpeedQuarters
+.importzp pl_speed
 .import Party_Gold, Party_Items, Party_Join, Party_Leave, Party_InParty
 .import Party_ChangeExp, Party_ChangeLevel, Party_ChangeHp, Party_ChangeMp, Party_Recover
 .import Party_Equip, Party_SetName
@@ -86,6 +88,7 @@ ST_SHOP         = 18                    ; wait until the shop is left
 ST_SAVE         = 20                    ; wait until the save screen is left
 CHAR_PLAYER     = MAX_EVENTS * 2        ; the player in chars.s route arrays
 MOVE_WAIT       = 4
+CHOICE_TARGETS  = 4                     ; opcode, count, cancel, position
 
 EVF_ERASED      = 1
 
@@ -179,6 +182,7 @@ OpTable:        .addr OpEnd, OpText, OpChoices, OpJump, OpJumpIfNot, OpWait, OpS
                 .addr OpErase, OpFade, OpPlayMusic, OpFadeMusic, OpPlaySound
                 .addr OpGold, OpItems, OpParty, OpExp, OpLevel, OpHp, OpMp, OpRecover, OpEquip, OpName
                 .addr OpMenuAccess, OpShop, OpSaveMenu, OpSaveAccess, OpGameOver, OpToTitle
+                .addr OpPlayerSpeed
 OP_LIMIT        = * - OpTable
 StateTable:     .addr FadeStep, Execute, WaitFrames, WaitText, WaitChoice, WaitMap, FadeStep
                 .addr WaitRoute, WaitRoutes, WaitShop, WaitSave         ; (ST_FREE: FadeStep as before)
@@ -930,16 +934,23 @@ next_context:
         rts
 .endproc
 
+; position8, then the message ($00-terminated).
 .proc OpText
         .a16
         .i16
+        ldy #1
+        lda [CTX_PC], y
+        and #$00FF
+        sta a:text_position
         A8
         lda CTX_PC + 2
         sta a:core_arg_bank
         A16
         ldx CTX_PC
         inx
+        inx
         CALL_CORE Text_Show
+        inc CTX_PC                      ; (the position)
         jsr SkipString
         lda #ST_TEXT
         sta CTX_STATE
@@ -964,16 +975,21 @@ next_context:
         rts
 .endproc
 
+; count8, cancel8, position8, count × target16, the options' texts.
 .proc OpChoices
         .a16
         .i16
+        ldy #3
+        lda [CTX_PC], y
+        and #$00FF
+        sta a:text_position
         ldy #1
         lda [CTX_PC], y                 ; count (low), cancel (high)
         sta CTX_T0
         and #$00FF
         asl a
         clc
-        adc #3
+        adc #CHOICE_TARGETS
         adc CTX_PC
         tax                             ; first option text
         A8
@@ -1001,7 +1017,7 @@ next_context:
         lda a:text_choice
         asl a
         clc
-        adc #3
+        adc #CHOICE_TARGETS
         tay
         lda [CTX_PC], y
         clc
@@ -1679,6 +1695,19 @@ VarOps:         .addr VarSet, VarAdd, VarSub, VarMul, VarDiv, VarMod
         adc #2
         adc CTX_PC
         sta CTX_PC
+        jmp Next
+.endproc
+
+; speed8 (1-6): the player's own speed.
+.proc OpPlayerSpeed
+        .a16
+        .i16
+        ldy #1
+        lda [CTX_PC], y
+        and #$00FF
+        jsr Chars_SpeedQuarters
+        sta a:pl_speed
+        ADVANCE 2
         jmp Next
 .endproc
 

@@ -453,10 +453,31 @@ public sealed class EventPageViewModel : ViewModelBase
                 _page.Movement = value.Value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(RouteText));
+                OnPropertyChanged(nameof(IsRandom));
                 EditRouteCommand.RaiseCanExecuteChanged();
             }
         }
     }
+
+    public IReadOnlyList<Choice<MoveSpeed>> SpeedChoices => SettingChoices.Speeds;
+    public IReadOnlyList<Choice<int>> FrequencyChoices => SettingChoices.Frequencies;
+
+    /// <summary>Speed of the page's random movement and route.</summary>
+    public Choice<MoveSpeed>? Speed
+    {
+        get => SettingChoices.Speeds.FirstOrDefault(c => c.Value == _page.Speed);
+        set => _page.Speed = value?.Value ?? _page.Speed;
+    }
+
+    /// <summary>How often random movement takes a step.</summary>
+    public Choice<int>? Frequency
+    {
+        get => SettingChoices.Frequencies.FirstOrDefault(c => c.Value == _page.Frequency);
+        set => _page.Frequency = value?.Value ?? _page.Frequency;
+    }
+
+    /// <summary>The frequency applies to random movement only.</summary>
+    public bool IsRandom => _page.Movement == EventMovement.Random;
 
     public RelayCommand EditRouteCommand { get; }
 

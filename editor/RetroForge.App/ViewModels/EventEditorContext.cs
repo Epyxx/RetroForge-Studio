@@ -20,6 +20,44 @@ public sealed record Choice<T>(T Value, string Label)
     public override string ToString() => Label;
 }
 
+/// <summary>The labels of speeds, frequencies and window positions in the editor.</summary>
+public static class SettingChoices
+{
+    public static IReadOnlyList<Choice<MoveSpeed>> Speeds { get; } =
+    [
+        new(MoveSpeed.Slowest, "1: Slowest (1/4 pixel per frame)"),
+        new(MoveSpeed.Slower, "2: Slower (1/2 pixel per frame)"),
+        new(MoveSpeed.Slow, "3: Slow (1 pixel per frame)"),
+        new(MoveSpeed.Normal, "4: Normal (2 pixels per frame)"),
+        new(MoveSpeed.Fast, "5: Fast (4 pixels per frame)"),
+        new(MoveSpeed.Fastest, "6: Fastest (8 pixels per frame)"),
+    ];
+
+    /// <summary>Speeds for a move route: its target's own speed or one of the six.</summary>
+    public static IReadOnlyList<Choice<MoveSpeed?>> RouteSpeeds { get; } =
+        [new(null, "The target's own speed"), .. Speeds.Select(s => new Choice<MoveSpeed?>(s.Value, s.Label))];
+
+    public static IReadOnlyList<Choice<int>> Frequencies { get; } =
+    [
+        new(1, "1: Rarely (a step about every 256 frames)"),
+        new(2, "2: A step about every 128 frames"),
+        new(3, "3: A step about every 64 frames"),
+        new(4, "4: A step about every 32 frames"),
+        new(5, "5: A step about every 16 frames"),
+        new(6, "6: A step about every 8 frames"),
+        new(7, "7: A step about every 4 frames"),
+        new(8, "8: Always (no pause)"),
+    ];
+
+    public static IReadOnlyList<Choice<WindowPosition>> Positions { get; } =
+    [
+        new(WindowPosition.Bottom, "Bottom"),
+        new(WindowPosition.Middle, "Middle"),
+        new(WindowPosition.Top, "Top"),
+    ];
+
+}
+
 /// <summary>
 /// What the event dialog and the command dialogs need to know about the project: names,
 /// maps, events of the current map, charsets and the message font.
@@ -259,6 +297,7 @@ public enum CommandKind
     SaveAccess,
     GameOver,
     ToTitle,
+    PlayerSpeed,
 }
 
 public sealed record CommandEntry(CommandKind Kind, string Label, string Description);
@@ -299,6 +338,7 @@ public static partial class CommandCatalog
         [
             new(CommandKind.Teleport, "Teleport", "Move the player to a map position"),
             new(CommandKind.Move, "Move route", "Let the player or an event walk"),
+            new(CommandKind.PlayerSpeed, "Change player speed", "How fast the player walks from now on"),
             new(CommandKind.WaitMoves, "Wait for all moves", "Until every move route is done"),
             new(CommandKind.EventPosition, "Set event position", "Place an event on another cell"),
             new(CommandKind.Erase, "Erase event", "Remove this event until the map is loaded again"),
@@ -375,6 +415,7 @@ public static partial class CommandCatalog
             CommandKind.SaveAccess => new SaveAccess { Allowed = false },
             CommandKind.GameOver => new GameOver(),
             CommandKind.ToTitle => new ReturnToTitle(),
+            CommandKind.PlayerSpeed => new ChangePlayerSpeed { Speed = MoveSpeed.Fast },
             CommandKind.Name => new ChangeName { Name = context.Folder.Database.Actor(1)?.Name ?? string.Empty },
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };

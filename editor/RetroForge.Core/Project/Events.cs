@@ -63,6 +63,17 @@ public sealed class EventPage
     public EventPriority Priority { get; set; } = EventPriority.Same;
     public EventMovement Movement { get; set; } = EventMovement.Fixed;
 
+    /// <summary>Speed of the page's own movement (random and route).</summary>
+    public MoveSpeed Speed { get; set; } = MoveSpeed.Normal;
+
+    /// <summary>
+    /// How often random movement takes a step, 1 (rarely) to 8 (without a pause): the pause after
+    /// a step is about 2^(9 - frequency) frames (3: about 64 frames).
+    /// </summary>
+    public int Frequency { get; set; } = DefaultFrequency;
+
+    public const int MinFrequency = 1, MaxFrequency = 8, DefaultFrequency = 3;
+
     /// <summary>Steps repeated when <see cref="Movement"/> is Route.</summary>
     public List<MoveStep>? Route { get; set; }
 
@@ -80,6 +91,34 @@ public sealed class EventConditions
     public int VariableAtLeast { get; set; }
     /// <summary>Self switch "A"-"D" that must be on.</summary>
     public string? SelfSwitch { get; set; }
+}
+
+/// <summary>
+/// Movement speed in six steps like RPG Maker 2000: an eighth of the normal speed to four times
+/// it. Normal is 2 pixels per frame (8 frames per cell); every speed ends a step on a cell.
+/// </summary>
+public enum MoveSpeed
+{
+    /// <summary>1/4 pixel per frame (64 frames per cell).</summary>
+    Slowest = 1,
+    /// <summary>1/2 pixel per frame (32 frames per cell).</summary>
+    Slower = 2,
+    /// <summary>1 pixel per frame (16 frames per cell).</summary>
+    Slow = 3,
+    /// <summary>2 pixels per frame (8 frames per cell).</summary>
+    Normal = 4,
+    /// <summary>4 pixels per frame (4 frames per cell).</summary>
+    Fast = 5,
+    /// <summary>8 pixels per frame (2 frames per cell).</summary>
+    Fastest = 6,
+}
+
+/// <summary>Where a window opens on the screen.</summary>
+public enum WindowPosition
+{
+    Bottom,
+    Middle,
+    Top,
 }
 
 public enum MoveStep
@@ -137,6 +176,7 @@ public enum MoveStep
 [JsonDerivedType(typeof(SaveAccess), "saveAccess")]
 [JsonDerivedType(typeof(GameOver), "gameOver")]
 [JsonDerivedType(typeof(ReturnToTitle), "toTitle")]
+[JsonDerivedType(typeof(ChangePlayerSpeed), "playerSpeed")]
 [JsonDerivedType(typeof(Comment), "comment")]
 public abstract class EventCommand;
 
@@ -144,6 +184,7 @@ public abstract class EventCommand;
 public sealed class ShowText : EventCommand
 {
     public string Text { get; set; } = string.Empty;
+    public WindowPosition Position { get; set; } = WindowPosition.Bottom;
 }
 
 /// <summary>Let the player pick one of 2-4 options; each runs its own commands.</summary>
@@ -153,6 +194,7 @@ public sealed class ShowChoices : EventCommand
     public List<ChoiceOption> Options { get; set; } = [];
     /// <summary>Option chosen with B, or -1 if B does nothing.</summary>
     public int Cancel { get; set; } = -1;
+    public WindowPosition Position { get; set; } = WindowPosition.Bottom;
 }
 
 public sealed class ChoiceOption
@@ -277,6 +319,8 @@ public sealed class MoveRoute : EventCommand
     public bool Skippable { get; set; }
     /// <summary>The event waits until the route is done.</summary>
     public bool Wait { get; set; } = true;
+    /// <summary>Speed of the route's steps; null: the target's own speed.</summary>
+    public MoveSpeed? Speed { get; set; }
 }
 
 public sealed class WaitForMoves : EventCommand;
@@ -475,6 +519,12 @@ public sealed class GameOver : EventCommand;
 
 /// <summary>Back to the title screen (the game restarts; what was not saved is lost).</summary>
 public sealed class ReturnToTitle : EventCommand;
+
+/// <summary>The player's own speed from now on (saved with the game).</summary>
+public sealed class ChangePlayerSpeed : EventCommand
+{
+    public MoveSpeed Speed { get; set; } = MoveSpeed.Normal;
+}
 
 /// <summary>The command lists inside commands (branches, loop bodies, options).</summary>
 public static class CommandBlocks

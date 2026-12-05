@@ -56,7 +56,7 @@ public sealed class MenuScreens
     {
         Canvas.Reset();
         Canvas.Run(_menu.Layouts[0]);
-        for (var i = 3; i < 5; i++)
+        for (var i = 0; i < _menu.Commands.Count; i++)
         {
             Canvas.Palette(L.CommandX - 1, L.CommandY + 2 * i, L.CommandCells, 2, CommandPalette(i));
         }
@@ -64,11 +64,13 @@ public sealed class MenuScreens
         DrawParty();
     }
 
-    private int CommandPalette(int command) => command != 3 || _canSave ? Window : Disabled;
+    /// <summary>Palette of the command in row <paramref name="row"/>: saving needs SRAM and may be forbidden.</summary>
+    private int CommandPalette(int row) => _menu.Commands[row] != MainMenuCommand.Save || _canSave ? Window : Disabled;
 
     private void CommandList(int cursor)
     {
-        _commands = new MenuList(Canvas, L.CommandX, L.CommandY, L.CommandCells, 5, 5, (_, _, _) => { }, 2, CommandPalette) { Cursor = cursor };
+        var count = _menu.Commands.Count;
+        _commands = new MenuList(Canvas, L.CommandX, L.CommandY, L.CommandCells, count, count, (_, _, _) => { }, 2, CommandPalette) { Cursor = cursor };
         _commands.ShowCursor();
     }
 

@@ -24,10 +24,13 @@ down to 65816 assembly at any time.
 > with its own music and sound effects that a headless Mesen 2 test plays through at 60 fps. In
 > the game, X opens the main menu: items (medicine on one member or the whole party), equipment
 > with a parameter preview and a status page; shops sell and buy items, inns let the party
-> rest, and the game saves to battery-backed SRAM (three files, each kept in two copies, so a
+> rest, and the game saves to battery-backed SRAM (1-8 files, each kept in two copies, so a
 > save survives a power loss at any byte). The game starts at a title screen (picture and music
 > from the game settings) with New game and Continue; game over, Quit and the soft reset lead
-> back to it. Battles follow in the next phase.
+> back to it. The game settings choose the main menu's commands and their order, where the
+> title's window is and the player's speed; messages and choices open at the top, in the middle
+> or at the bottom, and characters walk at six speeds (1/4 to 8 pixels per frame) with a
+> frequency for random movement. Battles follow in the next phase.
 
 ## Getting started (developers)
 

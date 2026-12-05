@@ -29,13 +29,13 @@ public static class VmCosts
     public const int BudgetClocks = BudgetUnits * ClocksPerUnit;
 
     // Offsets of the extra charges in the engine table (after the opcodes, see assets.inc).
-    public const int ExtraMultiplyOffset = 0x44;
-    public const int ExtraDivideOffset = 0x46;
-    public const int ExtraRandomOffset = 0x48;
-    public const int ExtraLevelOffset = 0x4A;
+    public const int ExtraMultiplyOffset = 0x46;
+    public const int ExtraDivideOffset = 0x48;
+    public const int ExtraRandomOffset = 0x4A;
+    public const int ExtraLevelOffset = 0x4C;
     /// <summary>Extra for a command on the whole party: a word each for EXP, level, HP, MP and recovery.</summary>
-    public const int ExtraPartyOffset = 0x4C;
-    public const int TableBytes = 0x56;
+    public const int ExtraPartyOffset = 0x4E;
+    public const int TableBytes = 0x58;
 
     /// <summary>Party size the model assumes for commands on the whole party (the largest).</summary>
     public const int ModelPartySize = 4;
@@ -48,8 +48,8 @@ public static class VmCosts
     private static readonly Dictionary<byte, int> BaseClocks = new()
     {
         [Op.End] = 398,
-        [Op.Text] = 37524,            // + TextClocksPerByte per message byte (skipping the text)
-        [Op.Choices] = 37640,         // the options are drawn later, FAST_CHARS per frame
+        [Op.Text] = 37918,            // + TextClocksPerByte per message byte (skipping the text)
+        [Op.Choices] = 37974,         // the options are drawn later, FAST_CHARS per frame
         [Op.Jump] = 544,
         [Op.JumpIfNot] = 1256,
         [Op.Wait] = 468,
@@ -81,6 +81,7 @@ public static class VmCosts
         [Op.SaveAccess] = 708,
         [Op.GameOver] = 600,          // restarts the game
         [Op.ToTitle] = 600,
+        [Op.PlayerSpeed] = 852,
     };
 
     /// <summary>
@@ -219,7 +220,7 @@ public static class VmCosts
         switch (op)
         {
             case Op.Text:
-                for (var i = pc + 1; i < blob.Length && blob[i] != 0; i++)
+                for (var i = pc + 2; i < blob.Length && blob[i] != 0; i++)
                 {
                     clocks += TextClocksPerByte;
                 }

@@ -33,11 +33,11 @@ SOUND_NONE          = $FF
 
 ; AssetVmCost (bank $80): event VM costs in units of 16 master clocks (VmCosts.cs).
 ; Words indexed by opcode, then the extra charges of expensive variants.
-VMCOST_MULTIPLY     = $44
-VMCOST_DIVIDE       = $46
-VMCOST_RANDOM       = $48
-VMCOST_LEVEL        = $4A     ; per level an actor gains or loses by an EXP change
-VMCOST_PARTY        = $4C     ; extra for the whole party: words for EXP, level, HP, MP, recovery
+VMCOST_MULTIPLY     = $46
+VMCOST_DIVIDE       = $48
+VMCOST_RANDOM       = $4A
+VMCOST_LEVEL        = $4C     ; per level an actor gains or loses by an EXP change
+VMCOST_PARTY        = $4E     ; extra for the whole party: words for EXP, level, HP, MP, recovery
 OP_EXP              = $2A     ; the first of those opcodes
 
 ; AssetDatabase (bank $80): the game database (DatabaseCompiler.cs)
@@ -90,6 +90,7 @@ MENU_ITEM_DESCS     = 13    ; word address: strip of each description, NO_STRIP 
 MENU_LAYOUTS        = 15    ; word address: layout scripts (Menu_Draw) of the menu screens (MenuLayouts.cs)
 MENU_MAP_NAMES      = 17    ; word address: strip of each map's name (map index), NO_STRIP if empty
 MENU_NAMES          = 19    ; word address: count, then per actor name: text address ($00-terminated), strip
+MENU_COMMANDS       = 21    ; word address: count, then the main menu's commands (words: 0 items, 1 equipment, 2 status, 3 save, 4 quit)
 
 ; AssetTitle (bank $80): the title screen (TitleCompiler.cs)
 TITLE_PICTURE       = 0     ; word: 1 = a picture on BG1, 0 = black, 2 = no title (a new game at once)
@@ -98,13 +99,15 @@ TITLE_CHR_SIZE      = 5     ; word: their bytes
 TITLE_MAP           = 7     ; far address: BG1 tilemap, 32 × 32 words (RFLZ)
 TITLE_PALETTES      = 10    ; far address: CGRAM 16-127 (BG palettes 1-7)
 TITLE_SONG          = 13    ; word: song number, $FF = silence
+TITLE_ROW           = 15    ; word: row of the first command (the window starts a row above)
 
 ; AssetSave (bank $80): what a save holds (SaveLayout.cs); the copy format is in save.s
 SAVE_HASH           = 0     ; dword: layout hash
 SAVE_DATA_SIZE      = 4     ; word: core block and ranges
 SAVE_COPY_SIZE      = 6     ; word: header, data, checksum; 0 = no SRAM, no saving
 SAVE_RANGE_COUNT    = 8     ; word
-SAVE_RANGES         = 10    ; per range: far address (bank $7E) and length (word)
+SAVE_FILES          = 10    ; word: save files (1-8)
+SAVE_RANGES         = 12    ; per range: far address (bank $7E) and length (word)
 STRIP_ENTRY_SIZE    = 4
 STRIP_RFLZ          = $80   ; the tiles are RFLZ-compressed (wide strips)
 NO_STRIP            = $FFFF
@@ -157,6 +160,7 @@ START_MAP           = 0     ; word, map index
 START_X             = 2     ; word, cell
 START_Y             = 4     ; word, cell
 START_FACING        = 6     ; word: 0 down, 1 left, 2 right, 3 up
+START_SPEED         = 8     ; word: the player's speed in quarter pixels per frame (1-32)
 
 MAP_MAX_CELLS       = 16384
 WALL_UP             = 1

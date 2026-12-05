@@ -169,8 +169,13 @@ public sealed partial class TitleTests
         int Value(string file, string name) => int.Parse(Regex.Match(File.ReadAllText(Path.Combine(TestPaths.Root, "engine", "logic", file)),
             $@"^{name}\s*=\s*(\d+)", RegexOptions.Multiline).Groups[1].Value, CultureInfo.InvariantCulture);
         Assert.Equal((6, 8), (Value("title.s", "LAYOUT_TITLE"), Value("title.s", "LAYOUT_GAME_OVER")));
-        Assert.Equal((MenuLayouts.TitleCommandX, MenuLayouts.TitleCommandY, MenuLayouts.TitleHighlightW),
-            (Value("title.s", "TITLE_X"), Value("title.s", "TITLE_Y"), Value("title.s", "TITLE_W")));
+        Assert.Equal((MenuLayouts.TitleCommandX, MenuLayouts.TitleHighlightW), (Value("title.s", "TITLE_X"), Value("title.s", "TITLE_W")));
+        // the row comes from the game settings (AssetTitle + TITLE_ROW): one row below the window's top
+        foreach (var position in Enum.GetValues<WindowPosition>())
+        {
+            Assert.Equal(MenuLayouts.TitleWindow(position).Y + 1, MenuLayouts.TitleCommandRow(position));
+        }
+        Assert.Equal(MenuLayouts.TitleCommandY, MenuLayouts.TitleCommandRow(WindowPosition.Bottom));
         Assert.Equal((7, MenuLayouts.QuitX, MenuLayouts.QuitY, MenuLayouts.QuitHighlightW),
             (Value("mainmenu.s", "LAYOUT_QUIT"), Value("mainmenu.s", "QUIT_X"), Value("mainmenu.s", "QUIT_Y"), Value("mainmenu.s", "QUIT_W")));
         Assert.Equal(40, Value("save.s", "TERM_LOAD_WHICH"));

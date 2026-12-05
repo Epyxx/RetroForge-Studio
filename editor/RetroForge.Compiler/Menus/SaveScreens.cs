@@ -10,16 +10,21 @@ namespace RetroForge.Compiler.Menus;
 
 /// <summary>
 /// The save screen drawn the way engine/logic/save.s draws it: the reference for the Mesen
-/// test. <see cref="Files"/> holds what each file shows (null = empty).
+/// test. <see cref="Files"/> holds what each file shows (null = empty). At most
+/// <see cref="VisibleFiles"/> files are shown at once; the list scrolls through more.
 /// </summary>
-public sealed class SaveScreens(CompiledMenu menu, WindowSkin skin, int framesPerSecond = 60, bool loading = false)
+public sealed class SaveScreens(CompiledMenu menu, WindowSkin skin, int framesPerSecond = 60, bool loading = false,
+    int files = SaveFormat.DefaultFiles)
 {
+    /// <summary>Files the screen shows at once.</summary>
+    public const int VisibleFiles = 3;
+
     private MenuList _list = null!;
 
     public MenuCanvas Canvas { get; } = new(menu, skin);
 
     /// <summary>The summary of each file's newest valid copy, or null.</summary>
-    public SaveSummary?[] Files { get; } = new SaveSummary?[SaveFormat.Files];
+    public SaveSummary?[] Files { get; } = new SaveSummary?[files];
 
     public int Cursor => _list.Cursor;
 
@@ -33,7 +38,8 @@ public sealed class SaveScreens(CompiledMenu menu, WindowSkin skin, int framesPe
         Canvas.Reset();
         Canvas.Run(menu.Layouts[5]);
         Help(TermStrip(loading ? "Load which file" : "Save which file"));
-        _list = new MenuList(Canvas, L.FileX, L.FileY, L.FileHighlightW, SaveFormat.Files, SaveFormat.Files, FileRow, L.FileStep) { Cursor = cursor };
+        _list = new MenuList(Canvas, L.FileX, L.FileY, L.FileHighlightW, Math.Min(files, VisibleFiles), files, FileRow, L.FileStep);
+        _list.Select(cursor);
         _list.Draw();
     }
 

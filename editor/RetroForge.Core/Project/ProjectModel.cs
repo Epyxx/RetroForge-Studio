@@ -136,6 +136,9 @@ public sealed class RfProject
 
     /// <summary>The title screen the game starts with.</summary>
     public TitleScreenSettings TitleScreen { get; set; } = new();
+
+    /// <summary>The main menu's commands and the number of save files.</summary>
+    public MenuSettings Menu { get; set; } = new();
 }
 
 /// <summary>Facing direction; the order matches the rows of a charset image.</summary>
@@ -169,12 +172,41 @@ public sealed class TitleScreenSettings
 
     /// <summary>Start a new game on the map at once (for testing the game).</summary>
     public bool Skip { get; set; }
+
+    /// <summary>Where the New game / Continue window is.</summary>
+    public WindowPosition CommandPosition { get; set; } = WindowPosition.Bottom;
 }
 
 public sealed class PlayerSettings
 {
     /// <summary>Charset image relative to the project folder (48×128, see CharsetConverter).</summary>
     public string? Charset { get; set; }
+
+    /// <summary>The player's speed at the start of a new game.</summary>
+    public MoveSpeed Speed { get; set; } = MoveSpeed.Normal;
+}
+
+/// <summary>A command of the main menu.</summary>
+public enum MainMenuCommand
+{
+    Items,
+    Equipment,
+    Status,
+    Save,
+    Quit,
+}
+
+/// <summary>The main menu and the save files.</summary>
+public sealed class MenuSettings
+{
+    public const int MinSaveFiles = 1, MaxSaveFiles = 8, DefaultSaveFiles = 3;
+
+    /// <summary>The main menu's commands in their order (at least one, each at most once).</summary>
+    public List<MainMenuCommand> Commands { get; set; } =
+        [MainMenuCommand.Items, MainMenuCommand.Equipment, MainMenuCommand.Status, MainMenuCommand.Save, MainMenuCommand.Quit];
+
+    /// <summary>Save files (1-8); each is kept twice in SRAM.</summary>
+    public int SaveFiles { get; set; } = DefaultSaveFiles;
 }
 
 public sealed class TextSettings

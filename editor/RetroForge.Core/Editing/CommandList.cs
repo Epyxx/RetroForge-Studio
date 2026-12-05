@@ -222,7 +222,7 @@ public sealed class CommandDescriber(SystemData system, IReadOnlyDictionary<stri
     /// <summary>The command's lines; messages and comments can have several.</summary>
     public List<string> Lines(EventCommand command) => command switch
     {
-        ShowText text => Prefixed("Text: ", ToEditorText(text.Text)),
+        ShowText text => Prefixed(text.Position == WindowPosition.Bottom ? "Text: " : $"Text ({PositionName(text.Position)}): ", ToEditorText(text.Text)),
         Comment comment => Prefixed("Comment: ", comment.Text),
         _ => [Describe(command)],
     };
@@ -234,7 +234,8 @@ public sealed class CommandDescriber(SystemData system, IReadOnlyDictionary<stri
         ShowChoices choices => "Show choices: " + string.Join(" / ", choices.Options.Select(o => o.Text)) +
                                (choices.Cancel >= 0 && choices.Cancel < choices.Options.Count
                                    ? $" (B: {choices.Options[choices.Cancel].Text})"
-                                   : string.Empty),
+                                   : string.Empty) +
+                               (choices.Position == WindowPosition.Bottom ? string.Empty : $" ({PositionName(choices.Position)})"),
         IfCommand branch => "If " + Condition(branch.Condition),
         LoopCommand => "Loop",
         BreakLoop => "Break loop",
@@ -275,6 +276,7 @@ public sealed class CommandDescriber(SystemData system, IReadOnlyDictionary<stri
         OpenSaveMenu => "Open the save screen",
         GameOver => "Game over",
         ReturnToTitle => "Return to the title screen",
+        ChangePlayerSpeed speed => $"Change player speed: {SpeedName(speed.Speed)}",
         SaveAccess access => access.Allowed ? "Allow saving" : "Forbid saving",
         _ => command.GetType().Name,
     };
@@ -367,6 +369,24 @@ public sealed class CommandDescriber(SystemData system, IReadOnlyDictionary<stri
     public string MapName(string key) =>
         maps.TryGetValue(key, out var map) ? $"{key} '{map.Name}'" : $"{key} (missing)";
 
+    private static string PositionName(WindowPosition position) => position switch
+    {
+        WindowPosition.Middle => "middle",
+        WindowPosition.Top => "top",
+        _ => "bottom",
+    };
+
+    /// <summary>A speed as the event commands show it, e.g. "4: normal".</summary>
+    public static string SpeedName(MoveSpeed speed) => FormattableString.Invariant($"{(int)speed}: ") + speed switch
+    {
+        MoveSpeed.Slowest => "slowest",
+        MoveSpeed.Slower => "slower",
+        MoveSpeed.Slow => "slow",
+        MoveSpeed.Fast => "fast",
+        MoveSpeed.Fastest => "fastest",
+        _ => "normal",
+    };
+
     private static string RouteFlags(MoveRoute move)
     {
         var flags = new List<string>();
@@ -381,6 +401,10 @@ public sealed class CommandDescriber(SystemData system, IReadOnlyDictionary<stri
         if (move.Wait)
         {
             flags.Add("wait");
+        }
+        if (move.Speed is { } speed)
+        {
+            flags.Add($"speed {SpeedName(speed)}");
         }
         return flags.Count == 0 ? string.Empty : $" ({string.Join(", ", flags)})";
     }

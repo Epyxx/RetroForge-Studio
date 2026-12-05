@@ -41,6 +41,15 @@ public sealed class CompiledMenu
     /// <summary>Layout scripts of the menu screens: main, items, equipment, status, shop, save, title, quit, game over (<see cref="MenuLayouts"/>).</summary>
     public IReadOnlyList<byte[]> Layouts { get; set; } = [];
 
+    /// <summary>The main menu's commands in their order.</summary>
+    public IReadOnlyList<MainMenuCommand> Commands { get; init; } = new MenuSettings().Commands;
+
+    /// <summary>Where the title's command window is.</summary>
+    public WindowPosition TitlePosition { get; init; }
+
+    /// <summary>Row of the first title command.</summary>
+    public int TitleRow => MenuLayouts.TitleCommandRow(TitlePosition);
+
     public int StripIndex(string text) => Strips.ToList().FindIndex(s => s.Text == text);
 
     /// <summary>
@@ -166,6 +175,8 @@ public static class MenuCompiler
             MapNameStrips = [.. folder.Maps.Values.Select(m => Strip(m.Name))],
             NameStrips = [.. db.Actors.Select(a => a.Name).Concat(AudioEditing.Commands(folder).OfType<ChangeName>().Select(c => c.Name))
                 .Where(n => n.Length > 0).Distinct(StringComparer.Ordinal).Select(n => (n, Strip(n))).Where(e => e.Item2 >= 0)],
+            Commands = [.. folder.Project.Menu.Commands.Where(Enum.IsDefined).Distinct()],
+            TitlePosition = Enum.IsDefined(folder.Project.TitleScreen.CommandPosition) ? folder.Project.TitleScreen.CommandPosition : WindowPosition.Bottom,
         };
         menu.Layouts =
         [

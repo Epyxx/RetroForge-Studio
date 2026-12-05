@@ -9,8 +9,12 @@
 ;   (second name table). When an event's frame or facing changes, its 4 tile
 ;   rows are queued from ROM (charset frames are stored in upload order).
 ; - Palettes: the player uses OBJ palette 0, the charsets of a map palettes 1-7.
-; - Movement: one cell (16 px) in 8 frames like the player. "Same" events do
-;   not walk into the player or other "same" events; all respect walls.
+; - Movement: one cell (16 px) per step like the player, at the page's speed
+;   or the speed of the move route (quarter pixels per frame, see
+;   Chars_SpeedQuarters); ch_moving counts the quarter pixels still to go and
+;   the position is computed from the target cell. Random movement pauses
+;   after each step for a time set by the page's frequency (1-8). "Same"
+;   events do not walk into the player or other "same" events; all respect walls.
 ;   Move routes (event command) take precedence over the page's movement
 ;   (fixed, random, route). The player can follow a route too.
 ; - Drawing order (lower OAM index = in front): "above" events (OBJ priority 3),
@@ -27,7 +31,8 @@
 .include "assets.inc"
 
 .export Chars_Load, Chars_Update, Chars_Draw, Chars_PageChanged, Chars_SetRoute
-.export Chars_RouteActive, Chars_AnyRoute, Chars_FacePlayer, Chars_LoadPalettes
+.export Chars_RouteActive, Chars_AnyRoute, Chars_FacePlayer, Chars_LoadPalettes, Chars_SpeedQuarters
+.export ch_rspeed
 .exportzp ch_player_route, ch_route_bank
 .export ch_px, ch_py, ch_facing, ch_frame, ch_slot, ch_shown, ch_charset
 
@@ -41,9 +46,15 @@ MAX_EVENTS      = 64
 PLAYER          = MAX_EVENTS * 2        ; index × 2 of the player in the route arrays
 ENTRIES         = MAX_EVENTS + 1
 SLOTS           = 32
-STEP_PIXELS     = 16
-STEP_SPEED      = 2
+STEP_QUARTERS   = 64                    ; a cell (16 px) in quarter pixels
+NORMAL_SPEED    = 8                     ; 2 px per frame
+DEFAULT_FREQUENCY = 3
+ANIM_SHIFT      = 5                     ; a new walk frame every 8 pixels
 WAIT_FRAMES     = 8                     ; route step "wait"
+FACING_LEFT     = 1
+FACING_RIGHT    = 2
+FACING_UP       = 3
+SPEED_SHIFT     = 4                     ; route flags: speed in bits 4-6
 CTX_EVENT       = $0A                   ; vm_ctx field (events.s)
 
 CLASS_ABOVE     = 0
@@ -60,6 +71,7 @@ STEP_WAIT       = 9
 
 PG_CHARSET      = 10                    ; charset (low), facing (high)
 PG_PRIORITY     = 13                    ; priority (low), movement (high)
+PG_SPEED        = 15                    ; speed (bits 0-3), frequency (bits 4-7)
 PG_ROUTE        = 18
 
 VRAM_OBJ        = $6000
@@ -96,10 +108,13 @@ ch_px:          .res ENTRIES * 2
 ch_py:          .res ENTRIES * 2
 ch_facing:      .res ENTRIES * 2
 ch_frame:       .res ENTRIES * 2
-ch_moving:      .res ENTRIES * 2
-ch_dx:          .res ENTRIES * 2
-ch_dy:          .res ENTRIES * 2
-ch_anim:        .res ENTRIES * 2
+ch_moving:      .res ENTRIES * 2        ; quarter pixels left in the step
+ch_dir:         .res ENTRIES * 2        ; facing of the step (the event may turn meanwhile)
+ch_step:        .res ENTRIES * 2        ; speed of the step (quarter pixels per frame)
+ch_speed:       .res ENTRIES * 2        ; speed of the page's own movement
+ch_freq:        .res ENTRIES * 2        ; frequency of random movement (1-8)
+ch_rspeed:      .res ENTRIES * 2        ; speed of the command route, 0 = own speed
+ch_anim:        .res ENTRIES * 2        ; quarter pixels walked (walk cycle)
 ch_charset:     .res ENTRIES * 2        ; map-local charset, $FFFF = invisible
 ch_slot:        .res ENTRIES * 2        ; OBJ slot, $FFFF = none
 ch_shown:       .res ENTRIES * 2        ; frame in the slot, $FFFF = none
@@ -118,8 +133,12 @@ ch_pstart:      .res ENTRIES * 2
 ch_pcount:      .res ENTRIES * 2
 
 .segment "RODATA"
-FacingDx:       .word 0, .loword(-STEP_SPEED), STEP_SPEED, 0
-FacingDy:       .word STEP_SPEED, 0, 0, .loword(-STEP_SPEED)
+; speed 1-6 (MoveSpeed) -> quarter pixels per frame (0 and others: normal)
+SpeedQuarters:  .word NORMAL_SPEED, 1, 2, 4, 8, 16, 32
+; frequency 1-8 -> pause after a random step: base + (Random & mask), about
+; 2^(9 - frequency) frames on average; 8 moves without a pause (0: the default 3)
+PauseBase:      .word 32, 128, 64, 32, 16, 8, 4, 2, 0
+PauseMask:      .word 63, 255, 127, 63, 31, 15, 7, 3, 0
 CellDx:         .word 0, .loword(-1), 1, 0
 CellDy:         .word 1, 0, 0, .loword(-1)
 WallOut:        .word WALL_DOWN, WALL_LEFT, WALL_RIGHT, WALL_UP
@@ -153,6 +172,7 @@ Bit32:          .word 1, 2, 4, 8, $10, $20, $40, $80, $100, $200, $400, $800, $1
         lda #0
         sta f:ch_rlo + PLAYER
         sta f:ch_timer + PLAYER
+        sta f:ch_rspeed + PLAYER
         ldx #0
 @event:
         txa
@@ -290,6 +310,23 @@ Bit32:          .word 1, 2, 4, 8, $10, $20, $40, $80, $100, $200, $400, $800, $1
         xba
         and #$00FF
         sta f:ch_mode, x
+        iny
+        iny                             ; PG_SPEED
+        lda [ev_blob], y
+        sta ch_tmp
+        and #$000F
+        jsr Chars_SpeedQuarters
+        sta f:ch_speed, x
+        lda ch_tmp
+        lsr a
+        lsr a
+        lsr a
+        lsr a
+        and #$000F
+        cmp #9
+        bcc :+
+        lda #0
+:       sta f:ch_freq, x
 
         lda ev_page, x                  ; page route
         clc
@@ -384,6 +421,14 @@ Bit32:          .word 1, 2, 4, 8, $10, $20, $40, $80, $100, $200, $400, $800, $1
         pha
         and #$00FF
         sta f:ch_rflags, x
+        lsr a
+        lsr a
+        lsr a
+        lsr a
+        and #$0007                      ; the route's speed, 0 = the target's own
+        beq :+
+        jsr Chars_SpeedQuarters
+:       sta f:ch_rspeed, x
         pla
         xba
         and #$00FF
@@ -535,52 +580,113 @@ Bit32:          .word 1, 2, 4, 8, $10, $20, $40, $80, $100, $200, $400, $800, $1
         and #3
         ldx ch_i
         jsr TryMove
+        ldx ch_i                        ; pause by the page's frequency
+        lda f:ch_freq, x
+        asl a
+        tay
         jsr Random
-        and #63
+        and PauseMask, y
         clc
-        adc #24
+        adc PauseBase, y
         ldx ch_i
         sta f:ch_timer, x
 @next:
         ldx ch_i
         inx
         inx
-        bra @event
+        jmp @event
 .endproc
 
 ; One frame of a step in progress (event X). AXY16.
 .proc Walk
         .a16
         .i16
-        lda f:ch_px, x
-        clc
-        adc f:ch_dx, x
-        sta f:ch_px, x
-        lda f:ch_py, x
-        clc
-        adc f:ch_dy, x
-        sta f:ch_py, x
         lda f:ch_moving, x
         sec
-        sbc #STEP_SPEED
+        sbc f:ch_step, x
         sta f:ch_moving, x
         beq @stop
         lda f:ch_anim, x
-        inc a
+        clc
+        adc f:ch_step, x
         sta f:ch_anim, x
+        .repeat ::ANIM_SHIFT
         lsr a
-        lsr a
+        .endrepeat
         and #3
         asl a
         tay
         lda WalkCycle, y
         sta f:ch_frame, x
-        rts
+        bra Position
 @stop:
         lda #0
         sta f:ch_anim, x
         lda #1
         sta f:ch_frame, x
+        ; fall through
+.endproc
+
+; Pixel position of event X from its target cell and the quarter pixels still
+; to go (it comes from the cell behind it, against the step's facing). AXY16.
+.proc Position
+        .a16
+        .i16
+        lda ev_x, x
+        asl a
+        asl a
+        asl a
+        asl a
+        sta f:ch_px, x
+        lda ev_y, x
+        asl a
+        asl a
+        asl a
+        asl a
+        sta f:ch_py, x
+        lda f:ch_moving, x
+        clc
+        adc #3
+        lsr a
+        lsr a                           ; pixels still to go (rounded up)
+        sta ch_tmp
+        lda f:ch_dir, x
+        cmp #FACING_LEFT
+        beq @add_x
+        cmp #FACING_UP
+        beq @add_y
+        pha
+        lda ch_tmp                      ; down and right: the cell behind is smaller
+        eor #$FFFF
+        inc a
+        sta ch_tmp
+        pla
+        cmp #FACING_RIGHT
+        beq @add_x
+@add_y: lda ch_tmp
+        clc
+        adc f:ch_py, x
+        sta f:ch_py, x
+        rts
+@add_x: lda ch_tmp
+        clc
+        adc f:ch_px, x
+        sta f:ch_px, x
+        rts
+.endproc
+
+; Quarter pixels per frame of speed A (1-6; others: normal). Keeps X. Any D.
+.proc Chars_SpeedQuarters
+        .a16
+        .i16
+        cmp #7
+        bcc :+
+        lda #0
+:       phx
+        asl a
+        tax
+        lda f:SpeedQuarters, x
+        plx
         rts
 .endproc
 
@@ -620,8 +726,9 @@ Bit32:          .word 1, 2, 4, 8, $10, $20, $40, $80, $100, $200, $400, $800, $1
 :       lda f:map_collision, x
         ldy ch_tmp2
         and WallIn, y
-        bne @blocked
-        ldx ch_i
+        beq :+
+        jmp @blocked
+:       ldx ch_i
         lda f:ch_class, x
         cmp #CLASS_SAME
         bne @free
@@ -665,13 +772,17 @@ Bit32:          .word 1, 2, 4, 8, $10, $20, $40, $80, $100, $200, $400, $800, $1
         sta ev_x, x
         lda mt_my
         sta ev_y, x
-        ldy ch_tmp2
-        lda FacingDx, y
-        sta f:ch_dx, x
-        lda FacingDy, y
-        sta f:ch_dy, x
-        lda #STEP_PIXELS
+        lda ch_tmp2
+        lsr a
+        sta f:ch_dir, x
+        lda #STEP_QUARTERS
         sta f:ch_moving, x
+        lda f:ch_rlo, x                 ; a command route's speed, else the page's
+        beq @own
+        lda f:ch_rspeed, x
+        bne @speed
+@own:   lda f:ch_speed, x
+@speed: sta f:ch_step, x
         clc
         rts
 @blocked:

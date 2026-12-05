@@ -49,10 +49,11 @@
 .import ls_x, ls_y, ls_w, ls_rows, ls_count, ls_top, ls_cursor, ls_draw, ls_step, ls_pal
 .import DrawLayout, Number, StripAt, TermAt, Buzzer, Confirm
 .import Party_ActorOffset, Chars_Draw, Main_FadeIn
-.importzp map_index, pl_x, pl_y, pl_facing, req_map, req_x, req_y, req_facing, pt_rec
+.importzp map_index, pl_x, pl_y, pl_facing, pl_speed, req_map, req_x, req_y, req_facing, pt_rec
 
 SRAM            = $700000
-FILES           = 3
+FILES           = 8                     ; at most (AssetSave + SAVE_FILES: the game's)
+VISIBLE_FILES   = 3                     ; the save screen shows 3 files and scrolls
 
 ; copy layout (SaveFormat.cs)
 SV_MAGIC        = $00
@@ -112,6 +113,9 @@ sv_mode:        .res 2                  ; save screen: 0 saving, 1 loading
 sv_valid:       .res FILES * 2          ; newest valid copy + 1, 0 = none
 sv_same:        .res FILES * 2          ; non-zero: both copies valid with the same sequence
 sv_seq:         .res FILES * 2
+
+.segment "BSS7E" : far
+; per file, after Save_Scan: what the save screen shows
 sv_name:        .res FILES * 2
 sv_level:       .res FILES * 2
 sv_map:         .res FILES * 2
@@ -323,8 +327,8 @@ CrcTable:
         jsr ScanFile
         inc sv_file
         lda sv_file
-        cmp #FILES
-        bne :-
+        cmp AssetSave + SAVE_FILES
+        bcc :-
         rts
 .endproc
 
@@ -377,24 +381,25 @@ CrcTable:
         A16
         jsr NameStrip
         plx
-        sta sv_name, x
+        sta f:sv_name, x
         lda f:sv_buf + SV_LEVEL
-        sta sv_level, x
+        sta f:sv_level, x
         lda f:sv_buf + SV_MAP
-        sta sv_map, x
+        sta f:sv_map, x
         txa
         asl a
         tax
         lda f:sv_buf + SV_TIME
-        sta sv_time, x
+        sta f:sv_time, x
         lda f:sv_buf + SV_TIME + 2
-        sta sv_time + 2, x
+        sta f:sv_time + 2, x
 @next:
         inc sv_copy
         lda sv_copy
         cmp #2
-        bne @copy
-        rts
+        beq :+
+        jmp @copy
+:       rts
 .endproc
 
 ; A = the number of files with a valid copy (Z set if none); scans every file.
@@ -403,7 +408,10 @@ CrcTable:
         .i16
         jsr Save_Scan
         stz sv_tmp
-        ldx #(FILES - 1) * 2
+        lda AssetSave + SAVE_FILES
+        dec a
+        asl a
+        tax
 :       lda sv_valid, x
         beq :+
         inc sv_tmp
@@ -506,7 +514,9 @@ CrcTable:
         sta f:sv_buf + SV_DATA + 2
         lda pl_y
         sta f:sv_buf + SV_DATA + 4
-        lda pl_facing
+        lda pl_speed                    ; facing (low), the player's speed (high)
+        xba
+        ora pl_facing
         sta f:sv_buf + SV_DATA + 6
         ldy #.loword(sv_buf) + SV_DATA + CORE_SIZE
         stz sv_i
@@ -612,7 +622,12 @@ CrcTable:
         lda f:sv_buf + SV_DATA + 4
         sta req_y
         lda f:sv_buf + SV_DATA + 6
-        sta req_facing
+        sta req_facing                  ; (Player_Place uses the low bits)
+        xba
+        and #$00FF                      ; the player's speed; 0 (an older save): the start speed
+        beq :+
+        sta pl_speed
+:
         lda f:sv_buf + SV_DATA
         sta req_map                     ; last: the main loop acts on it
         jsr ReadTime
@@ -756,14 +771,22 @@ CrcTable:
         sta ls_y
         lda #FILE_HIGHLIGHT_W
         sta ls_w
-        lda #FILES
-        sta ls_rows
+        lda AssetSave + SAVE_FILES
         sta ls_count
+        cmp #VISIBLE_FILES
+        bcc :+
+        lda #VISIBLE_FILES
+:       sta ls_rows
         lda #FILE_STEP
         sta ls_step
-        stz ls_top
-        lda sv_last
+        lda sv_last                     ; the cursor's file, scrolled as little as needed
         sta ls_cursor
+        sec
+        sbc ls_rows
+        inc a
+        bpl :+
+        lda #0
+:       sta ls_top
         lda #.loword(FileRow)
         sta ls_draw
         stz ls_pal
@@ -874,7 +897,7 @@ CrcTable:
         ldy sv_y
         jmp TermAt
 @file:
-        lda sv_name, x
+        lda f:sv_name, x
         ldx #FILE_NAME_X
         ldy sv_y
         jsr StripAt
@@ -885,7 +908,7 @@ CrcTable:
         lda sv_i
         asl a
         tax
-        lda sv_level, x
+        lda f:sv_level, x
         sta mn_value
         stz mn_value + 2
         lda #FILE_LEVEL_RIGHT
@@ -897,7 +920,7 @@ CrcTable:
         lda sv_i
         asl a
         tax
-        lda sv_map, x
+        lda f:sv_map, x
         asl a
         clc
         adc AssetMenu + MENU_MAP_NAMES
@@ -917,9 +940,9 @@ CrcTable:
         asl a
         asl a
         tax
-        lda sv_time, x
+        lda f:sv_time, x
         sta sv_num
-        lda sv_time + 2, x
+        lda f:sv_time + 2, x
         sta sv_num + 2
         lda #60 * 60                    ; frames per minute
         sta sv_div

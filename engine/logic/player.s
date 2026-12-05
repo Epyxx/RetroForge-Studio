@@ -3,8 +3,12 @@
 ;
 ; Player character.
 ;
-; - Grid movement: one cell (16 px) in 8 frames, RPG Maker style. Direction keys
-;   are read only between steps; holding a key walks continuously.
+; - Grid movement: one cell (16 px) per step, RPG Maker style, at the player's
+;   own speed (pl_speed, quarter pixels per frame: 1-32, normal 8 = 2 px, so a
+;   step takes 8 frames) or the speed of the move route the player follows.
+;   pl_moving counts the quarter pixels still to go; the position is computed
+;   from the target cell, so every speed ends exactly on the cell. Direction
+;   keys are read only between steps; holding a key walks continuously.
 ; - Collision: a step from A to B in direction d is blocked if A has wall d or
 ;   B has the opposite wall (edge masks from the compiled collision layer), or
 ;   if B is outside the map. Facing always changes.
@@ -20,20 +24,21 @@
 .include "assets.inc"
 
 .export Player_Init, Player_Place, Player_Update, Player_TryStep
-.exportzp pl_x, pl_y, pl_px, pl_py, pl_facing, pl_frame, pl_moving
+.exportzp pl_x, pl_y, pl_px, pl_py, pl_facing, pl_frame, pl_moving, pl_speed
 
 .importzp mt_mx, mt_my, ch_player_route
 .import Map_CellIndex
 .import Events_Action, Events_Blocking, Events_Arrived
 .import map_collision: far
+.import ch_rspeed: far
 
 FACING_DOWN     = 0
 FACING_LEFT     = 1
 FACING_RIGHT    = 2
 FACING_UP       = 3
-STEP_PIXELS     = 16
-STEP_SPEED      = 2                     ; pixels per frame
-ANIM_SHIFT      = 2                     ; animation frame changes every 4 frames
+STEP_QUARTERS   = 64                    ; a cell (16 px) in quarter pixels
+ANIM_SHIFT      = 5                     ; a new walk frame every 8 pixels (32 quarter pixels)
+ROUTE_PLAYER    = 64 * 2                ; the player's entry in the route arrays (chars.s)
 
 .segment "ZEROPAGE"
 pl_x:           .res 2                  ; cell
@@ -42,15 +47,13 @@ pl_px:          .res 2                  ; pixel position of the cell's top-left 
 pl_py:          .res 2
 pl_facing:      .res 2
 pl_frame:       .res 2                  ; 0..2, 1 = standing
-pl_moving:      .res 2                  ; pixels left in the current step
-pl_dx:          .res 2                  ; pixels per frame (signed)
-pl_dy:          .res 2
-pl_anim:        .res 2
+pl_moving:      .res 2                  ; quarter pixels left in the current step
+pl_speed:       .res 2                  ; own speed: quarter pixels per frame (saved with the game)
+pl_step:        .res 2                  ; speed of the current step
+pl_anim:        .res 2                  ; quarter pixels walked (walk cycle)
 
 .segment "RODATA"
 ; per facing (down, left, right, up)
-FacingDx:       .word 0, .loword(-STEP_SPEED), STEP_SPEED, 0
-FacingDy:       .word STEP_SPEED, 0, 0, .loword(-STEP_SPEED)
 FacingCellDx:   .word 0, .loword(-1), 1, 0
 FacingCellDy:   .word 1, 0, 0, .loword(-1)
 WallOut:        .word WALL_DOWN, WALL_LEFT, WALL_RIGHT, WALL_UP
@@ -60,10 +63,13 @@ WalkCycle:      .word 0, 1, 2, 1
 
 .segment "CODE"
 
-; Place the player at the project's start position. AXY16, D = $0000, DBR = $80.
+; Place the player at the project's start position with the start speed.
+; AXY16, D = $0000, DBR = $80.
 .proc Player_Init
         .a16
         .i16
+        lda AssetStart + START_SPEED
+        sta pl_speed
         ldx AssetStart + START_X
         ldy AssetStart + START_Y
         lda AssetStart + START_FACING
@@ -105,27 +111,22 @@ WalkCycle:      .word 0, 1, 2, 1
         beq @idle
 
         ; --- continue the current step ---
-        lda pl_px
-        clc
-        adc pl_dx
-        sta pl_px
-        lda pl_py
-        clc
-        adc pl_dy
-        sta pl_py
-        lda pl_moving
         sec
-        sbc #STEP_SPEED
+        sbc pl_step
         sta pl_moving
-        inc pl_anim
         lda pl_anim
+        clc
+        adc pl_step
+        sta pl_anim
+        .repeat ::ANIM_SHIFT
         lsr a
-        lsr a
+        .endrepeat
         and #3
         asl a
         tax
         lda WalkCycle, x
         sta pl_frame
+        jsr Position
         lda pl_moving
         bne :+
         jsr Events_Arrived              ; touch events below/above the player
@@ -213,17 +214,19 @@ WalkCycle:      .word 0, 1, 2, 1
         plx
         bcs @blocked
 
-        ; start the step
+        ; start the step: at the route's speed if it has one, else the player's own
         lda mt_mx
         sta pl_x
         lda mt_my
         sta pl_y
-        lda FacingDx, x
-        sta pl_dx
-        lda FacingDy, x
-        sta pl_dy
-        lda #STEP_PIXELS
+        lda #STEP_QUARTERS
         sta pl_moving
+        lda ch_player_route
+        beq @own
+        lda f:ch_rspeed + ROUTE_PLAYER
+        bne @speed
+@own:   lda pl_speed
+@speed: sta pl_step
         clc
         rts
 
@@ -234,5 +237,46 @@ WalkCycle:      .word 0, 1, 2, 1
         sta pl_frame
         stz pl_anim
         sec
+        rts
+.endproc
+
+; Pixel position from the target cell and the quarter pixels still to go (the
+; player comes from the cell behind it, against its facing). AXY16.
+.proc Position
+        .a16
+        .i16
+        lda pl_x
+        asl a
+        asl a
+        asl a
+        asl a
+        sta pl_px
+        lda pl_y
+        asl a
+        asl a
+        asl a
+        asl a
+        sta pl_py
+        lda pl_moving
+        clc
+        adc #3
+        lsr a
+        lsr a                           ; pixels still to go (rounded up)
+        ldx pl_facing
+        cpx #FACING_LEFT
+        beq @add_x
+        cpx #FACING_UP
+        beq @add_y
+        eor #$FFFF                      ; down and right: the cell behind is smaller
+        inc a
+        cpx #FACING_RIGHT
+        beq @add_x
+@add_y: clc
+        adc pl_py
+        sta pl_py
+        rts
+@add_x: clc
+        adc pl_px
+        sta pl_px
         rts
 .endproc

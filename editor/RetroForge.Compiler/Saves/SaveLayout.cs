@@ -23,8 +23,9 @@ public sealed partial class SaveLayout
     /// <summary>Gaps of at most this many bytes between used bytes are saved too (fewer ranges).</summary>
     public const int MergeGap = 4;
 
-    public SaveLayout(IReadOnlyList<SaveRange> ranges)
+    public SaveLayout(IReadOnlyList<SaveRange> ranges, int files = SaveFormat.DefaultFiles)
     {
+        Files = files;
         Ranges = ranges;
         DataSize = SaveFormat.CoreSize + ranges.Sum(r => r.Length);
         Hash = ComputeHash(ranges);
@@ -37,8 +38,11 @@ public sealed partial class SaveLayout
 
     public int CopySize => SaveFormat.HeaderSize + DataSize + SaveFormat.ChecksumSize;
 
+    /// <summary>Save files (1-8); each is kept twice.</summary>
+    public int Files { get; }
+
     /// <summary>SRAM the saves need: every file twice.</summary>
-    public int SramBytes => SaveFormat.Files * 2 * CopySize;
+    public int SramBytes => Files * 2 * CopySize;
 
     public uint Hash { get; }
 
@@ -64,7 +68,7 @@ public sealed partial class SaveLayout
         ranges.AddRange(Merge(UsedSwitches(folder).Select(id => id / 8)).Select(r => new SaveRange("game_switches", r.Offset, r.Length)));
         ranges.AddRange(Merge(UsedVariables(folder).SelectMany(id => new[] { id * 2, id * 2 + 1 })).Select(r => new SaveRange("game_vars", r.Offset, r.Length)));
         ranges.AddRange(Merge(UsedSelfSlots(folder)).Select(r => new SaveRange("game_self", r.Offset, r.Length)));
-        return new SaveLayout(ranges);
+        return new SaveLayout(ranges, Math.Clamp(folder.Project.Menu.SaveFiles, 1, SaveFormat.MaxFiles));
     }
 
     /// <summary>Bytes of one actor's state (engine ACTOR_SIZE).</summary>

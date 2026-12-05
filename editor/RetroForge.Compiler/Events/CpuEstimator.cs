@@ -182,6 +182,9 @@ public static class CpuEstimator
     }
 
     /// <summary>The script start, the instructions after waiting ones and the targets of choices.</summary>
+    /// <summary>Offset of the targets in a choices instruction (opcode, count, cancel, position).</summary>
+    private const int ChoiceTargets = 4;
+
     private static List<int> ResumePoints(byte[] blob, int start)
     {
         var points = new List<int> { start };
@@ -191,7 +194,7 @@ public static class CpuEstimator
             EventDisassembler.Instruction(blob, ref next, out _);
             if (blob[pc] == Op.Choices)
             {
-                points.AddRange(Enumerable.Range(0, blob[pc + 1]).Select(i => Read16(blob, pc + 3 + i * 2)));
+                points.AddRange(Enumerable.Range(0, blob[pc + 1]).Select(i => Read16(blob, pc + ChoiceTargets + i * 2)));
             }
             else if (blob[pc] != Op.End && Yields(blob, pc) && next < blob.Length)
             {
@@ -272,7 +275,7 @@ public static class CpuEstimator
                 case Op.Choices:
                     for (var i = 0; i < blob[pc + 1]; i++)
                     {
-                        queue.Enqueue(Read16(blob, pc + 3 + i * 2));
+                        queue.Enqueue(Read16(blob, pc + ChoiceTargets + i * 2));
                     }
                     continue;
             }

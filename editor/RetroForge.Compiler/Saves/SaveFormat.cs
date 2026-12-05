@@ -19,7 +19,7 @@ public sealed record SaveSummary(string Name, int Level, int Map, uint Frames);
 /// $0A data length</item>
 /// <item>$0C summary: leader's name (16 bytes, $00-padded), $1C level, $1E map index, $20 play
 /// time in frames</item>
-/// <item>$24 data: core block (map index, x, y, facing as words), then the layout's ranges</item>
+/// <item>$24 data: core block (map index, x and y as words, the facing as a byte, then the player's speed in quarter pixels per frame: 0 = the project's start speed), then the layout's ranges</item>
 /// <item>then a CRC-16/CCITT (init $FFFF, polynomial $1021) of everything before it</item>
 /// </list>
 /// Every file has two copies, A then B, at SRAM offset (file × 2 + copy) × copy size; a save
@@ -28,7 +28,8 @@ public sealed record SaveSummary(string Name, int Level, int Map, uint Frames);
 public static class SaveFormat
 {
     public const string Magic = "RFS2";
-    public const int Files = 3;
+    /// <summary>Save files a game can have (MenuSettings.SaveFiles: 1-8, 3 by default).</summary>
+    public const int MaxFiles = 8, DefaultFiles = 3;
     public const int HeaderSize = 0x24;
     public const int CoreSize = 8;
     public const int ChecksumSize = 2;
