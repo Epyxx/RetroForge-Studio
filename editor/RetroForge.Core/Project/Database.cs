@@ -408,6 +408,9 @@ public sealed class Terms
 
     public string NewGame { get; set; } = "New Game";
     public string Continue { get; set; } = "Continue";
+    public string GameOver { get; set; } = "Game Over";
+    public string ToTitle { get; set; } = "To title";
+    public string Cancel { get; set; } = "Cancel";
 
     public string Buy { get; set; } = "Buy";
     public string Sell { get; set; } = "Sell";
@@ -479,6 +482,9 @@ public sealed class Terms
         new("Save", "Save which file", t => t.SaveWhich, (t, v) => t.SaveWhich = v, TermKind.Line),
         new("Save", "Load which file", t => t.LoadWhich, (t, v) => t.LoadWhich = v, TermKind.Line),
         new("Save", "Saved", t => t.Saved, (t, v) => t.Saved = v, TermKind.Line),
+        new("Title", "Game over", t => t.GameOver, (t, v) => t.GameOver = v, TermKind.Line),
+        new("Menu", "Quit: to title", t => t.ToTitle, (t, v) => t.ToTitle = v),
+        new("Menu", "Quit: cancel", t => t.Cancel, (t, v) => t.Cancel = v),
     ];
 
     public string this[Parameter parameter] => parameter switch

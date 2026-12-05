@@ -46,7 +46,7 @@
 .import Party_Gold, Party_Items, Party_Join, Party_Leave, Party_InParty
 .import Party_ChangeExp, Party_ChangeLevel, Party_ChangeHp, Party_ChangeMp, Party_Recover
 .import Party_Equip, Party_SetName
-.import req_shop, req_shop_bank, req_save
+.import req_shop, req_shop_bank, req_save, req_title
 .importzp ch_route_bank
 
 MAX_EVENTS      = 64
@@ -178,7 +178,7 @@ OpTable:        .addr OpEnd, OpText, OpChoices, OpJump, OpJumpIfNot, OpWait, OpS
                 .addr OpVariable, OpSelfSwitch, OpTeleport, OpMove, OpWaitMoves, OpEventPosition
                 .addr OpErase, OpFade, OpPlayMusic, OpFadeMusic, OpPlaySound
                 .addr OpGold, OpItems, OpParty, OpExp, OpLevel, OpHp, OpMp, OpRecover, OpEquip, OpName
-                .addr OpMenuAccess, OpShop, OpSaveMenu, OpSaveAccess
+                .addr OpMenuAccess, OpShop, OpSaveMenu, OpSaveAccess, OpGameOver, OpToTitle
 OP_LIMIT        = * - OpTable
 StateTable:     .addr FadeStep, Execute, WaitFrames, WaitText, WaitChoice, WaitMap, FadeStep
                 .addr WaitRoute, WaitRoutes, WaitShop, WaitSave         ; (ST_FREE: FadeStep as before)
@@ -1733,6 +1733,33 @@ VarOps:         .addr VarSet, VarAdd, VarSub, VarMul, VarDiv, VarMod
         sta a:req_save
         ADVANCE 1
         lda #ST_SAVE
+        sta CTX_STATE
+        rts
+.endproc
+
+; Game over and back to the title: the main loop restarts the game (title.s);
+; the context waits until then.
+.proc OpGameOver
+        .a16
+        .i16
+        lda #2
+        bra Restart
+.endproc
+
+.proc OpToTitle
+        .a16
+        .i16
+        lda #1
+        ; fall through
+.endproc
+
+.proc Restart
+        .a16
+        .i16
+        sta a:req_title
+        lda #$FFFF
+        sta CTX_WAIT
+        lda #ST_WAIT
         sta CTX_STATE
         rts
 .endproc

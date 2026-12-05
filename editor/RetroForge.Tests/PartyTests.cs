@@ -114,6 +114,7 @@ public sealed class PartyTests
     {
         var folder = InstrumentTests.WithoutAudio(ProjectTemplate.Create(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"),
             Path.Combine(TestPaths.NewWorkDirectory(workName), "Party", "Party.rfproj"), "Party"));
+        folder.Project.TitleScreen.Skip = true;              // tests start on the map
         AddDatabase(folder);
         folder.Maps["map001"].Events =
         [

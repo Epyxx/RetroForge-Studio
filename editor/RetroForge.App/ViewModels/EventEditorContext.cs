@@ -257,6 +257,8 @@ public enum CommandKind
     Inn,
     SaveMenu,
     SaveAccess,
+    GameOver,
+    ToTitle,
 }
 
 public sealed record CommandEntry(CommandKind Kind, string Label, string Description);
@@ -279,6 +281,8 @@ public static partial class CommandCatalog
             new(CommandKind.Loop, "Loop", "Repeat commands until \"Break loop\""),
             new(CommandKind.Break, "Break loop", "Leave the innermost loop"),
             new(CommandKind.Exit, "Exit event", "Stop this event's commands"),
+            new(CommandKind.GameOver, "Game over", "The game over screen, then the title"),
+            new(CommandKind.ToTitle, "Return to title", "Back to the title screen"),
             new(CommandKind.Wait, "Wait", "Pause for some frames"),
             new(CommandKind.Comment, "Comment", "A note for you; not part of the game"),
         ]),
@@ -369,6 +373,8 @@ public static partial class CommandCatalog
             CommandKind.Inn => new Inn(),
             CommandKind.SaveMenu => new OpenSaveMenu(),
             CommandKind.SaveAccess => new SaveAccess { Allowed = false },
+            CommandKind.GameOver => new GameOver(),
+            CommandKind.ToTitle => new ReturnToTitle(),
             CommandKind.Name => new ChangeName { Name = context.Folder.Database.Actor(1)?.Name ?? string.Empty },
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };

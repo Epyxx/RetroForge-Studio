@@ -58,6 +58,8 @@ public sealed class CompiledAssets
     public required Facing StartFacing { get; init; }
     /// <summary>What a save holds; null without SRAM (no saving).</summary>
     public Saves.SaveLayout? Save { get; init; }
+    /// <summary>The title screen.</summary>
+    public CompiledTitle Title { get; init; } = new(null, AssetCompiler.NoSound);
 
     public IReadOnlyList<AssetBlob> Blobs { get; init; } = [];
 
@@ -213,6 +215,7 @@ public static class AssetCompiler
         var mapIndices = maps.ToDictionary(m => m.Key, m => m.Index, StringComparer.Ordinal);
         var menu = Menus.MenuCompiler.Compile(folder, font, window, errors);
         var save = SaveLayoutFor(folder, errors);
+        var title = TitleCompiler.Compile(folder, errors);
         if (menu is not null)
         {
             Menus.MenuLayouts.Validate(menu, folder, errors);
@@ -284,6 +287,12 @@ public static class AssetCompiler
         blobs.Add(new AssetBlob("window_palette", PaletteBytes([window.Palette])));
         blobs.AddRange(database.Blobs());
         blobs.AddRange(menu.Blobs());
+        if (title.Picture is { } picture)
+        {
+            Packed("title_chr", picture.Chr);
+            Packed("title_map", title.MapBytes());
+            blobs.Add(new AssetBlob("title_palettes", title.PaletteBytes()));
+        }
 
         return new CompiledAssets
         {
@@ -304,6 +313,7 @@ public static class AssetCompiler
             UnpackedBytes = unpacked,
             SystemSounds = systemSounds,
             Save = save,
+            Title = title,
         };
     }
 
@@ -497,7 +507,7 @@ public static class AssetCompiler
         Line("");
         Line(".export AssetMapCount, AssetMapTable, AssetTilesetTable, AssetCharsetTable, AssetPlayerInfo, AssetStart, AssetText");
         Line(".export AssetVmCost, AssetAudio, AssetAudioUploads, AssetSongs, AssetSongAddress, AssetSystemSounds");
-        Line(".export AssetDatabase, AssetLevelTables, AssetMenu, AssetSave");
+        Line(".export AssetDatabase, AssetLevelTables, AssetMenu, AssetSave, AssetTitle");
         Line(".import game_gold: far, game_party: far, game_party_size: far, game_flags: far, game_time: far");
         Line(".import game_items: far, game_actors: far, game_switches: far, game_vars: far, game_self: far");
         foreach (var group in placements.GroupBy(p => p.Bank).OrderBy(g => g.Key))
@@ -623,7 +633,7 @@ public static class AssetCompiler
         Line("AssetMenu:                      ; strips, count, digits, palettes, strips of terms, item names, descriptions");
         Line(Invariant($"        .addr MenuStrips, {menuAssets.Strips.Count}"));
         Line("        .faraddr Blob_menu_digits");
-        Line("        .addr MenuPalettes, MenuTerms, MenuItemNames, MenuItemDescriptions, MenuLayouts, MenuMapNames");
+        Line("        .addr MenuPalettes, MenuTerms, MenuItemNames, MenuItemDescriptions, MenuLayouts, MenuMapNames, MenuNames");
         Line("MenuStrips:                     ; far address, cells (+ $80: RFLZ-compressed)");
         for (var i = 0; i < menuAssets.Strips.Count; i++)
         {
@@ -641,6 +651,18 @@ public static class AssetCompiler
         Line(Words(menuAssets.ItemDescriptionStrips));
         Line("MenuMapNames:");
         Line(Words(menuAssets.MapNameStrips));
+        Line("MenuNames:                      ; count, then per name: address of the text ($00-terminated), strip");
+        Line(Invariant($"        .word {menuAssets.NameStrips.Count}"));
+        for (var i = 0; i < menuAssets.NameStrips.Count; i++)
+        {
+            Line(Invariant($"        .addr MenuName{i}"));
+            Line(Invariant($"        .word {menuAssets.NameStrips[i].Strip}"));
+        }
+        for (var i = 0; i < menuAssets.NameStrips.Count; i++)
+        {
+            var bytes = System.Text.Encoding.Latin1.GetBytes(menuAssets.NameStrips[i].Name);
+            Line(Invariant($"MenuName{i}:   .byte {string.Join(", ", bytes.Append((byte)0))}"));
+        }
         Line("MenuLayouts:                    ; main, items, equipment, status, shop, save (MenuLayouts.cs)");
         Line("        .addr " + string.Join(", ", Enumerable.Range(0, menuAssets.Layouts.Count).Select(i => Invariant($"MenuLayout{i}"))));
         for (var i = 0; i < menuAssets.Layouts.Count; i++)
@@ -657,6 +679,23 @@ public static class AssetCompiler
             Line(Invariant($"        .faraddr {range.Symbol} + {range.Offset}"));
             Line(Invariant($"        .word {range.Length}"));
         }
+        var titleAssets = assets.Title;
+        Line("AssetTitle:                     ; picture (0 = none, 2 = skip the title), tiles: far address and bytes, tilemap, palettes; song");
+        if (titleAssets.Picture is { } picture)
+        {
+            Line("        .word 1");
+            Line("        .faraddr Blob_title_chr");
+            Line(Invariant($"        .word {picture.Chr.Length}"));
+            Line("        .faraddr Blob_title_map, Blob_title_palettes");
+        }
+        else
+        {
+            Line(titleAssets.Skip ? "        .word 2" : "        .word 0");
+            Line("        .faraddr 0");
+            Line("        .word 0");
+            Line("        .faraddr 0, 0");
+        }
+        Line(Invariant($"        .word {titleAssets.Song}"));
         Line("AssetVmCost:                    ; VmCosts.EngineTable (units of 16 master clocks)");
         var costs = VmCosts.EngineTable();
         Line("        .word " + string.Join(", ", Enumerable.Range(0, costs.Length / 2)

@@ -13,6 +13,8 @@
 ;   ROM in pieces of SND_CHUNK bytes per frame (no lag frames), then it plays.
 ; - Sound_PlaySfx plays a sound effect, Sound_FadeSong fades the music out,
 ;   Sound_MapMusic applies the music setting of a map.
+; - Sound_Reset sends the driver back to the IPL ROM (silent), so that a restart
+;   can upload everything again.
 
 .p816
 .smart -
@@ -23,7 +25,7 @@
 .include "assets.inc"
 .include "apu_protocol.inc"
 
-.export Sound_Init, Sound_Update, Sound_PlaySong, Sound_PlaySfx, Sound_FadeSong, Sound_MapMusic
+.export Sound_Init, Sound_Update, Sound_PlaySong, Sound_PlaySfx, Sound_FadeSong, Sound_MapMusic, Sound_Reset
 .export snd_request, snd_errors, snd_song, snd_up_state
 
 SND_QUEUE       = 4
@@ -289,6 +291,18 @@ snd_up_offset:  .res 2                  ; bytes uploaded so far
         lda #APU_STOP
         ldy #0
         jmp Queue
+.endproc
+
+; The driver goes back to the IPL ROM (before a restart). Every song upload step
+; is complete between two frames, so the driver waits for a command. AXY16, D = 0.
+.proc Sound_Reset
+        .a16
+        .i16
+        lda #APU_IPL
+        ldx #0
+        ldy #0
+        jsl Core_ApuCommand
+        rts
 .endproc
 
 ; Music of map A (MAPINFO_MUSIC: song, MUSIC_KEEP or MUSIC_STOP). AXY16, D = 0.

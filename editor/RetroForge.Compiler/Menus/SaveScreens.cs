@@ -12,7 +12,7 @@ namespace RetroForge.Compiler.Menus;
 /// The save screen drawn the way engine/logic/save.s draws it: the reference for the Mesen
 /// test. <see cref="Files"/> holds what each file shows (null = empty).
 /// </summary>
-public sealed class SaveScreens(CompiledMenu menu, WindowSkin skin, int framesPerSecond = 60)
+public sealed class SaveScreens(CompiledMenu menu, WindowSkin skin, int framesPerSecond = 60, bool loading = false)
 {
     private MenuList _list = null!;
 
@@ -32,7 +32,7 @@ public sealed class SaveScreens(CompiledMenu menu, WindowSkin skin, int framesPe
     {
         Canvas.Reset();
         Canvas.Run(menu.Layouts[5]);
-        Help(TermStrip("Save which file"));
+        Help(TermStrip(loading ? "Load which file" : "Save which file"));
         _list = new MenuList(Canvas, L.FileX, L.FileY, L.FileHighlightW, SaveFormat.Files, SaveFormat.Files, FileRow, L.FileStep) { Cursor = cursor };
         _list.Draw();
     }
@@ -65,7 +65,8 @@ public sealed class SaveScreens(CompiledMenu menu, WindowSkin skin, int framesPe
             Strip(TermStrip("Empty file"), L.FileNameX, y);
             return;
         }
-        Strip(file.NameStrip, L.FileNameX, y);
+        var name = menu.StripIndex(file.Name);
+        Strip(name < 0 ? CompiledMenu.NoStrip : name, L.FileNameX, y);
         Strip(TermStrip("Level"), L.FileLevelTermX, y);
         Canvas.Number(file.Level, L.FileLevelRight, y, 2);
         y += 2;

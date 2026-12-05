@@ -13,19 +13,21 @@ down to 65816 assembly at any time.
 > editor has a map editor (tileset palette, two layers, drawing tools, walls and "above" flags,
 > start position, several maps, undo/redo), an RPG-Maker-style event editor (pages with
 > conditions, graphics, triggers and movement; messages with a live preview, choices, switches
-> and variables, branches, loops, teleports, move routes, music and sound effects, party, items,
-> gold, EXP, levels, HP/MP, equipment, names, menu access, shops, inns and saving; messages
-> can show variables, actor names and gold), an audio editor (WAV instruments with an encoder
-> report and envelope curve, MML songs and sound effects with live errors and preview, MIDI
-> import, WAV/SPC export, ARAM map) and a database (actors with level and parameter curves and initial
-> equipment, items, the start party and the terms). The map panel shows the estimated CPU time
-> per frame and a sprites-per-line heatmap. *Build* turns the project into a ROM; the starter
-> template contains a short 3-map adventure with its own music and sound effects that a
-> headless Mesen 2 test plays through at 60 fps. In the game, X opens the main menu: items
-> (medicine on one member or the whole party), equipment with a parameter preview and a status
-> page; shops sell and buy items, inns let the party rest, and the game saves to
-> battery-backed SRAM (three files, each kept in two copies). The title screen and battles
-> follow in the next steps.
+> and variables, branches, loops, teleports, move routes, music and sound effects, party,
+> items, gold, EXP, levels, HP/MP, equipment, names, menu access, shops, inns, saving, game
+> over and the return to the title; messages can show variables, actor names and gold), an
+> audio editor (WAV instruments with an encoder report and envelope curve, MML songs and sound
+> effects with live errors and preview, MIDI import, WAV/SPC export, ARAM map) and a database
+> (actors with level and parameter curves and initial equipment, items, the start party and the
+> terms). The map panel shows the estimated CPU time per frame and a sprites-per-line heatmap.
+> *Build* turns the project into a ROM; the starter template contains a short 3-map adventure
+> with its own music and sound effects that a headless Mesen 2 test plays through at 60 fps. In
+> the game, X opens the main menu: items (medicine on one member or the whole party), equipment
+> with a parameter preview and a status page; shops sell and buy items, inns let the party
+> rest, and the game saves to battery-backed SRAM (three files, each kept in two copies). The
+> game starts at a title screen (picture and music from the game settings) with New game and
+> Continue; game over, Quit and the soft reset lead back to it. Battles follow in the next
+> phase.
 
 ## Getting started (developers)
 

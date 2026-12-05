@@ -10,7 +10,7 @@
 RF_ASSETS_INC = 1
 
 .global AssetMapCount, AssetMapTable, AssetTilesetTable, AssetCharsetTable, AssetPlayerInfo, AssetStart, AssetText
-.global AssetVmCost, AssetDatabase, AssetLevelTables, AssetMenu, AssetSave
+.global AssetVmCost, AssetDatabase, AssetLevelTables, AssetMenu, AssetSave, AssetTitle
 .global AssetAudio, AssetAudioUploads, AssetSongs, AssetSongAddress, AssetSystemSounds
 
 ; AssetAudio: far address of the sound driver in IPL ROM data blocks (length, address, data).
@@ -33,11 +33,11 @@ SOUND_NONE          = $FF
 
 ; AssetVmCost (bank $80): event VM costs in units of 16 master clocks (VmCosts.cs).
 ; Words indexed by opcode, then the extra charges of expensive variants.
-VMCOST_MULTIPLY     = $40
-VMCOST_DIVIDE       = $42
-VMCOST_RANDOM       = $44
-VMCOST_LEVEL        = $46     ; per level an actor gains or loses by an EXP change
-VMCOST_PARTY        = $48     ; extra for the whole party: words for EXP, level, HP, MP, recovery
+VMCOST_MULTIPLY     = $44
+VMCOST_DIVIDE       = $46
+VMCOST_RANDOM       = $48
+VMCOST_LEVEL        = $4A     ; per level an actor gains or loses by an EXP change
+VMCOST_PARTY        = $4C     ; extra for the whole party: words for EXP, level, HP, MP, recovery
 OP_EXP              = $2A     ; the first of those opcodes
 
 ; AssetDatabase (bank $80): the game database (DatabaseCompiler.cs)
@@ -89,6 +89,15 @@ MENU_ITEM_NAMES     = 11    ; word address: strip of each item's name (id - 1)
 MENU_ITEM_DESCS     = 13    ; word address: strip of each description, NO_STRIP if empty
 MENU_LAYOUTS        = 15    ; word address: layout scripts (Menu_Draw) of the menu screens (MenuLayouts.cs)
 MENU_MAP_NAMES      = 17    ; word address: strip of each map's name (map index), NO_STRIP if empty
+MENU_NAMES          = 19    ; word address: count, then per actor name: text address ($00-terminated), strip
+
+; AssetTitle (bank $80): the title screen (TitleCompiler.cs)
+TITLE_PICTURE       = 0     ; word: 1 = a picture on BG1, 0 = black, 2 = no title (a new game at once)
+TITLE_CHR           = 2     ; far address: 4bpp tiles for VRAM $0000 (RFLZ)
+TITLE_CHR_SIZE      = 5     ; word: their bytes
+TITLE_MAP           = 7     ; far address: BG1 tilemap, 32 × 32 words (RFLZ)
+TITLE_PALETTES      = 10    ; far address: CGRAM 16-127 (BG palettes 1-7)
+TITLE_SONG          = 13    ; word: song number, $FF = silence
 
 ; AssetSave (bank $80): what a save holds (SaveLayout.cs); the copy format is in save.s
 SAVE_HASH           = 0     ; dword: layout hash

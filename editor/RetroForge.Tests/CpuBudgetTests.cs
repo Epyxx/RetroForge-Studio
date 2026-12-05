@@ -46,6 +46,7 @@ public sealed class CpuBudgetTests(ITestOutputHelper output)
     {
         var folder = ProjectTemplate.Create(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"),
             Path.Combine(TestPaths.NewWorkDirectory("cpu-" + name), "Cpu", "Cpu.rfproj"), "Cpu");
+        folder.Project.TitleScreen.Skip = true;              // tests start on the map
         var map = folder.Maps["map001"];
         map.Events = [];                                // without the sample adventure
         for (var y = 12; y <= 30; y++)

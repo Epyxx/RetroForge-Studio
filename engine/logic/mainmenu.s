@@ -5,8 +5,7 @@
 ; save, quit), gold and the party (charset, name, level, HP, MP); the items
 ; screen (description, list, use on one member or the whole party), the
 ; equipment screen (parameters with a preview, slots, fitting items) and the
-; status screen; the save screen (save.s). Quit is shown as not available
-; until the title screen exists.
+; status screen; the save screen (save.s); quit to the title (title.s).
 ;
 ; The fixed parts of every screen are layout scripts from the build (AssetMenu
 ; MENU_LAYOUTS); the places below are the same constants as in
@@ -36,7 +35,7 @@
 .import ls_x, ls_y, ls_w, ls_rows, ls_count, ls_top, ls_cursor, ls_draw, ls_step, ls_pal
 .import Main_FadeIn, Chars_LoadPalettes, Chars_Draw, Events_SwitchOn
 .import Party_Parameter, Party_UseItem, Party_ItemRecord, Party_Equip, Party_ActorOffset, Party_ExpToNext
-.import Save_Available, SaveScreen_Draw, SaveScreen_Loop
+.import Save_Available, SaveScreen_Draw, SaveScreen_Loop, Title_Restart
 .importzp pt_rec
 .import oam_buffer
 
@@ -45,6 +44,7 @@ LAYOUT_MAIN     = 0
 LAYOUT_ITEMS    = 1
 LAYOUT_EQUIP    = 2
 LAYOUT_STATUS   = 3
+LAYOUT_QUIT     = 7
 
 ; terms (Terms.Catalog order)
 TERM_LEVEL      = 1
@@ -113,6 +113,11 @@ EQUIP_ITEM_Y    = 17
 EQUIP_ITEM_ROWS = 5
 EQUIP_ITEM_W    = 29
 
+; quit
+QUIT_X          = 11                    ; highlight from 10
+QUIT_Y          = 12
+QUIT_W          = 12
+
 ; status
 STATUS_NAME_X   = 2
 STATUS_NAME_Y   = 1
@@ -161,7 +166,7 @@ mm_all:         .res 2                  ; non-zero: the medicine is for the whol
 mm_ids:         .res 256                ; item list of the screen
 
 .segment "RODATA"
-Actions:        .addr ItemsCommand, EquipCommand, StatusCommand, SaveCommand, Unavailable
+Actions:        .addr ItemsCommand, EquipCommand, StatusCommand, SaveCommand, QuitCommand
 .segment "CODE"
 
 ; Run the main menu until it is closed. Called from the map loop.
@@ -222,14 +227,12 @@ Actions:        .addr ItemsCommand, EquipCommand, StatusCommand, SaveCommand, Un
         rts
 .endproc
 
-; Palette of command A: saving needs SRAM and may be forbidden; quit is not
-; available yet.
+; Palette of command A: saving needs SRAM and may be forbidden.
 .proc CommandPalette
         .a16
         .i16
         cmp #CMD_SAVE
-        bcc @yes
-        bne @no
+        bne @yes
         jsr Save_Available
         beq @no
         lda f:game_flags
@@ -241,6 +244,47 @@ Actions:        .addr ItemsCommand, EquipCommand, StatusCommand, SaveCommand, Un
 @no:
         lda #PAL_DISABLED
         rts
+.endproc
+
+; Quit: to the title or back (the cursor starts on "back").
+.proc QuitCommand
+        .a16
+        .i16
+        jsr Confirm
+        jsr Menu_ListPush
+        jsr HideSprites
+        lda #LAYOUT_QUIT
+        jsr DrawLayout
+        lda #QUIT_X
+        sta ls_x
+        lda #QUIT_Y
+        sta ls_y
+        lda #QUIT_W
+        sta ls_w
+        lda #2
+        sta ls_rows
+        sta ls_count
+        sta ls_step
+        stz ls_top
+        lda #1
+        sta ls_cursor
+        stz ls_draw
+        stz ls_pal
+        jsr Menu_ListCursor
+@frame:
+        jsr Menu_Frame
+        jsr Menu_ListInput
+        cmp #LIST_CANCEL
+        beq @back
+        cmp #LIST_CONFIRM
+        bne @frame
+        lda ls_cursor
+        bne @back
+        jsr Confirm
+        jmp Title_Restart
+@back:
+        jsr Menu_ListPop
+        jmp ReturnMain
 .endproc
 
 ; The save screen; B goes back to the main screen.
@@ -255,17 +299,12 @@ Actions:        .addr ItemsCommand, EquipCommand, StatusCommand, SaveCommand, Un
 :       jsr Confirm
         jsr Menu_ListPush
         jsr HideSprites
+        lda #0                          ; saving
         jsr SaveScreen_Draw
         jsr Menu_Swap
         jsr SaveScreen_Loop
         jsr Menu_ListPop
         jmp ReturnMain
-.endproc
-
-.proc Unavailable
-        .a16
-        .i16
-        jmp Buzzer
 .endproc
 
 ; The cancel sound for things that cannot be done.

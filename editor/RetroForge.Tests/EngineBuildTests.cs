@@ -184,6 +184,7 @@ public sealed partial class EngineBuildTests
         var root = TestPaths.NewWorkDirectory(workName);
         var folder = ProjectTemplate.Create(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"),
             Path.Combine(root, "Events", "Events.rfproj"), "Events");
+        folder.Project.TitleScreen.Skip = true;              // tests start on the map
         static Operand Const(int value) => new() { Value = value };
         static SetVariable Var(int id, VariableOperation operation, Operand operand) =>
             new() { Id = id, Operation = operation, Operand = operand };
@@ -368,6 +369,7 @@ public sealed partial class EngineBuildTests
         var root = TestPaths.NewWorkDirectory(workName);
         var folder = ProjectTemplate.Create(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"),
             Path.Combine(root, "Chars", "Chars.rfproj"), "Chars");
+        folder.Project.TitleScreen.Skip = true;              // tests start on the map
         const string Hero = "assets/graphics/hero.png";
         var map = folder.Maps["map001"];
         for (var y = 13; y <= 17; y++)                  // walled 3×3 box for the wanderer
@@ -551,6 +553,7 @@ public sealed partial class EngineBuildTests
         }
         var folder = ProjectTemplate.Create(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"),
             Path.Combine(TestPaths.NewWorkDirectory("engine-starter-song-" + key), "Songs", "Songs.rfproj"), "Songs");
+        folder.Project.TitleScreen.Skip = true;              // tests start on the map
         foreach (var map in folder.Maps.Values)
         {
             map.Music = new MapMusic();                     // the boot song plays alone
@@ -927,6 +930,7 @@ public sealed partial class EngineBuildTests
             Assert.Skip("Mesen 2 not installed (run tools/setup-tools.ps1).");
         }
         var folder = ProjectFolder.Load(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"));
+        folder.Project.TitleScreen.Skip = true;              // tests start on the map
         var output = TestPaths.NewWorkDirectory("engine-spc-opcodes");
         var result = new BuildPipeline(toolchain) { SpcDriverSource = Path.Combine(AppContext.BaseDirectory, "Assets", "spc_opcode_test.s") }
             .Build(folder, output);
@@ -999,6 +1003,7 @@ public sealed partial class EngineBuildTests
         var root = TestPaths.NewWorkDirectory(workName);
         var folder = ProjectTemplate.Create(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"),
             Path.Combine(root, "Costs", "Costs.rfproj"), "Costs");
+        folder.Project.TitleScreen.Skip = true;              // tests start on the map
         var map = folder.Maps["map001"];
         folder.Songs["quiet"] = "#1 r1";
         folder.SoundEffects["blip"] = "#1 r8";
@@ -1170,6 +1175,7 @@ public sealed partial class EngineBuildTests
         var root = TestPaths.NewWorkDirectory(workName);
         var folder = ProjectTemplate.Create(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"),
             Path.Combine(root, "Maps", "Maps.rfproj"), "Maps");
+        folder.Project.TitleScreen.Skip = true;              // tests start on the map
         var starter = folder.Tilesets["starter"];
         var image = Png.Load(folder.Resolve(starter.Image));
         var swapped = image.Pixels
@@ -1252,6 +1258,7 @@ public sealed partial class EngineBuildTests
     {
         var folder = InstrumentTests.WithoutAudio(ProjectTemplate.Create(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"),
             Path.Combine(TestPaths.NewWorkDirectory(workName), "Silent", "Silent.rfproj"), "Silent"));
+        folder.Project.TitleScreen.Skip = true;              // tests start on the map
         folder.Save();
         return ProjectFolder.Load(folder.ProjectFile);
     }
@@ -1264,6 +1271,7 @@ public sealed partial class EngineBuildTests
             Assert.Skip("cc65 not installed (run tools/setup-tools.ps1).");
         }
         var folder = ProjectFolder.Load(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"));
+        folder.Project.TitleScreen.Skip = true;              // tests start on the map
         var output = TestPaths.NewWorkDirectory(workName);
         return (new BuildPipeline(toolchain).Build(folder, output), folder);
     }

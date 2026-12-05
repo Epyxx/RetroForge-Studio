@@ -587,6 +587,12 @@ public static class EventCompiler
                 case OpenSaveMenu:
                     Byte(Op.SaveMenu);
                     break;
+                case GameOver:
+                    Byte(Op.GameOver);
+                    break;
+                case ReturnToTitle:
+                    Byte(Op.ToTitle);
+                    break;
                 case SaveAccess access:
                     Byte(Op.SaveAccess);
                     Byte(access.Allowed ? 1 : 0);

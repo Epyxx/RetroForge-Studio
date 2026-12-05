@@ -6,16 +6,20 @@ using System.Text;
 
 namespace RetroForge.Compiler.Saves;
 
-/// <summary>The summary a file shows on the save screen: the leader, the place and the play time.</summary>
-public sealed record SaveSummary(int NameStrip, int Level, int Map, uint Frames);
+/// <summary>
+/// The summary a file shows on the save screen: the leader's name (as text: strip numbers change
+/// from build to build), level, the place and the play time.
+/// </summary>
+public sealed record SaveSummary(string Name, int Level, int Map, uint Frames);
 
 /// <summary>
 /// One copy of a save in SRAM, as engine/logic/save.s writes it (little endian):
 /// <list type="bullet">
-/// <item>$00 magic "RFS1", $04 layout hash, $08 sequence number (newest = highest, wrapping),
+/// <item>$00 magic "RFS2", $04 layout hash, $08 sequence number (newest = highest, wrapping),
 /// $0A data length</item>
-/// <item>$0C summary: leader's name strip, leader's level, map index, play time in frames</item>
-/// <item>$16 data: core block (map index, x, y, facing as words), then the layout's ranges</item>
+/// <item>$0C summary: leader's name (16 bytes, $00-padded), $1C level, $1E map index, $20 play
+/// time in frames</item>
+/// <item>$24 data: core block (map index, x, y, facing as words), then the layout's ranges</item>
 /// <item>then a CRC-16/CCITT (init $FFFF, polynomial $1021) of everything before it</item>
 /// </list>
 /// Every file has two copies, A then B, at SRAM offset (file × 2 + copy) × copy size; a save
@@ -23,16 +27,16 @@ public sealed record SaveSummary(int NameStrip, int Level, int Map, uint Frames)
 /// </summary>
 public static class SaveFormat
 {
-    public const string Magic = "RFS1";
+    public const string Magic = "RFS2";
     public const int Files = 3;
-    public const int HeaderSize = 0x16;
+    public const int HeaderSize = 0x24;
     public const int CoreSize = 8;
     public const int ChecksumSize = 2;
     /// <summary>The engine's WRAM buffer for one copy.</summary>
     public const int MaxCopySize = 8192;
 
     public const int HashOffset = 4, SequenceOffset = 8, LengthOffset = 10;
-    public const int NameOffset = 12, LevelOffset = 14, MapOffset = 16, TimeOffset = 18;
+    public const int NameOffset = 12, NameBytes = 16, LevelOffset = 0x1C, MapOffset = 0x1E, TimeOffset = 0x20;
 
     public static ushort Crc16(ReadOnlySpan<byte> data)
     {
@@ -60,7 +64,7 @@ public static class SaveFormat
         BinaryPrimitives.WriteUInt32LittleEndian(copy.AsSpan(HashOffset), layout.Hash);
         BinaryPrimitives.WriteUInt16LittleEndian(copy.AsSpan(SequenceOffset), (ushort)sequence);
         BinaryPrimitives.WriteUInt16LittleEndian(copy.AsSpan(LengthOffset), (ushort)layout.DataSize);
-        BinaryPrimitives.WriteUInt16LittleEndian(copy.AsSpan(NameOffset), (ushort)summary.NameStrip);
+        Encoding.Latin1.GetBytes(summary.Name).AsSpan(0, Math.Min(NameBytes, summary.Name.Length)).CopyTo(copy.AsSpan(NameOffset));
         BinaryPrimitives.WriteUInt16LittleEndian(copy.AsSpan(LevelOffset), (ushort)summary.Level);
         BinaryPrimitives.WriteUInt16LittleEndian(copy.AsSpan(MapOffset), (ushort)summary.Map);
         BinaryPrimitives.WriteUInt32LittleEndian(copy.AsSpan(TimeOffset), summary.Frames);
@@ -86,7 +90,7 @@ public static class SaveFormat
 
     /// <summary>The summary of a copy.</summary>
     public static SaveSummary Summary(ReadOnlySpan<byte> copy) => new(
-        BinaryPrimitives.ReadUInt16LittleEndian(copy[NameOffset..]),
+        Encoding.Latin1.GetString(copy.Slice(NameOffset, NameBytes)).Split((char)0)[0],
         BinaryPrimitives.ReadUInt16LittleEndian(copy[LevelOffset..]),
         BinaryPrimitives.ReadUInt16LittleEndian(copy[MapOffset..]),
         BinaryPrimitives.ReadUInt32LittleEndian(copy[TimeOffset..]));

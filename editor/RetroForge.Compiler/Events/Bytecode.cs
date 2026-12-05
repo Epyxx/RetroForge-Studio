@@ -75,6 +75,10 @@ public static class Op
     public const byte SaveMenu = 0x3C;
     /// <summary>allowed8 (1 = the main menu's save command is available).</summary>
     public const byte SaveAccess = 0x3E;
+    /// <summary>The game over screen, then the title (a restart).</summary>
+    public const byte GameOver = 0x40;
+    /// <summary>The title screen (a restart).</summary>
+    public const byte ToTitle = 0x42;
 
     public const byte TargetPlayer = 0xFF;
     public const byte TargetThis = 0xFE;
@@ -380,6 +384,12 @@ public static class EventDisassembler
                 break;
             case Op.SaveMenu:
                 text = "save screen";
+                break;
+            case Op.GameOver:
+                text = "game over";
+                break;
+            case Op.ToTitle:
+                text = "return to title";
                 break;
             case Op.SaveAccess:
                 text = blob[pc++] != 0 ? "saving allowed" : "saving forbidden";

@@ -234,6 +234,8 @@ Put:    mov [ptr]+y, a
 @same:  ret
 
 CmdIpl:
+        mov DSPADDR, #DSP_FLG
+        mov DSPDATA, #$E0       ; silent while the IPL ROM receives the new data
         mov CPUIO0, last
         jmp !IPL_ROM
 

@@ -259,6 +259,35 @@ public sealed class MainWindowViewModel : ViewModelBase
         set => Update(() => _project.Cartridge.Battery = value);
     }
 
+    private const string NoChoice = "(none)";
+
+    /// <summary>"(none)" and every PNG in the project's assets folder.</summary>
+    public IReadOnlyList<string> TitlePictures => _folder is null || !Directory.Exists(Path.Combine(_folder.Root, "assets"))
+        ? [NoChoice]
+        : [NoChoice, .. Directory.GetFiles(Path.Combine(_folder.Root, "assets"), "*.png", SearchOption.AllDirectories)
+            .Select(f => Path.GetRelativePath(_folder.Root, f).Replace(Path.DirectorySeparatorChar, '/')).Order(StringComparer.Ordinal)];
+
+    public string TitlePicture
+    {
+        get => _project.TitleScreen.Picture ?? NoChoice;
+        set => Update(() => _project.TitleScreen.Picture = value is null or NoChoice ? null : value);
+    }
+
+    /// <summary>"(none)" and the project's songs.</summary>
+    public IReadOnlyList<string> TitleSongs => _folder is null ? [NoChoice] : [NoChoice, .. _folder.Songs.Keys];
+
+    public bool SkipTitle
+    {
+        get => _project.TitleScreen.Skip;
+        set => Update(() => _project.TitleScreen.Skip = value);
+    }
+
+    public string TitleMusic
+    {
+        get => _project.TitleScreen.Music ?? NoChoice;
+        set => Update(() => _project.TitleScreen.Music = value is null or NoChoice ? null : value);
+    }
+
     // --- Derived state -----------------------------------------------------------------
 
     public bool IsDirty => _settingsDirty || _undo.IsDirty;
@@ -545,7 +574,8 @@ public sealed class MainWindowViewModel : ViewModelBase
                  {
                      nameof(Name), nameof(Title), nameof(MakerCode), nameof(GameCode), nameof(Destination),
                      nameof(Version), nameof(MapMode), nameof(FastRom), nameof(RomSize), nameof(SramSize),
-                     nameof(Battery), nameof(HasProject),
+                     nameof(Battery), nameof(HasProject), nameof(TitlePictures), nameof(TitlePicture),
+                     nameof(TitleSongs), nameof(TitleMusic), nameof(SkipTitle),
                  })
         {
             OnPropertyChanged(property);

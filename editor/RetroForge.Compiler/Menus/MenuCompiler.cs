@@ -32,8 +32,13 @@ public sealed class CompiledMenu
     public required IReadOnlyList<int> ItemDescriptionStrips { get; init; }
     /// <summary>Strip of each map's name (map index order), or <see cref="NoStrip"/>.</summary>
     public required IReadOnlyList<int> MapNameStrips { get; init; }
+    /// <summary>
+    /// Every name an actor can have (database names and Change name names) with its strip: a
+    /// loaded save finds its names' strips here, since strip numbers change from build to build.
+    /// </summary>
+    public required IReadOnlyList<(string Name, int Strip)> NameStrips { get; init; }
 
-    /// <summary>Layout scripts of the menu screens: main, items, equipment, status, shop, save (<see cref="MenuLayouts"/>).</summary>
+    /// <summary>Layout scripts of the menu screens: main, items, equipment, status, shop, save, title, quit, game over (<see cref="MenuLayouts"/>).</summary>
     public IReadOnlyList<byte[]> Layouts { get; set; } = [];
 
     public int StripIndex(string text) => Strips.ToList().FindIndex(s => s.Text == text);
@@ -159,12 +164,15 @@ public static class MenuCompiler
             ItemNameStrips = [.. db.Items.Select(i => Strip(i.Name))],
             ItemDescriptionStrips = [.. db.Items.Select(i => Strip(i.Description))],
             MapNameStrips = [.. folder.Maps.Values.Select(m => Strip(m.Name))],
+            NameStrips = [.. db.Actors.Select(a => a.Name).Concat(AudioEditing.Commands(folder).OfType<ChangeName>().Select(c => c.Name))
+                .Where(n => n.Length > 0).Distinct(StringComparer.Ordinal).Select(n => (n, Strip(n))).Where(e => e.Item2 >= 0)],
         };
         menu.Layouts =
         [
             MenuLayouts.MainScript(menu, db.Terms), MenuLayouts.ItemsScript(menu),
             MenuLayouts.EquipScript(menu, db.Terms), MenuLayouts.StatusScript(menu, db.Terms),
             MenuLayouts.ShopScript(menu, db.Terms), MenuLayouts.SaveScript(menu),
+            MenuLayouts.TitleScript(menu, db.Terms), MenuLayouts.QuitScript(menu, db.Terms), MenuLayouts.GameOverScript(menu, db.Terms),
         ];
         return menu;
     }

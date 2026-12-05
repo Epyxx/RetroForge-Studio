@@ -27,12 +27,14 @@
 .importzp pl_x, pl_y, map_index
 .import Text_Init, Text_Show, Text_Update
 .import Sound_Init, Sound_Update, Sound_MapMusic
+.import Menu_Yield
 .importzp text_state, pl_moving
 .import Events_Init, Events_Load, Events_Update, Events_Busy
 .import Party_NewGame, MainMenu_Run, Shop_Run, req_shop_bank
 .import Save_Init, Save_Load, SaveScreen_Run, req_save, req_load
+.import Title_Run, Title_Restart, GameOver_Run, req_title
 .exportzp req_map, req_x, req_y, req_facing, req_text, req_text_bank
-.export Main_FadeOut, Main_FadeIn, req_menu, req_menu_bank
+.export Main_FadeOut, Main_FadeIn, Main_EnableNmi, req_menu, req_menu_bank
 .import Menu_Test
 
 ; Logic_Main is declared global in core_api.inc
@@ -65,6 +67,7 @@ req_text:       .res 2                  ; message request: address
 req_text_bank:  .res 2                  ; bank, 0 = none
 
 .segment "BSS"
+nmi_on:         .res 2                  ; non-zero: Main_EnableNmi has turned the NMI on
 req_menu:       .res 2                  ; menu test request (Menu_Test): script address
 req_menu_bank:  .res 2                  ; bank, 0 = none
 hud_line:       .res HUD_COLS * 2       ; one tilemap row
@@ -126,17 +129,19 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         jsr Text_Init
         jsr Sound_Init                  ; IPL upload: interrupts must still be off
 
-        ; --- start map and player ---
+        ; --- title screen: a new game or a loaded file (it turns the NMI on) ---
+        jsr Title_Run
+        bne :+
+        lda AssetStart + START_X        ; new game: the start position
+        sta req_x
+        lda AssetStart + START_Y
+        sta req_y
+        lda AssetStart + START_FACING
+        sta req_facing
         lda AssetStart + START_MAP
-        jsr Map_Load
-        lda AssetStart + START_MAP
-        jsr Sound_MapMusic              ; uploads in the first frames
-        jsr Events_Load
-        jsr Chars_Load
-        jsr Player_Init
-        jsr Map_FillWindow
-        jsr Chars_Draw
-
+        sta req_map
+:
+        ; --- map screen (forced blank) ---
         lda #TEXT_ATTR(0)
         sta print_attr
         jsr InitHud
@@ -154,8 +159,6 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         inx
         cpx #HUD_COLS * 2
         bne :-
-
-        ; --- PPU setup ---
         A8
         lda #$09                        ; mode 1, BG3 high priority
         sta BGMODE
@@ -173,22 +176,11 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         sta OBJSEL
         lda #$17                        ; main screen: BG1, BG2, BG3, OBJ
         sta shadow_tm
-        lda #$0F                        ; display on, full brightness
-        sta shadow_inidisp
         A16
+        stz shadow_bg_scroll + 8
         lda #$FFFF                      ; BG3 V = -1 (see Camera_Compute)
         sta shadow_bg_scroll + 10
-        A8
-        ; Start the first frame at the beginning of a vblank, so it gets a whole frame
-        ; (an earlier NMI would find it unfinished and count a lag frame).
-:       lda HVBJOY                      ; bit 7: in vblank
-        bmi :-
-:       lda HVBJOY
-        bpl :-
-        lda RDNMI                       ; clear the vblank flag: the first NMI comes a frame later
-        lda #$81                        ; NMI + auto-joypad read
-        sta NMITIMEN
-        A16
+        jsr LoadMap
 
 @frame:
         jsr Events_Update
@@ -203,6 +195,13 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
 @move:
         jsr Player_Update
 :       jsr OpenMenu
+        lda req_title                   ; (requested by the event VM)
+        beq @no_title
+        cmp #2
+        bne :+
+        jmp GameOver_Run
+:       jmp Title_Restart
+@no_title:
         lda req_shop_bank
         beq :+
         jsr Shop_Run                    ; (requested by the event VM)
@@ -248,7 +247,7 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         lda core_soft_reset
         bne :+
         jmp @frame
-:       jml Core_SoftReset
+:       jmp Title_Restart               ; L+R+Start+Select
 .endproc
 
 ; Fade out, load map req_map with the player at (req_x, req_y) facing
@@ -258,8 +257,15 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         .a16
         .i16
         jsr Main_FadeOut
+        ; fall through
+.endproc
+
+; ChangeMap from forced blank on.
+.proc LoadMap
+        .a16
+        .i16
         lda req_map
-        jsr Map_Load
+        jsr Map_Load                    ; (NMI off at boot without a title screen)
         lda req_map
         jsr Sound_MapMusic
         jsr Events_Load
@@ -272,9 +278,31 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         jsr Chars_Draw
         lda #$FFFF
         sta req_map
+        jsr Main_EnableNmi
         stz core_lag_frames
         stz core_perf_max
         jmp Main_FadeIn
+.endproc
+
+; Turn the NMI on (once) at the start of a V-blank, so the first frame gets a
+; whole frame (an earlier NMI would find it unfinished and count a lag frame).
+.proc Main_EnableNmi
+        .a16
+        .i16
+        lda nmi_on
+        bne @done
+        inc nmi_on
+        A8
+:       lda HVBJOY                      ; bit 7: in vblank
+        bmi :-
+:       lda HVBJOY
+        bpl :-
+        lda RDNMI                       ; clear the vblank flag: the first NMI comes a frame later
+        lda #$81                        ; NMI + auto-joypad read
+        sta NMITIMEN
+        A16
+@done:
+        rts
 .endproc
 
 ; X opens the main menu while the player stands, no event runs, no message is
@@ -316,6 +344,8 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         A8
         sta shadow_inidisp
         A16
+        jsr Menu_Yield                  ; (late in the frame, e.g. after loading: wait first)
+        jsr Sound_Update                ; sound effects and song uploads go on
         jsl Core_WaitFrame
         lda fade_level
         bne @out
@@ -339,6 +369,8 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         A8
         sta shadow_inidisp
         A16
+        jsr Menu_Yield
+        jsr Sound_Update
         jsl Core_WaitFrame
         lda fade_level
         cmp #15

@@ -118,10 +118,10 @@ public sealed partial class SaveTests
         var layout = new SaveLayout([new SaveRange("game_gold", 0, 4)]);
         var data = new byte[layout.DataSize];
         data[9] = 0x42;
-        var copy = SaveFormat.Copy(layout, 7, new SaveSummary(3, 12, 1, 4000), data);
+        var copy = SaveFormat.Copy(layout, 7, new SaveSummary("Christopher", 12, 1, 4000), data);
         Assert.True(SaveFormat.IsValid(copy, layout));
         Assert.Equal(7, SaveFormat.Sequence(copy));
-        Assert.Equal(new SaveSummary(3, 12, 1, 4000), SaveFormat.Summary(copy));
+        Assert.Equal(new SaveSummary("Christopher", 12, 1, 4000), SaveFormat.Summary(copy));
         Assert.Equal(layout.CopySize, copy.Length);
 
         var broken = (byte[])copy.Clone();
@@ -234,7 +234,8 @@ public sealed partial class SaveTests
         screens.Open();
         Step("");
         screens.Down();
-        screens.Save(new SaveSummary(leader.NameStrip, leader.Level, assets.StartMap.Index, 0));    // under a minute: 0:00
+        var leaderName = folder.Database.Actors[state.Party[0] - 1].Name;
+        screens.Save(new SaveSummary(leaderName, leader.Level, assets.StartMap.Index, 0));    // under a minute: 0:00
         Step("da");
         // after loading: X, the save command (the cursor on the file loaded last), B back to the main menu
         state.Gold += 500;
@@ -246,7 +247,7 @@ public sealed partial class SaveTests
         menus.Open();
         MenuStep("x", menus.Canvas);
         var again = new SaveScreens(assets.Menu, assets.Window);
-        again.Files[File] = new SaveSummary(leader.NameStrip, leader.Level, assets.StartMap.Index, 0);
+        again.Files[File] = new SaveSummary(leaderName, leader.Level, assets.StartMap.Index, 0);
         again.Open(File);
         MenuStep("ddda", again.Canvas);
         menus.CommandDown();
@@ -276,7 +277,7 @@ public sealed partial class SaveTests
         saved.ForEach(data.AddRange);
         byte[] Range(string symbol) => saved[layout.Ranges.ToList().FindIndex(r => r.Symbol == symbol)];
         var actor = (Range("game_party")[0] - 1) * SaveLayout.ActorStateSize;
-        var summary = new SaveSummary(BinaryPrimitives.ReadUInt16LittleEndian(Range("game_actors").AsSpan(actor + 34)),
+        var summary = new SaveSummary(Encoding.Latin1.GetString(Range("game_actors").AsSpan(actor + 16, 16)).Split((char)0)[0],
             BinaryPrimitives.ReadUInt16LittleEndian(Range("game_actors").AsSpan(actor)), assets.StartMap.Index,
             BinaryPrimitives.ReadUInt32LittleEndian(Range("game_time")));
         Assert.InRange(summary.Frames, 100u, 3000u);                // play time up to the save

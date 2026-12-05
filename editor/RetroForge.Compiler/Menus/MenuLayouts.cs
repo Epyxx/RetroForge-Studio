@@ -82,6 +82,17 @@ public static class MenuLayouts
     public const int FileTermCells = 5, FileNameX = 10, FileLevelTermX = 22, FileLevelRight = 28;
     public const int FileMapCells = 12, FileTimeRight = 28;
 
+    // --- title screen (over the picture on BG1) ---
+    public static readonly CellRect TitleCommands = new(10, 19, 12, 6);
+    public const int TitleCommandX = 12, TitleCommandY = 20, TitleHighlightW = 10, TitleCommandCells = 8;
+
+    // --- quit (main menu): to the title or back ---
+    public static readonly CellRect QuitWindow = new(9, 11, 14, 6);
+    public const int QuitX = 11, QuitY = 12, QuitHighlightW = 12, QuitCells = 10;
+
+    // --- game over: the term centered in a window ---
+    public const int GameOverY = 12;
+
     /// <summary>The four parameters menus show (Max HP and Max MP appear as HP and MP).</summary>
     public static readonly Parameter[] ShownParameters = [Parameter.Attack, Parameter.Defense, Parameter.Mind, Parameter.Agility];
 
@@ -173,6 +184,41 @@ public static class MenuLayouts
         return s.End();
     }
 
+    public static byte[] TitleScript(CompiledMenu menu, Terms terms)
+    {
+        var s = new ScriptBuilder(menu);
+        s.Window(TitleCommands);
+        s.Strip(terms.NewGame, TitleCommandX, TitleCommandY);
+        s.Strip(terms.Continue, TitleCommandX, TitleCommandY + 2);
+        return s.End();
+    }
+
+    public static byte[] QuitScript(CompiledMenu menu, Terms terms)
+    {
+        var s = new ScriptBuilder(menu);
+        s.Window(QuitWindow);
+        s.Strip(terms.ToTitle, QuitX, QuitY);
+        s.Strip(terms.Cancel, QuitX, QuitY + 2);
+        return s.End();
+    }
+
+    /// <summary>The game over window: as wide as its term plus a margin, in the middle.</summary>
+    public static CellRect GameOverWindow(CompiledMenu menu, Terms terms)
+    {
+        var index = menu.StripIndex(terms.GameOver);
+        var width = (index < 0 ? 0 : menu.Strips[index].Cells) + 4;
+        return new CellRect((32 - width) / 2, GameOverY, width, 4);
+    }
+
+    public static byte[] GameOverScript(CompiledMenu menu, Terms terms)
+    {
+        var s = new ScriptBuilder(menu);
+        var window = GameOverWindow(menu, terms);
+        s.Window(window);
+        s.Strip(terms.GameOver, window.X + 2, window.Y + 1);
+        return s.End();
+    }
+
     /// <summary>The shop's commands, in order.</summary>
     public static IReadOnlyList<string> ShopCommandTerms(Terms t) => [t.Buy, t.Sell, t.ShopLeave];
 
@@ -207,6 +253,11 @@ public static class MenuLayouts
         {
             Fit(text, ShopHighlightW - 2, $"Database, terms: \"{label}\"");
         }
+        Fit(t.NewGame, TitleCommandCells, "Database, terms: \"New game\"");
+        Fit(t.Continue, TitleCommandCells, "Database, terms: \"Continue\"");
+        Fit(t.ToTitle, QuitCells, "Database, terms: \"Quit: to title\"");
+        Fit(t.Cancel, QuitCells, "Database, terms: \"Quit: cancel\"");
+        Fit(t.GameOver, 28, "Database, terms: \"Game over\"");
         Fit(t.File, FileTermCells, "Database, terms: \"File\"");
         Fit(t.Empty, FileHighlightW - FileNameX, "Database, terms: \"Empty file\"");
         foreach (var (label, text) in new[] { ("Save which file", t.SaveWhich), ("Load which file", t.LoadWhich), ("Saved", t.Saved) })

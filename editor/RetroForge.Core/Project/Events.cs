@@ -135,6 +135,8 @@ public enum MoveStep
 [JsonDerivedType(typeof(Inn), "inn")]
 [JsonDerivedType(typeof(OpenSaveMenu), "saveMenu")]
 [JsonDerivedType(typeof(SaveAccess), "saveAccess")]
+[JsonDerivedType(typeof(GameOver), "gameOver")]
+[JsonDerivedType(typeof(ReturnToTitle), "toTitle")]
 [JsonDerivedType(typeof(Comment), "comment")]
 public abstract class EventCommand;
 
@@ -467,6 +469,12 @@ public sealed class SaveAccess : EventCommand
 {
     public bool Allowed { get; set; } = true;
 }
+
+/// <summary>The game over screen, then the title screen.</summary>
+public sealed class GameOver : EventCommand;
+
+/// <summary>Back to the title screen (the game restarts; what was not saved is lost).</summary>
+public sealed class ReturnToTitle : EventCommand;
 
 /// <summary>The command lists inside commands (branches, loop bodies, options).</summary>
 public static class CommandBlocks

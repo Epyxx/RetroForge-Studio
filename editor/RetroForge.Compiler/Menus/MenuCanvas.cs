@@ -22,7 +22,8 @@ public sealed class MenuCanvas
     public const int VramTiles = 0x2000;
     public const int VramMap = 0x3C00;
     /// <summary>No priority bit: sprites (the party's charsets) appear in front of the windows.</summary>
-    public const ushort Priority = 0;
+    /// <summary>Tilemap priority bit: off in menus (sprites in front), on at the title (in front of the picture).</summary>
+    public bool OnTop { get; set; }
     public const int WindowPalette = 1;
     public const int CursorPalette = 2;
     public const int DisabledPalette = 3;
@@ -48,7 +49,7 @@ public sealed class MenuCanvas
         Array.Clear(Map);
         for (var cell = 0; cell < Columns * Rows; cell++)
         {
-            Map[cell] = (ushort)(cell | Priority | WindowPalette << 10);
+            Map[cell] = (ushort)(cell | (OnTop ? 0x2000 : 0) | WindowPalette << 10);
         }
     }
 

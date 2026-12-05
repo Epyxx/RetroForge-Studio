@@ -15,7 +15,8 @@
 ;   the inside with color 3; text strips (MenuCompiler.cs: raw, wide ones RFLZ)
 ;   and digit cells are copied into cells; every cell has its palette in the tilemap:
 ;   1 window, 2 cursor row, 3 not available. The tiles have no priority bit, so
-;   sprites (the party's charsets) appear in front of the windows.
+;   sprites (the party's charsets) appear in front of the windows; the title
+;   screen sets it (mn_attr), so the canvas covers the picture on BG1.
 ; - Layout scripts (Menu_Draw): $00 end, $01 window x y w h, $02 clear x y w h,
 ;   $03 strip x y strip16, $04 number right y width value24, $05 palette x y w h p.
 ;   Menu_Test also knows $06 list x y w rows count strip16 (rows show the
@@ -41,8 +42,8 @@
 .export Menu_Enter, Menu_Show, Menu_Leave, Menu_Update, Menu_Draw, Menu_ClearCanvas, Menu_Swap
 .export Menu_Window, Menu_Clear, Menu_Strip, Menu_Number, Menu_Palette, Menu_Char
 .export Menu_ListDraw, Menu_ListInput, Menu_ListCursor, Menu_ListUncursor, Menu_ListPush, Menu_ListPop
-.export Menu_Test, Menu_PlaySound, Menu_Close, Menu_Frame, Menu_Yield
-.export mn_x, mn_y, mn_w, mn_h, mn_pal, mn_value
+.export Menu_Test, Menu_PlaySound, Menu_Close, Menu_Frame, Menu_Yield, Menu_Begin
+.export mn_x, mn_y, mn_w, mn_h, mn_pal, mn_value, mn_attr
 .export ls_x, ls_y, ls_w, ls_rows, ls_count, ls_top, ls_cursor, ls_draw, ls_step, ls_pal
 
 .import Main_FadeOut, Main_FadeIn, Map_RestoreTileset, Sound_Update, Sound_PlaySfx
@@ -61,7 +62,6 @@ VRAM_MENU_MAP   = $3C00
 VRAM_BG3_CHR    = $4000                         ; the map screen's BG3 (main.s)
 VRAM_BG3_MAP    = $4800
 CGRAM_MENU      = 8                             ; BG3 palettes 2 and 3
-ATTR            = 0                             ; no priority: sprites in front
 PAL_SHIFT       = 10
 PAL_MASK        = $1C00
 PAL_WINDOW      = 1
@@ -111,6 +111,7 @@ mn_digits:      .res 8                          ; digit indices of a number
 mn_script:      .res 3
 mn_saved_tm:    .res 2
 mn_saved_h:     .res 2                          ; BG3 horizontal scroll of the map screen
+mn_attr:        .res 2                          ; tilemap priority bit: 0 (sprites in front), $2000 (over BG1)
 mn_flags:       .res 2                          ; RunLength: the flags
 mn_limit:       .res 2
 mn_dirty:       .res ROWS                       ; non-zero: the cell row's tiles changed
@@ -154,14 +155,7 @@ POWERS          = 8
         .a16
         .i16
         jsr Main_FadeOut
-        stz ls_sp
-        stz ls_held
-        jsr Menu_ClearCanvas
         A8
-        lda #(VRAM_MENU_MAP >> 10) << 2
-        sta BG3SC
-        lda #VRAM_MENU_CHR >> 12
-        sta BG34NBA
         lda shadow_tm
         sta mn_saved_tm
         lda #TM_MENU
@@ -170,7 +164,23 @@ POWERS          = 8
         lda shadow_bg_scroll + 8
         sta mn_saved_h
         stz shadow_bg_scroll + 8
+        ; fall through
+.endproc
+
+; BG3 shows an empty canvas (forced blank; no fade, nothing saved: the title
+; screen and game over use it directly).
+.proc Menu_Begin
+        .a16
+        .i16
+        stz mn_attr
+        stz ls_sp
+        stz ls_held
+        jsr Menu_ClearCanvas
         A8
+        lda #(VRAM_MENU_MAP >> 10) << 2
+        sta BG3SC
+        lda #VRAM_MENU_CHR >> 12
+        sta BG34NBA
         lda #$80                        ; the asset tables are in bank $80
         sta core_arg_bank
         A16
@@ -947,7 +957,7 @@ Run:                                    ; mn_cell cells, half mn_tmp of each gly
         xba
         asl a
         asl a
-        ora #ATTR
+        ora mn_attr
         sta mn_tmp                      ; priority, palette << 10
         lda #COLUMNS                    ; entry: PaintCells + 5 × (32 - w), minus 1 for RTS
         sec

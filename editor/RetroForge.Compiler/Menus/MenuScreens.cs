@@ -64,7 +64,7 @@ public sealed class MenuScreens
         DrawParty();
     }
 
-    private int CommandPalette(int command) => command < 3 || (command == 3 && _canSave) ? Window : Disabled;
+    private int CommandPalette(int command) => command != 3 || _canSave ? Window : Disabled;
 
     private void CommandList(int cursor)
     {
@@ -390,4 +390,19 @@ public sealed class MenuScreens
 
     /// <summary>B on the save screen (SaveScreens) opened by the save command.</summary>
     public void LeaveSave() => ReturnMain();
+
+    private MenuList? _quit;
+
+    /// <summary>A on "Quit": to the title or back, the cursor on "back".</summary>
+    public void Quit()
+    {
+        Canvas.Run(_menu.Layouts[7]);
+        _quit = new MenuList(Canvas, L.QuitX, L.QuitY, L.QuitHighlightW, 2, 2, (_, _, _) => { }) { Cursor = 1 };
+        _quit.ShowCursor();
+    }
+
+    public void QuitUp() => _quit!.Up();
+
+    /// <summary>A on "back" or B.</summary>
+    public void QuitBack() => ReturnMain();
 }

@@ -88,6 +88,9 @@ internal static class UiScreenshots
         await Show(new MapPropertiesWindow { DataContext = properties }, main, folder, "map_properties");
         eventWindow.Close();
 
+        main.FindControl<TabControl>("MainTabs")!.SelectedIndex = 1;
+        await Task.Delay(500);
+        Save(main, folder, "game_settings");
         main.FindControl<TabControl>("MainTabs")!.SelectedIndex = 2;
         audio.SettingsCommand.Execute(null);
         await Task.Delay(1500);                         // the ARAM map comes from a background build

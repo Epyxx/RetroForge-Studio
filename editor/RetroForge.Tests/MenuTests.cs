@@ -19,6 +19,7 @@ public sealed class MenuTests
     {
         var folder = InstrumentTests.WithoutAudio(ProjectTemplate.Create(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"),
             Path.Combine(TestPaths.NewWorkDirectory(workName), "Menu", "Menu.rfproj"), "Menu"));
+        folder.Project.TitleScreen.Skip = true;              // tests start on the map
         PartyTests.AddDatabase(folder);
         folder.Database.Items[0].Description = "Restores 50 HP to one member.";
         for (var i = 1; i <= 12; i++)

@@ -273,6 +273,8 @@ public sealed class CommandDescriber(SystemData system, IReadOnlyDictionary<stri
         Shop shop => Shop(shop),
         Inn inn => Invariant($"Inn: {inn.Price:N0} {_db.Terms.Currency}"),
         OpenSaveMenu => "Open the save screen",
+        GameOver => "Game over",
+        ReturnToTitle => "Return to the title screen",
         SaveAccess access => access.Allowed ? "Allow saving" : "Forbid saving",
         _ => command.GetType().Name,
     };

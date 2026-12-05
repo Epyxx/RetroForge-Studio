@@ -133,6 +133,9 @@ public sealed class RfProject
 
     /// <summary>Message font, window skin and text speed (Phase 2).</summary>
     public TextSettings Text { get; set; } = new();
+
+    /// <summary>The title screen the game starts with.</summary>
+    public TitleScreenSettings TitleScreen { get; set; } = new();
 }
 
 /// <summary>Facing direction; the order matches the rows of a charset image.</summary>
@@ -154,6 +157,18 @@ public sealed class StartSettings
     public int Y { get; set; }
 
     public Facing Facing { get; set; } = Facing.Down;
+}
+
+public sealed class TitleScreenSettings
+{
+    /// <summary>Picture relative to the project folder (256×224, 4bpp tiles), or null for black.</summary>
+    public string? Picture { get; set; }
+
+    /// <summary>Song key, or null for silence.</summary>
+    public string? Music { get; set; }
+
+    /// <summary>Start a new game on the map at once (for testing the game).</summary>
+    public bool Skip { get; set; }
 }
 
 public sealed class PlayerSettings

@@ -20,6 +20,7 @@ public sealed class InstrumentTests
     {
         var folder = WithoutAudio(ProjectTemplate.Create(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"),
             Path.Combine(root, "Sound", "Sound.rfproj"), "Sound"));
+        folder.Project.TitleScreen.Skip = true;              // tests start on the map
         var audio = Path.Combine(folder.Root, "assets", "audio");
         Directory.CreateDirectory(audio);
         File.WriteAllBytes(Path.Combine(audio, "tone.wav"), WavFile.Write([Sine(2000, 400, 32000)], 32000, 16, new SampleLoop(800, 1280), unityNote: 69));

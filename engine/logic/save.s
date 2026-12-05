@@ -7,10 +7,13 @@
 ;   sizes and the WRAM ranges (editor/RetroForge.Compiler/Saves/SaveLayout.cs).
 ;   Without SRAM the copy size is 0 and nothing can be saved.
 ; - A copy (SaveFormat.cs): $00 "RFS1", $04 layout hash, $08 sequence number,
-;   $0A data length, $0C leader's name strip, $0E leader's level, $10 map
-;   index, $12 play time in frames, $16 data: map index, x, y, facing (words),
+;   $0A data length, $0C leader's name (16 bytes), $1C leader's level, $1E map
+;   index, $20 play time in frames, $24 data: map index, x, y, facing (words),
 ;   then the ranges; at the end a CRC-16/CCITT (init $FFFF, polynomial $1021)
 ;   of everything before it.
+; - Names are kept as text: strip numbers change from build to build, so a
+;   loaded save finds its actors' name strips in this build's name table
+;   (MENU_NAMES; a name it does not know gets the database name's strip).
 ; - Every file has two copies, A and B, at SRAM offset (file × 2 + copy) ×
 ;   copy size. A save writes A completely, then B: a power loss leaves either
 ;   the new save in A or the old one in B. Loading takes the newest valid copy
@@ -36,7 +39,7 @@
 .include "assets.inc"
 .include "party.inc"
 
-.export Save_Init, Save_Available, Save_Write, Save_Load, Save_Scan
+.export Save_Init, Save_Available, Save_Write, Save_Load, Save_Scan, Save_Any
 .export SaveScreen_Run, SaveScreen_Draw, SaveScreen_Loop
 .export req_save, req_load
 
@@ -46,7 +49,7 @@
 .import ls_x, ls_y, ls_w, ls_rows, ls_count, ls_top, ls_cursor, ls_draw, ls_step, ls_pal
 .import DrawLayout, Number, StripAt, TermAt, Buzzer, Confirm
 .import Party_ActorOffset, Chars_Draw, Main_FadeIn
-.importzp map_index, pl_x, pl_y, pl_facing, req_map, req_x, req_y, req_facing
+.importzp map_index, pl_x, pl_y, pl_facing, req_map, req_x, req_y, req_facing, pt_rec
 
 SRAM            = $700000
 FILES           = 3
@@ -56,14 +59,15 @@ SV_MAGIC        = $00
 SV_HASH         = $04
 SV_SEQUENCE     = $08
 SV_LENGTH       = $0A
-SV_NAME         = $0C
-SV_LEVEL        = $0E
-SV_MAP          = $10
-SV_TIME         = $12
-SV_DATA         = $16
+SV_NAME         = $0C                   ; 16 bytes: the text (strip numbers change between builds)
+SV_LEVEL        = $1C
+SV_MAP          = $1E
+SV_TIME         = $20
+SV_DATA         = $24
+NAME_BYTES      = 16
 CORE_SIZE       = 8
 MAGIC_LOW       = $4652                 ; "RF"
-MAGIC_HIGH      = $3153                 ; "S1"
+MAGIC_HIGH      = $3253                 ; "S2"
 BUF_SIZE        = 8192
 
 LAYOUT_SAVE     = 5
@@ -71,6 +75,7 @@ TERM_LEVEL      = 1
 TERM_FILE       = 37
 TERM_EMPTY      = 38
 TERM_SAVE_WHICH = 39
+TERM_LOAD_WHICH = 40
 TERM_SAVED      = 41
 
 HELP_X          = 1
@@ -102,6 +107,7 @@ sv_num:         .res 4                  ; division
 sv_rem:         .res 2
 sv_div:         .res 2
 sv_last:        .res 2                  ; file saved or loaded last (the cursor)
+sv_mode:        .res 2                  ; save screen: 0 saving, 1 loading
 ; per file, after Save_Scan
 sv_valid:       .res FILES * 2          ; newest valid copy + 1, 0 = none
 sv_same:        .res FILES * 2          ; non-zero: both copies valid with the same sequence
@@ -362,7 +368,15 @@ CrcTable:
         sta sv_valid, x
         lda f:sv_buf + SV_SEQUENCE
         sta sv_seq, x
-        lda f:sv_buf + SV_NAME
+        phx
+        lda #.loword(sv_buf) + SV_NAME  ; the leader's name strip in this build
+        sta pt_rec
+        A8
+        lda #^sv_buf
+        sta pt_rec + 2
+        A16
+        jsr NameStrip
+        plx
         sta sv_name, x
         lda f:sv_buf + SV_LEVEL
         sta sv_level, x
@@ -380,6 +394,23 @@ CrcTable:
         lda sv_copy
         cmp #2
         bne @copy
+        rts
+.endproc
+
+; A = the number of files with a valid copy (Z set if none); scans every file.
+.proc Save_Any
+        .a16
+        .i16
+        jsr Save_Scan
+        stz sv_tmp
+        ldx #(FILES - 1) * 2
+:       lda sv_valid, x
+        beq :+
+        inc sv_tmp
+:       dex
+        dex
+        bpl :--
+        lda sv_tmp
         rts
 .endproc
 
@@ -440,19 +471,29 @@ CrcTable:
         lda AssetSave + SAVE_DATA_SIZE
         sta f:sv_buf + SV_LENGTH
         ; summary: the leader, the place, the play time
-        lda #NO_STRIP
-        sta f:sv_buf + SV_NAME
         lda #0
         sta f:sv_buf + SV_LEVEL
+        ldx #NAME_BYTES - 2
+:       sta f:sv_buf + SV_NAME, x
+        dex
+        dex
+        bpl :-
         lda f:game_party
         and #$00FF
         beq :+
         jsr Party_ActorOffset
         tax
-        lda f:game_actors + ACT_NAME_STRIP, x
-        sta f:sv_buf + SV_NAME
         lda f:game_actors + ACT_LEVEL, x
         sta f:sv_buf + SV_LEVEL
+        txa                             ; the name (16 bytes)
+        clc
+        adc #.loword(game_actors) + ACT_NAME
+        tax
+        ldy #.loword(sv_buf) + SV_NAME
+        lda #NAME_BYTES - 1
+        phb
+        mvn #^game_actors, #^sv_buf
+        plb
 :       lda map_index
         sta f:sv_buf + SV_MAP
         sta f:sv_buf + SV_DATA
@@ -565,6 +606,7 @@ CrcTable:
         jsr NextRange
         bra @range
 @core:
+        jsr FixNameStrips
         lda f:sv_buf + SV_DATA + 2
         sta req_x
         lda f:sv_buf + SV_DATA + 4
@@ -582,6 +624,100 @@ CrcTable:
         rts
 .endproc
 
+; Every actor's name strip from this build's name table (by the name's text).
+.proc FixNameStrips
+        .a16
+        .i16
+        stz sv_i
+@actor:
+        lda sv_i
+        cmp AssetDatabase + DB_ACTOR_COUNT
+        bcs @done
+        inc a                           ; the name in the actor state
+        jsr Party_ActorOffset
+        sta sv_y
+        clc
+        adc #.loword(game_actors) + ACT_NAME
+        sta pt_rec
+        A8
+        lda #^game_actors
+        sta pt_rec + 2
+        A16
+        jsr NameStrip
+        cmp #NO_STRIP
+        bne @store
+        lda sv_i                        ; unknown: the database name
+        asl a
+        asl a
+        asl a
+        asl a
+        asl a
+        clc
+        adc AssetDatabase + DB_ACTORS
+        sta pt_rec
+        A8
+        lda AssetDatabase + DB_ACTORS + 2
+        sta pt_rec + 2
+        A16
+        lda [pt_rec]                    ; ACTR_NAME_STRIP
+@store:
+        ldx sv_y
+        sta f:game_actors + ACT_NAME_STRIP, x
+        inc sv_i
+        bra @actor
+@done:
+        rts
+.endproc
+
+; A = this build's strip of the name at [pt_rec] ($00-terminated or 16
+; characters), NO_STRIP if the name table does not have it.
+.proc NameStrip
+        .a16
+        .i16
+        ldx AssetMenu + MENU_NAMES
+        lda a:0, x
+        sta sv_len                      ; names left
+        inx
+        inx
+@entry:
+        lda sv_len
+        beq @none
+        phx
+        lda a:0, x                      ; the text
+        tax
+        ldy #0
+        A8
+@char:
+        lda a:0, x
+        cmp [pt_rec], y
+        bne @next
+        cmp #0
+        beq @found
+        inx
+        iny
+        cpy #NAME_BYTES
+        bne @char
+        lda a:0, x                      ; 16 equal characters: the text must end too
+        beq @found
+@next:
+        A16
+        plx
+        inx
+        inx
+        inx
+        inx
+        dec sv_len
+        bra @entry
+@found:
+        A16
+        plx
+        lda a:2, x
+        rts
+@none:
+        lda #NO_STRIP
+        rts
+.endproc
+
 ; --- save screen --------------------------------------------------------------------------
 
 ; The save screen of a Open save menu command: from the map and back.
@@ -589,6 +725,7 @@ CrcTable:
         .a16
         .i16
         jsr Menu_Enter
+        lda #0                          ; saving
         jsr SaveScreen_Draw
         jsr Menu_Show
         jsr SaveScreen_Loop
@@ -598,16 +735,20 @@ CrcTable:
         jmp Main_FadeIn
 .endproc
 
-; The save screen on the canvas: the question and the files, the cursor on the
-; file saved last.
+; The save screen on the canvas (A = 0 saving, 1 loading): the question and
+; the files, the cursor on the file saved or loaded last.
 .proc SaveScreen_Draw
         .a16
         .i16
+        sta sv_mode
         jsr Menu_ClearCanvas
         lda #LAYOUT_SAVE
         jsr DrawLayout
         lda #TERM_SAVE_WHICH
-        jsr HelpTerm
+        ldx sv_mode
+        beq :+
+        lda #TERM_LOAD_WHICH
+:       jsr HelpTerm
         jsr Save_Scan
         lda #FILE_X
         sta ls_x
@@ -629,7 +770,9 @@ CrcTable:
         jmp Menu_ListDraw
 .endproc
 
-; A saves in the file under the cursor, B leaves.
+; Saving: A saves in the file under the cursor, B leaves. Loading: A loads the
+; file under the cursor (carry clear; the position is in req_map ...), B leaves
+; (carry set).
 .proc SaveScreen_Loop
         .a16
         .i16
@@ -640,6 +783,17 @@ CrcTable:
         beq @done
         cmp #LIST_CONFIRM
         bne @frame
+        lda sv_mode
+        beq @save
+        lda ls_cursor                   ; loading
+        jsr Save_Load
+        bcs :+
+        jsr Confirm
+        clc
+        rts
+:       jsr Buzzer
+        bra @frame
+@save:
         lda ls_cursor
         jsr Save_Write
         php
@@ -653,6 +807,7 @@ CrcTable:
         jsr HelpTerm
         bra @frame
 @done:
+        sec
         rts
 .endproc
 
