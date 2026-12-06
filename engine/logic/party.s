@@ -9,7 +9,10 @@
 ; - game_party: actor ids of up to 4 members in order, then zeros;
 ;   game_party_size: their number
 ; - game_items: count per item id (byte, 0-99)
-; - game_actors: 64 bytes per actor (index = id - 1), see ACT_* below
+; - game_actors: 64 bytes per actor (index = id - 1), see ACT_* in party.inc;
+;   besides level, EXP, HP, MP, equipment and name an actor has its states (a
+;   bit mask) and the skills it knows (in the order learned: a new game knows
+;   those up to the initial level, a battle's level-ups teach more)
 ;
 ; An actor's level follows its EXP: the level table holds the total EXP of
 ; every level. When the level changes, HP and MP change by as much as their
@@ -30,7 +33,7 @@
 .export Party_NewGame, Party_Gold, Party_Items, Party_Join, Party_Leave, Party_InParty
 .export Party_ChangeExp, Party_ChangeLevel, Party_ChangeHp, Party_ChangeMp, Party_Recover
 .export Party_Equip, Party_SetName, Party_ActorOffset, Party_Parameter, Party_UseItem, Party_ItemRecord
-.export Party_ExpToNext
+.export Party_ExpToNext, Party_Learn
 .exportzp pt_rec
 
 MAX_GOLD        = 999999
@@ -68,6 +71,8 @@ game_items:     .res 256
 game_actors:    .res MAX_ACTORS * ACTOR_SIZE
 game_flags:     .res 2                  ; FLAG_NO_MENU, FLAG_NO_SAVE
 game_time:      .res 4                  ; play time in frames (save.s keeps it up to date)
+pt_learned:     .res MAX_SKILLS             ; skills learned by the last Party_Learn
+pt_learned_n:   .res 2
 
 ; Run routine one for actor A, or for every party member if A = 0 (pt_id set).
 .macro EACH_TARGET one
@@ -127,6 +132,14 @@ done:
         bcs @party
 :       pha
         jsr InitActor
+        lda 1, s                        ; the skills up to its initial level
+        jsr Party_ActorOffset
+        tax
+        lda f:game_actors + ACT_LEVEL, x
+        tay
+        ldx #0
+        lda 1, s
+        jsr Party_Learn
         pla
         inc a
         bra @actor
@@ -253,6 +266,82 @@ done:
         A8
         lda AssetLevelTables + 2, x
         sta pt_ptr + 2
+        A16
+        rts
+.endproc
+
+; Actor A learns the skills of the levels above X up to Y (its list in
+; AssetBattleData, in list order); skills it knows are skipped, and it knows at
+; most MAX_SKILLS. The new ones are listed in pt_learned (pt_learned_n of them).
+.proc Party_Learn
+        .a16
+        .i16
+        stx pt_tmp                      ; from
+        sty pt_tmp + 2                  ; to
+        pha
+        jsr Party_ActorOffset
+        sta pt_state
+        lda #0
+        sta f:pt_learned_n
+        pla
+        dec a
+        asl a
+        clc
+        adc f:AssetBattleData + BD_LEARN
+        tax
+        lda f:AssetBattleData, x        ; its (level, skill) pairs
+        tax
+@pair:
+        lda f:AssetBattleData, x
+        and #$00FF
+        beq @done
+        cmp pt_tmp
+        beq @next
+        bcc @next                       ; level <= from
+        cmp pt_tmp + 2
+        beq :+
+        bcs @next                       ; level > to
+:       lda f:AssetBattleData + 1, x
+        and #$00FF
+        phx
+        jsr Know
+        plx
+@next:  inx
+        inx
+        bra @pair
+@done:  rts
+.endproc
+
+; Actor pt_state learns skill A unless it knows it or MAX_SKILLS already.
+.proc Know
+        .a16
+        .i16
+        sta pt_param
+        ldx pt_state
+        ldy #0
+@scan:
+        lda f:game_actors + ACT_SKILLS, x
+        and #$00FF
+        beq @add
+        cmp pt_param
+        beq @done
+        inx
+        iny
+        cpy #MAX_SKILLS
+        bne @scan
+@done:  rts
+@add:
+        A8
+        lda pt_param
+        sta f:game_actors + ACT_SKILLS, x
+        A16
+        lda f:pt_learned_n
+        tax
+        inc a
+        sta f:pt_learned_n
+        A8
+        lda pt_param
+        sta f:pt_learned, x
         A16
         rts
 .endproc

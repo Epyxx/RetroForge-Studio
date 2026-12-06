@@ -207,10 +207,16 @@ public sealed partial class SaveLayout
         }
     }
 
-    /// <summary>FNV-1a (32 bits) of the format version and the ranges.</summary>
+    /// <summary>
+    /// What an actor's state holds (engine ACT_*): a save from a build with another actor layout
+    /// cannot be loaded, even with the same ranges.
+    /// </summary>
+    public const string ActorLayout = "level,exp,hp,mp,equip,name,strip,states36,skills40";
+
+    /// <summary>FNV-1a (32 bits) of the format version, the actor layout and the ranges.</summary>
     private static uint ComputeHash(IEnumerable<SaveRange> ranges)
     {
-        var text = SaveFormat.Magic + ";" + string.Join(";", ranges.Select(r => string.Create(CultureInfo.InvariantCulture, $"{r.Symbol}+{r.Offset}:{r.Length}")));
+        var text = SaveFormat.Magic + ";" + ActorLayout + ";" + string.Join(";", ranges.Select(r => string.Create(CultureInfo.InvariantCulture, $"{r.Symbol}+{r.Offset}:{r.Length}")));
         var hash = 2166136261u;
         foreach (var b in Encoding.UTF8.GetBytes(text))
         {

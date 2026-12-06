@@ -35,7 +35,7 @@
 .import Title_Run, Title_Restart, GameOver_Run, req_title
 .exportzp req_map, req_x, req_y, req_facing, req_text, req_text_bank
 .export Main_FadeOut, Main_FadeIn, Main_EnableNmi, Main_RestoreMapScreen, req_menu, req_menu_bank
-.import Menu_Test, Battle_Test, req_battle: far
+.import Menu_Test, Battle_Test: far, req_battle: far
 
 ; Logic_Main is declared global in core_api.inc
 
@@ -171,7 +171,7 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         jsr Menu_Test                   ; (tests: a menu screen from a script in WRAM)
 :       lda f:req_battle
         beq :+
-        jsr Battle_Test                 ; (tests: a battle screen from a script in WRAM)
+        jsl Battle_Test                 ; (tests: a battle screen from a script in WRAM)
 :       jsr Camera_Update
         jsr Chars_Draw
         jsr Text_Update

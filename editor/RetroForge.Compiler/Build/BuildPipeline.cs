@@ -81,9 +81,14 @@ public sealed class BuildPipeline
             assets.Audio = sound.Audio;
         }
         var bankCount = project.Cartridge.RomSizeKb * 1024 / BankAllocator.LoRomBankSize;
+        if (bankCount <= BankAllocator.EngineCodeBank)
+        {
+            assetErrors.Add($"The engine needs at least {(BankAllocator.EngineCodeBank + 1) * BankAllocator.LoRomBankSize / 1024} KiB of ROM.");
+        }
         var placements = assets is null
             ? []
-            : BankAllocator.Place([.. assets.Blobs, .. assets.AudioBlobs()], firstBank: 1, bankCount, BankAllocator.LoRomBankSize, assetErrors);
+            : BankAllocator.Place([.. assets.Blobs, .. assets.AudioBlobs()], firstBank: 1, bankCount, BankAllocator.LoRomBankSize, assetErrors,
+                new Dictionary<int, int> { [BankAllocator.EngineCodeBank] = BankAllocator.EngineCodeBytes });
         foreach (var error in assetErrors)
         {
             log.Error(error);

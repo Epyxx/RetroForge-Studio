@@ -12,6 +12,7 @@ RF_ASSETS_INC = 1
 .global AssetMapCount, AssetMapTable, AssetTilesetTable, AssetCharsetTable, AssetPlayerInfo, AssetStart, AssetText
 .global AssetVmCost, AssetDatabase, AssetLevelTables, AssetMenu, AssetSave, AssetTitle, AssetBattle
 .global AssetAudio, AssetAudioUploads, AssetSongs, AssetSongAddress, AssetSystemSounds
+.global AssetBattleData: far
 
 ; AssetAudio: far address of the sound driver in IPL ROM data blocks (length, address, data).
 ; AssetAudioUploads (bank $80): word count, then per block:
@@ -91,6 +92,8 @@ MENU_LAYOUTS        = 15    ; word address: layout scripts (Menu_Draw) of the me
 MENU_MAP_NAMES      = 17    ; word address: strip of each map's name (map index), NO_STRIP if empty
 MENU_NAMES          = 19    ; word address: count, then per actor name: text address ($00-terminated), strip
 MENU_COMMANDS       = 21    ; word address: count, then the main menu's commands (words: 0 items, 1 equipment, 2 status, 3 save, 4 quit)
+MENU_SKILL_NAMES    = 23    ; word address: strip of each skill's name (id - 1)
+MENU_SKILL_DESCS    = 25    ; word address: strip of each skill's description, NO_STRIP if empty
 
 ; AssetTitle (bank $80): the title screen (TitleCompiler.cs)
 TITLE_PICTURE       = 0     ; word: 1 = a picture on BG1, 0 = black, 2 = no title (a new game at once)
@@ -127,6 +130,117 @@ FOE_W               = 4
 FOE_H               = 5
 FOE_NAME            = 6     ;   word: address of its name (bank $80, $00-terminated)
 FOE_SIZE            = 8
+; AssetBattleData (far label, one blob): the data battles run on (BattleData.cs).
+; Every reference is an offset from the blob's start (0 = none); texts are
+; $00-terminated, messages hold MSGCODE_* for what the engine fills in.
+BD_SKILLS           = 0     ; word: offset of the skill records (id 1 first, SKILL_SIZE each)
+BD_SKILL_COUNT      = 2     ; word
+BD_STATES           = 4     ; word: offset of the state records (id 1 first, STS_SIZE each)
+BD_STATE_COUNT      = 6     ; word (at most 32: a battler's states are a bit mask)
+BD_ENEMIES          = 8     ; word: offset of a word table: per enemy (id - 1) the offset of its record
+BD_ENEMY_COUNT      = 10    ; word
+BD_LEARN            = 12    ; word: offset of a word table: per actor (id - 1) the offset of its (level, skill) pairs, $00 at the end
+BD_CRITICAL         = 14    ; word: offset of the actors' critical hit chances (a byte per actor)
+BD_ITEM_NAMES       = 16    ; word: offset of a word table: per item (id - 1) the offset of its name
+BD_MESSAGES         = 18    ; word: offset of a word table: per message (MSG_*) the offset of its text
+; skill record
+SKILL_SIZE          = 28
+SK_KIND             = 0     ; byte: SKILL_DAMAGE, SKILL_RECOVERY, SKILL_STATES, SKILL_SWITCH
+SK_TARGET           = 1     ; byte: TARGET_*
+SK_USE              = 2     ; byte: 0 battle, 1 menu, 2 both
+SK_STAT             = 3     ; byte: 0 HP, 1 MP
+SK_MP               = 4     ; word: MP cost
+SK_POWER            = 6     ; word
+SK_ATTACK           = 8     ; byte: Attack influence 0-10
+SK_MIND             = 9     ; byte: Mind influence 0-10
+SK_VARIANCE         = 10    ; byte: variance in percent
+SK_HIT              = 11    ; byte: hit rate in percent
+SK_SWITCH           = 12    ; word: switch skills
+SK_ADD              = 14    ; dword: states added (bit n - 1 = state n)
+SK_REMOVE           = 18    ; dword: states removed
+SK_NAME             = 22    ; word: offset of the name
+SK_STRIP            = 24    ; word: menu strip of the name
+SK_DESC             = 26    ; word: menu strip of the description, NO_STRIP
+SKILL_DAMAGE        = 0
+SKILL_RECOVERY      = 1
+SKILL_STATES        = 2
+SKILL_SWITCH        = 3
+TARGET_ENEMY        = 0
+TARGET_ENEMIES      = 1
+TARGET_ALLY         = 2
+TARGET_ALLIES       = 3
+TARGET_USER         = 4
+USE_MENU            = 1
+; state record
+STS_SIZE            = 16
+STS_RESTRICT        = 0     ; byte: 1 = cannot act
+STS_AFTER           = 1     ; byte: 1 = ends after the battle
+STS_PERCENT         = 2     ; 4 bytes: Attack, Defense, Mind, Agility in percent (0-200)
+STS_HP_TURN         = 6     ; byte, signed: HP change per turn in percent of Max HP
+STS_TURNS           = 7     ; byte: turns before it may wear off (0 = never)
+STS_CHANCE          = 8     ; byte: chance per turn to wear off after them
+STS_HIT             = 9     ; byte: chance to end when hit
+STS_ACTOR_MSG       = 10    ; word: offset of the message when an actor gets it
+STS_ENEMY_MSG       = 12    ; word: ... when an enemy gets it
+STS_RECOVER_MSG     = 14    ; word: ... when it ends
+; enemy record
+EN_HP               = 0     ; words: Max HP, Max MP, Attack, Defense, Mind, Agility
+EN_MP               = 2
+EN_PARAMS           = 4
+EN_CRITICAL         = 12    ; byte: critical hit chance
+EN_DROP_CHANCE      = 13    ; byte
+EN_DROP             = 14    ; byte: item id, 0 = none
+EN_ACTION_COUNT     = 15    ; byte
+EN_EXP              = 16    ; dword
+EN_GOLD             = 20    ; dword
+EN_ACTIONS          = 24    ; per action EA_SIZE bytes:
+EA_KIND             = 0     ;   byte: EA_ATTACK, EA_DEFEND, EA_SKILL, EA_ESCAPE, EA_WAIT
+EA_SKILL            = 1     ;   byte: skill id (0 = cannot be used)
+EA_CONDITION        = 2     ;   byte: COND_ALWAYS, COND_TURNS, COND_HP, COND_SWITCH
+EA_RATING           = 3     ;   byte
+EA_A                = 4     ;   word: condition values
+EA_B                = 6     ;   word
+EA_SIZE             = 8
+EA_ATTACK           = 0
+EA_DEFEND           = 1
+EA_SKILL_KIND       = 2
+EA_ESCAPE           = 3
+EA_WAIT             = 4
+COND_ALWAYS         = 0
+COND_TURNS          = 1
+COND_HP             = 2
+COND_SWITCH         = 3
+; message codes and messages
+MSGCODE_USER        = 1     ; the acting battler's name
+MSGCODE_TARGET      = 2     ; the target's name
+MSGCODE_VALUE       = 3     ; a number
+MSGCODE_SKILL       = 4     ; a skill's name
+MSGCODE_ITEM        = 5     ; an item's name
+MSG_ENCOUNTER       = 0
+MSG_ATTACK          = 1
+MSG_DEFEND          = 2
+MSG_SKILL           = 3
+MSG_ITEM            = 4
+MSG_DAMAGE          = 5
+MSG_MP_DAMAGE       = 6
+MSG_RECOVER_HP      = 7
+MSG_RECOVER_MP      = 8
+MSG_MISS            = 9
+MSG_NO_EFFECT       = 10
+MSG_CRITICAL        = 11
+MSG_ACTOR_DOWN      = 12
+MSG_ENEMY_DOWN      = 13
+MSG_ESCAPED         = 14
+MSG_ESCAPE_FAILED   = 15
+MSG_ENEMY_ESCAPE    = 16
+MSG_VICTORY         = 17
+MSG_EXP             = 18
+MSG_GOLD            = 19
+MSG_DROP            = 20
+MSG_LEVEL_UP        = 21
+MSG_LEARN           = 22
+MSG_DEFEAT          = 23
+
 ; AssetSave (bank $80): what a save holds (SaveLayout.cs); the copy format is in save.s
 SAVE_HASH           = 0     ; dword: layout hash
 SAVE_DATA_SIZE      = 4     ; word: core block and ranges

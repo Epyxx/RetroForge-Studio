@@ -101,6 +101,12 @@ public sealed class BattleModel
 
     public List<BattleEvent> Events { get; } = [];
 
+    /// <summary>Where each turn's end began in <see cref="Events"/> (its state messages name the battler itself as the user).</summary>
+    public List<int> TurnEnds { get; } = [];
+
+    /// <summary>Called after every action and after the end of a turn (the engine's Battle_Snapshot).</summary>
+    public Action<BattleModel>? AfterAction { get; set; }
+
     public IEnumerable<Battler> All => _actors.Concat(_enemies);
 
     /// <summary>The enemies appear.</summary>
@@ -167,11 +173,14 @@ public sealed class BattleModel
                 Act(battler, (EnemyAction)plans[battler]);
             }
             CheckEnd();
+            AfterAction?.Invoke(this);
         }
         if (Outcome == BattleOutcome.None)
         {
+            TurnEnds.Add(Events.Count);
             EndOfTurn();
             CheckEnd();
+            AfterAction?.Invoke(this);
         }
         foreach (var battler in All)
         {
@@ -429,10 +438,11 @@ public sealed class BattleModel
         return (int)Math.Clamp(amount, 0, MaxDamage);
     }
 
+    /// <summary>Adds and removes states in id order (the engine keeps them as bit masks).</summary>
     private bool ChangeStates(Battler target, List<int>? add, List<int>? remove)
     {
         var changed = false;
-        foreach (var id in add ?? [])
+        foreach (var id in (add ?? []).Distinct().Order())
         {
             if (_db.State(id) is not null && target.AddState(id))
             {
@@ -440,7 +450,7 @@ public sealed class BattleModel
                 changed = true;
             }
         }
-        foreach (var id in remove ?? [])
+        foreach (var id in (remove ?? []).Distinct().Order())
         {
             if (target.RemoveState(id))
             {

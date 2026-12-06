@@ -48,6 +48,18 @@ RF_MACROS_INC = 1
 ; Set DBR to an 8-bit bank value via the stack (clobbers nothing but DBR).
 ; 257 * bank = (bank << 8) | bank; written without a leading parenthesis so
 ; ca65 does not parse it as an indirect operand.
+; Call a routine in bank $80 (ending with RTS) from code in another bank
+; (engine/core/farcall.s). A must be 16 bits wide; A, X, Y and the carry pass
+; through to the routine and back.
+.macro CALL80 routine
+        .assert .asize = 16, error, "CALL80 needs A16"
+        pha
+        lda #.loword(routine)
+        sta core_far_target
+        pla
+        jsl Core_Call80
+.endmacro
+
 .macro SET_DBR bank
         pea 257 * (bank)
         plb

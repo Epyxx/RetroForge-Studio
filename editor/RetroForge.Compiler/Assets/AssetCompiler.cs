@@ -230,6 +230,7 @@ public static class AssetCompiler
         var save = SaveLayoutFor(folder, errors);
         var title = TitleCompiler.Compile(folder, errors);
         var battle = Battle.BattleCompiler.Compile(folder, window, font, errors);
+        Battle.BattleData.CheckGlyphs(folder.Database, font, errors);
         if (menu is not null)
         {
             Menus.MenuLayouts.Validate(menu, folder, errors);
@@ -321,6 +322,7 @@ public static class AssetCompiler
             Packed(Invariant($"troop{troop.Id}_map"), troop.MapBytes());
             blobs.Add(new AssetBlob(Invariant($"troop{troop.Id}_palettes"), troop.PaletteBytes()));
         }
+        blobs.Add(new AssetBlob("battle_data", Battle.BattleData.Compile(folder.Database, menu)));
 
         return new CompiledAssets
         {
@@ -543,6 +545,7 @@ public static class AssetCompiler
         Line(".export AssetMapCount, AssetMapTable, AssetTilesetTable, AssetCharsetTable, AssetPlayerInfo, AssetStart, AssetText");
         Line(".export AssetVmCost, AssetAudio, AssetAudioUploads, AssetSongs, AssetSongAddress, AssetSystemSounds");
         Line(".export AssetDatabase, AssetLevelTables, AssetMenu, AssetSave, AssetTitle, AssetBattle");
+        Line(".export AssetBattleData: far");
         Line(".import game_gold: far, game_party: far, game_party_size: far, game_flags: far, game_time: far");
         Line(".import game_items: far, game_actors: far, game_switches: far, game_vars: far, game_self: far");
         foreach (var group in placements.GroupBy(p => p.Bank).OrderBy(g => g.Key))
@@ -559,6 +562,8 @@ public static class AssetCompiler
         }
 
         int Size(string name) => placements.Single(p => p.Blob.Name == name).Blob.Data.Length;
+        Line("");
+        Line("AssetBattleData = Blob_battle_data   ; skills, states, enemies, learned skills, item names, messages (BattleData.cs)");
         Line("");
         Line(".segment \"RODATA\"");
         Line(Invariant($"AssetMapCount:  .word {assets.Maps.Count}"));
@@ -669,6 +674,7 @@ public static class AssetCompiler
         Line(Invariant($"        .addr MenuStrips, {menuAssets.Strips.Count}"));
         Line("        .faraddr Blob_menu_digits");
         Line("        .addr MenuPalettes, MenuTerms, MenuItemNames, MenuItemDescriptions, MenuLayouts, MenuMapNames, MenuNames, MenuCommands");
+        Line("        .addr MenuSkillNames, MenuSkillDescriptions");
         Line("MenuStrips:                     ; far address, cells (+ $80: RFLZ-compressed)");
         for (var i = 0; i < menuAssets.Strips.Count; i++)
         {
@@ -686,6 +692,10 @@ public static class AssetCompiler
         Line(Words(menuAssets.ItemDescriptionStrips));
         Line("MenuMapNames:");
         Line(Words(menuAssets.MapNameStrips));
+        Line("MenuSkillNames:");
+        Line(Words(menuAssets.SkillNameStrips));
+        Line("MenuSkillDescriptions:");
+        Line(Words(menuAssets.SkillDescriptionStrips));
         Line("MenuNames:                      ; count, then per name: address of the text ($00-terminated), strip");
         Line(Invariant($"        .word {menuAssets.NameStrips.Count}"));
         for (var i = 0; i < menuAssets.NameStrips.Count; i++)

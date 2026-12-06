@@ -87,6 +87,9 @@ public static class MenuLayouts
     public static readonly CellRect TitleCommands = new(10, 19, 12, 6);
     public const int TitleCommandX = 12, TitleCommandY = 20, TitleHighlightW = 10, TitleCommandCells = 8;
 
+    /// <summary>The battle's windows (engine/logic/fight.s): command words and skill names in their lists.</summary>
+    public const int BattleCommandCells = 7, BattleSkillCells = 24;
+
     /// <summary>The title's command window at a position (bottom, middle or top of the screen).</summary>
     public static CellRect TitleWindow(WindowPosition position) => TitleCommands with
     {
@@ -332,6 +335,15 @@ public static class MenuLayouts
         {
             var item = db.Items[i];
             Fit(item.Name, item.IsEquipment ? SlotItemCells : ItemNameCells, FormattableString.Invariant($"Database, item {i + 1}"));
+        }
+        foreach (var (label, text) in new[] { ("Fight command", t.Fight), ("Escape command", t.Escape), ("Attack command", t.AttackCommand),
+                     ("Skill command", t.SkillCommand), ("Defend command", t.DefendCommand), ("Items command", t.Items) })
+        {
+            Fit(text, BattleCommandCells, $"Database, terms: \"{label}\" (battle)");
+        }
+        for (var i = 0; i < db.Skills.Count; i++)
+        {
+            Fit(db.Skills[i].Name, BattleSkillCells, FormattableString.Invariant($"Database, skill {i + 1}"));
         }
     }
 

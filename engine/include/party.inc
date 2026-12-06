@@ -9,6 +9,7 @@ RF_PARTY_INC = 1
 .global game_gold: far, game_party: far, game_party_size: far, game_items: far, game_actors: far, game_flags: far
 .global game_time: far
 .global pt_amount, pt_steps
+.global pt_learned: far, pt_learned_n: far
 
 FLAG_NO_MENU    = 1                     ; game_flags: X does not open the main menu
 FLAG_NO_SAVE    = 2                     ; game_flags: the main menu cannot save
@@ -25,5 +26,8 @@ ACT_EQUIP       = 10                    ; 5 bytes: weapon, shield, helmet, armor
 ACT_NAME        = 16                    ; up to 16 characters, $00-terminated
 NAME_LENGTH     = 16
 ACT_NAME_STRIP  = 34                    ; word: menu strip of the name
+ACT_STATES      = 36                    ; dword: states (bit n - 1 = state n)
+ACT_SKILLS      = 40                    ; skill ids in the order learned, $00 after the last
+MAX_SKILLS      = 24                    ; skills an actor can know
 
 .endif

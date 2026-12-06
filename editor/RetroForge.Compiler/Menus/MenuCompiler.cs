@@ -32,6 +32,10 @@ public sealed class CompiledMenu
     public required IReadOnlyList<int> ItemDescriptionStrips { get; init; }
     /// <summary>Strip of each map's name (map index order), or <see cref="NoStrip"/>.</summary>
     public required IReadOnlyList<int> MapNameStrips { get; init; }
+    /// <summary>Strip of each skill's name (battle skill list).</summary>
+    public IReadOnlyList<int> SkillNameStrips { get; init; } = [];
+    /// <summary>Strip of each skill's description, or <see cref="NoStrip"/>.</summary>
+    public IReadOnlyList<int> SkillDescriptionStrips { get; init; } = [];
     /// <summary>
     /// Every name an actor can have (database names and Change name names) with its strip: a
     /// loaded save finds its names' strips here, since strip numbers change from build to build.
@@ -126,6 +130,14 @@ public static class MenuCompiler
         {
             Add(map.Name, $"Map '{key}', name");
         }
+        for (var i = 0; i < db.Skills.Count; i++)
+        {
+            Add(db.Skills[i].Name, FormattableString.Invariant($"Database, skill {i + 1} ({db.Skills[i].Name})"));
+        }
+        for (var i = 0; i < db.Skills.Count; i++)
+        {
+            Add(db.Skills[i].Description, FormattableString.Invariant($"Database, skill {i + 1} ({db.Skills[i].Name}), description"));
+        }
         return texts;
     }
 
@@ -173,6 +185,8 @@ public static class MenuCompiler
             ItemNameStrips = [.. db.Items.Select(i => Strip(i.Name))],
             ItemDescriptionStrips = [.. db.Items.Select(i => Strip(i.Description))],
             MapNameStrips = [.. folder.Maps.Values.Select(m => Strip(m.Name))],
+            SkillNameStrips = [.. db.Skills.Select(k => Strip(k.Name))],
+            SkillDescriptionStrips = [.. db.Skills.Select(k => Strip(k.Description))],
             NameStrips = [.. db.Actors.Select(a => a.Name).Concat(AudioEditing.Commands(folder).OfType<ChangeName>().Select(c => c.Name))
                 .Where(n => n.Length > 0).Distinct(StringComparer.Ordinal).Select(n => (n, Strip(n))).Where(e => e.Item2 >= 0)],
             Commands = [.. folder.Project.Menu.Commands.Where(Enum.IsDefined).Distinct()],

@@ -43,7 +43,7 @@
 .export Menu_Enter, Menu_Show, Menu_Leave, Menu_Update, Menu_Draw, Menu_ClearCanvas, Menu_Swap
 .export Menu_Window, Menu_Clear, Menu_Strip, Menu_Number, Menu_Palette, Menu_Char
 .export Menu_ListDraw, Menu_ListInput, Menu_ListCursor, Menu_ListUncursor, Menu_ListPush, Menu_ListPop
-.export Menu_Test, Menu_PlaySound, Menu_Close, Menu_Frame, Menu_Yield, Menu_Begin, Menu_MarkRow
+.export Menu_Test, Menu_PlaySound, Menu_Close, Menu_Frame, Menu_Yield, Menu_YieldFor, Menu_Begin, Menu_MarkRow
 .export mn_x, mn_y, mn_w, mn_h, mn_pal, mn_value, mn_attr
 .export ls_x, ls_y, ls_w, ls_rows, ls_count, ls_top, ls_cursor, ls_draw, ls_step, ls_pal
 

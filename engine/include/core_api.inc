@@ -63,6 +63,8 @@ RF_CORE_API_INC = 1
 ;                    Y (8 used) = parameter 3.
 ;   Core_ApuUpload:  A (16) = byte count, X (16) = source, core_arg_bank = its
 ;                    bank, Y (16) = ARAM address.
+.global Core_Call80, core_far_target   ; far calls from CODE1 into bank $80 (CALL80 in macros.inc)
+
 .global Core_ApuBoot
 .global Core_ApuCommand
 .global Core_ApuUpload

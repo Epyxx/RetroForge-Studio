@@ -13,7 +13,8 @@ public static class LinkerConfig
 
     /// <summary>
     /// Fills the template: one MEMORY area per 32 KB bank (ROMn at $80+n:8000,
-    /// padded with $FF) and one segment BANKn per asset bank (n ≥ 1).
+    /// padded with $FF), one segment BANKn per asset bank (n ≥ 1) and the second
+    /// engine code segment CODE1 in front of BANK1.
     /// </summary>
     public static string Generate(string template, int bankCount)
     {
@@ -28,6 +29,11 @@ public static class LinkerConfig
             var name = $"ROM{bank}";
             memory.Append(CultureInfo.InvariantCulture,
                 $"{name}:{new string(' ', Math.Max(1, 8 - name.Length))}start = ${0x80 + bank:X2}8000, size = $8000,  type = ro, file = %O, fill = yes, fillval = $FF;\n    ");
+            if (bank == Assets.BankAllocator.EngineCodeBank)
+            {
+                segments.Append(CultureInfo.InvariantCulture,
+                    $"CODE1:    load = {name},   type = ro, optional = yes;\n    ");   // engine code first, the assets after it
+            }
             if (bank > 0)
             {
                 segments.Append(CultureInfo.InvariantCulture,

@@ -9,11 +9,52 @@ namespace RetroForge.Compiler.Battle;
 /// <summary>The battle window's line for an event, from the terms and state messages of the database.</summary>
 public static class BattleText
 {
+    /// <summary>
+    /// The battle window's lines for the events from <paramref name="from"/> on, like the engine
+    /// writes them: {user} in the damage, recovery and no-effect messages is the battler whose
+    /// action it is, at the end of a turn the battler itself.
+    /// </summary>
+    public static List<string> Lines(BattleModel battle, DatabaseData db, int from = 0)
+    {
+        var lines = new List<string>();
+        var user = -1;
+        var turnEnd = false;
+        for (var i = from; i < battle.Events.Count; i++)
+        {
+            var e = battle.Events[i];
+            turnEnd |= battle.TurnEnds.Contains(i);
+            if (e is Attacks or Defends or UsesSkill or UsesItem or RanAway)
+            {
+                turnEnd = false;
+                user = e switch
+                {
+                    Attacks a => a.User,
+                    Defends d => d.User,
+                    UsesSkill s => s.User,
+                    UsesItem it => it.User,
+                    _ => ((RanAway)e).User,
+                };
+            }
+            var who = turnEnd ? e switch
+            {
+                Damaged d => d.Target,
+                Recovered r => r.Target,
+                _ => user,
+            } : user;
+            if (Message(battle, db, e, who) is { } line)
+            {
+                lines.Add(line);
+            }
+        }
+        return lines;
+    }
+
     /// <summary>The message, or null for events without one (a switch, an empty state message).</summary>
-    public static string? Message(BattleModel battle, DatabaseData db, BattleEvent e)
+    public static string? Message(BattleModel battle, DatabaseData db, BattleEvent e, int user = -1)
     {
         var t = db.Terms;
         string Name(int index) => battle[index].Name;
+        (string, string)[] User() => user >= 0 ? [("user", Name(user))] : [];
         string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
         string StatName(SkillStat stat) => stat == SkillStat.Mp ? t.Mp : t.Hp;
         return e switch
@@ -25,10 +66,10 @@ public static class BattleText
             UsesItem i => Fill(t.BattleItem, ("user", Name(i.User)), ("item", db.Item(i.Item)?.Name ?? "?")),
             Missed m => Fill(t.BattleMiss, ("user", Name(m.User)), ("target", Name(m.Target))),
             CriticalHit c => Fill(t.BattleCritical, ("user", Name(c.User)), ("target", Name(c.Target))),
-            Damaged { Stat: SkillStat.Mp } d => Fill(t.BattleMpDamage, ("target", Name(d.Target)), ("value", Number(d.Value)), ("mp", t.Mp)),
-            Damaged d => Fill(t.BattleDamage, ("target", Name(d.Target)), ("value", Number(d.Value))),
-            Recovered r => Fill(t.BattleRecover, ("target", Name(r.Target)), ("value", Number(r.Value)), ("stat", StatName(r.Stat))),
-            NoEffect n => Fill(t.BattleNoEffect, ("target", Name(n.Target))),
+            Damaged { Stat: SkillStat.Mp } d => Fill(t.BattleMpDamage, [("target", Name(d.Target)), ("value", Number(d.Value)), ("mp", t.Mp), .. User()]),
+            Damaged d => Fill(t.BattleDamage, [("target", Name(d.Target)), ("value", Number(d.Value)), .. User()]),
+            Recovered r => Fill(t.BattleRecover, [("target", Name(r.Target)), ("value", Number(r.Value)), ("stat", StatName(r.Stat)), .. User()]),
+            NoEffect n => Fill(t.BattleNoEffect, [("target", Name(n.Target)), .. User()]),
             StateAdded s => StateMessage(battle[s.Target].IsActor ? db.State(s.State)?.ActorMessage : db.State(s.State)?.EnemyMessage, Name(s.Target)),
             StateRemoved s => StateMessage(db.State(s.State)?.RecoveredMessage, Name(s.Target)),
             Fell f => Fill(battle[f.Target].IsActor ? t.BattleActorDown : t.BattleEnemyDown, ("target", Name(f.Target))),

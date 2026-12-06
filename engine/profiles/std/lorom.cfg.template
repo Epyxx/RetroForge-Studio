@@ -7,7 +7,9 @@
 #
 # Template: the build pipeline replaces the two placeholder lines with one
 # ROM bank per 32 KB of cartridge ROM (ROM0 = code, ROM1+ = asset banks
-# filled by the bank allocator) and writes the result to the obj folder.
+# filled by the bank allocator; ROM1 starts with the engine's second code
+# segment CODE1, for which the allocator keeps room) and writes the result to
+# the obj folder.
 
 MEMORY {
     DPCORE:  start = $000000, size = $0100,  type = rw, file = "";

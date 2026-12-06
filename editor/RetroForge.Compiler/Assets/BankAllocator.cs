@@ -18,10 +18,24 @@ public static class BankAllocator
 {
     public const int LoRomBankSize = 0x8000;
 
+    /// <summary>The second bank of engine code (segment CODE1 at the start of ROM bank 1, the battle code).</summary>
+    public const int EngineCodeBank = 1;
+
+    /// <summary>Bytes kept free for CODE1 in <see cref="EngineCodeBank"/>; the assets share the rest of the bank.</summary>
+    public const int EngineCodeBytes = 0x4000;
+
+    /// <param name="reserved">Bytes taken at the start of a bank (bank index → bytes), not used for blobs.</param>
     public static IReadOnlyList<BlobPlacement> Place(IEnumerable<AssetBlob> blobs, int firstBank, int bankCount,
-        int bankSize, ICollection<string> errors)
+        int bankSize, ICollection<string> errors, IReadOnlyDictionary<int, int>? reserved = null)
     {
         var used = new int[bankCount];
+        foreach (var (bank, bytes) in reserved ?? new Dictionary<int, int>())
+        {
+            if (bank < bankCount)
+            {
+                used[bank] = bytes;                     // engine code at the start of the bank
+            }
+        }
         var placements = new List<BlobPlacement>();
         foreach (var blob in blobs.OrderByDescending(b => b.Data.Length).ThenBy(b => b.Name, StringComparer.Ordinal))
         {

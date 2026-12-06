@@ -21,6 +21,10 @@
 ; - Battle state lives in bank $7E (low WRAM is full): every access is long.
 ; - Test hook: req_battle = troop id runs the script in bt_script_buf (Battle_Test).
 ;
+; - Code: segment CODE1 (ROM bank $81); the engine's routines in bank $80 are
+;   called through CALL80 (core/farcall.s). DBR stays $80, so the tables in
+;   RODATA and the low WRAM variables are read as usual.
+;
 ; Routines: AXY16, D = $0000, DBR = $80.
 
 .p816
@@ -33,7 +37,7 @@
 .include "party.inc"
 
 .import Menu_Begin, Menu_Show, Menu_ClearCanvas, Menu_Update, Menu_Window, Menu_Clear, Menu_Strip
-.import Menu_Number, Menu_Char, Menu_Palette
+.import Menu_Number, Menu_Char, Menu_Palette, Menu_YieldFor
 .import mn_x, mn_y, mn_w, mn_h, mn_pal, mn_value, mn_attr
 .import Main_FadeOut, Main_FadeIn, Main_RestoreMapScreen
 .import Sound_Update, Sound_PlaySong, snd_song
@@ -41,8 +45,10 @@
 .import unpack_buf: far, oam_buffer
 
 .export Battle_Open, Battle_Close, Battle_Frame, Battle_Status, Battle_Messages, Battle_Line
-.export Battle_Cursor, Battle_Number, Battle_Flash, Battle_Erase, Battle_Test
-.export req_battle, bt_script_buf, bt_paused, bt_map
+.export Battle_Cursor, Battle_Number, Battle_Flash, Battle_Erase
+.export Battle_Test: far
+.export req_battle, bt_script_buf, bt_paused, bt_map, bt_rec, bt_foes
+.import Battle_Fight, GameOver_Run
 
 VRAM_BG_CHR     = $0000
 VRAM_ENEMY_CHR  = $4000
@@ -90,6 +96,8 @@ NUM_RISE        = 4
 FLASH_FRAMES    = 16
 ERASE_STEPS     = 16
 ACTOR_NUM_Y     = 128                   ; actors' numbers stand above the status window
+SOUND_LINES     = 120                   ; Battle_Frame: lines a sound command may take (driver answer)
+FRAME_LINES     = 60                    ;   lines for the animations, OAM and the canvas and enemy rows
 
 ; test script
 OP_END          = $00
@@ -104,6 +112,7 @@ OP_ERASE        = $08
 OP_WAIT         = $09
 OP_PAUSE        = $0A
 OP_CLOSE        = $0B
+OP_FIGHT        = $0C                   ; the battle itself (fight.s); a defeat ends in game over
 
 .segment "BSS7E" : far
 req_battle:     .res 2                  ; test hook: troop id, 0 = none
@@ -144,7 +153,7 @@ Bits:           .repeat 16, i
                 .word 1 << i
                 .endrep
 
-.segment "CODE"
+.segment "CODE1"
 
 ; --- opening and closing ---------------------------------------------------------
 
@@ -168,12 +177,13 @@ Bits:           .repeat 16, i
         lda AssetBattle + BATTLE_SONG
         cmp #SOUND_NONE
         beq :+
-        jsr Sound_PlaySong
+        CALL80 Sound_PlaySong
 :       jsr Mosaic
-        jsr Main_FadeOut
+        CALL80 Main_FadeOut
         jsr SetupScreen
         jsr Battle_Status
-        jmp Menu_Show
+        CALL80 Menu_Show
+        rts
 .endproc
 
 ; 15 frames of a growing mosaic on BG1 and BG2.
@@ -183,7 +193,7 @@ Bits:           .repeat 16, i
         lda #1
         sta f:bt_i
 @frame:
-        jsr Sound_Update
+        CALL80 Sound_Update
         jsl Core_WaitFrame
         lda f:bt_i                      ; written right after the NMI (V-blank)
         asl a
@@ -206,12 +216,12 @@ Bits:           .repeat 16, i
 .proc Battle_Close
         .a16
         .i16
-        jsr Main_FadeOut
-        jsr Main_RestoreMapScreen
+        CALL80 Main_FadeOut
+        CALL80 Main_RestoreMapScreen
         lda f:bt_song
-        jsr Sound_PlaySong
-        jsr Chars_Draw
-        jsr Main_FadeIn
+        CALL80 Sound_PlaySong
+        CALL80 Chars_Draw
+        CALL80 Main_FadeIn
         stz core_lag_frames
         rts
 .endproc
@@ -365,10 +375,11 @@ Bits:           .repeat 16, i
         jsr HideSprites
         jsr WriteOam
 
-        jsr Menu_Begin                  ; the canvas in front of the battle
+        CALL80 Menu_Begin                  ; the canvas in front of the battle
         lda #$2000
         sta mn_attr
-        jmp Menu_ClearCanvas
+        CALL80 Menu_ClearCanvas
+        rts
 .endproc
 
 ; RFLZ data at X in bank A (low byte) into unpack_buf.
@@ -420,7 +431,7 @@ Bits:           .repeat 16, i
 
 .segment "RODATA"
 ZeroByte:       .byte 0
-.segment "CODE"
+.segment "CODE1"
 
 ; Every OAM entry hidden, the high table clear.
 .proc HideSprites
@@ -477,7 +488,8 @@ ZeroByte:       .byte 0
         sta mn_w
         lda #STATUS_H
         sta mn_h
-        jmp Menu_Window
+        CALL80 Menu_Window
+        rts
 .endproc
 
 ; Status line of party slot bt_i.
@@ -494,7 +506,7 @@ ZeroByte:       .byte 0
         lda f:game_party, x
         and #$00FF
         sta f:bt_k                      ; actor id
-        jsr Party_ActorOffset
+        CALL80 Party_ActorOffset
         tax
         lda f:game_actors + ACT_NAME_STRIP, x
         ldx #NAME_X
@@ -503,7 +515,7 @@ ZeroByte:       .byte 0
         ldx #HP_TERM_X
         jsr TermAt
         lda f:bt_k
-        jsr Party_ActorOffset
+        CALL80 Party_ActorOffset
         tax
         lda f:game_actors + ACT_HP, x
         ldx #HP_RIGHT
@@ -514,10 +526,10 @@ ZeroByte:       .byte 0
         lda f:bt_j
         sta mn_y
         lda #DIGIT_SLASH
-        jsr Menu_Char
+        CALL80 Menu_Char
         lda f:bt_k
         ldx #0                          ; Max HP
-        jsr Party_Parameter
+        CALL80 Party_Parameter
         ldx #MAXHP_RIGHT
         ldy #HP_DIGITS
         jsr Value
@@ -525,7 +537,7 @@ ZeroByte:       .byte 0
         ldx #MP_TERM_X
         jsr TermAt
         lda f:bt_k
-        jsr Party_ActorOffset
+        CALL80 Party_ActorOffset
         tax
         lda f:game_actors + ACT_MP, x
         ldx #MP_RIGHT
@@ -544,7 +556,8 @@ ZeroByte:       .byte 0
         pla
         cmp #NO_STRIP
         beq :+
-        jmp Menu_Strip
+        CALL80 Menu_Strip
+        rts
 :       rts
 .endproc
 
@@ -572,7 +585,8 @@ ZeroByte:       .byte 0
         sty mn_w
         lda f:bt_j
         sta mn_y
-        jmp Menu_Number
+        CALL80 Menu_Number
+        rts
 .endproc
 
 ; The message window: the bottom window empty.
@@ -602,7 +616,7 @@ ZeroByte:       .byte 0
         sta mn_w
         lda #2
         sta mn_h
-        jsr Menu_Clear
+        CALL80 Menu_Clear
         lda #LINE_X
         sta mn_x
         lda f:bt_j
@@ -612,7 +626,8 @@ ZeroByte:       .byte 0
         sty core_arg_bank
         A16
         plx
-        jmp Text_Canvas
+        CALL80 Text_Canvas
+        rts
 .endproc
 
 ; --- cursor and numbers ------------------------------------------------------------
@@ -652,7 +667,8 @@ ZeroByte:       .byte 0
         sta mn_w
         lda #2
         sta mn_h
-        jmp Menu_Palette
+        CALL80 Menu_Palette
+        rts
 .endproc
 
 ; Show number X (0-9999) at battler A for NUM_FRAMES frames.
@@ -1107,15 +1123,21 @@ ZeroByte:       .byte 0
 
 ; --- frames ------------------------------------------------------------------------
 
-; One battle frame: animations, sprites, canvas and enemy rows, sound.
+; One battle frame: sound, animations, sprites, canvas and enemy rows. It never
+; makes a lag frame: when too little of the frame is left (after long drawing or
+; a slow answer of the sound driver), it waits for the next one first.
 .proc Battle_Frame
         .a16
         .i16
+        lda #SOUND_LINES                ; the sound driver may take long to answer a command:
+        CALL80 Menu_YieldFor            ; start it early in a frame
+        CALL80 Sound_Update
+        lda #FRAME_LINES                ; and leave the uploads for the next frame if it did
+        CALL80 Menu_YieldFor
         jsr Animate
         jsr WriteOam
-        jsr Menu_Update
+        CALL80 Menu_Update
         jsr UploadRows
-        jsr Sound_Update
         jsl Core_WaitFrame
         rts
 .endproc
@@ -1344,8 +1366,16 @@ ZeroByte:       .byte 0
 ; --- test hook ---------------------------------------------------------------------
 
 ; Run the test script in bt_script_buf (req_battle = the troop), then go on with
-; the map. Script bytes: OP_* and their arguments.
+; the map (called with JSL from the map loop). Script bytes: OP_* and their
+; arguments.
 .proc Battle_Test
+        .a16
+        .i16
+        jsr TestRun
+        rtl
+.endproc
+
+.proc TestRun
         .a16
         .i16
         lda #0
@@ -1364,7 +1394,7 @@ ZeroByte:       .byte 0
 .endproc
 
 Ops:    .addr TestEnd, TestOpen, TestStatus, TestMessages, TestLine, TestCursor, TestNumber
-        .addr TestFlash, TestErase, TestWait, TestPause, TestClose
+        .addr TestFlash, TestErase, TestWait, TestPause, TestClose, TestFight
 
 ; A = next script byte.
 .proc ScriptByte
@@ -1471,9 +1501,10 @@ Ops:    .addr TestEnd, TestOpen, TestStatus, TestMessages, TestLine, TestCursor,
         jsr WriteOam                    ; frames without animations until the test clears it
         lda #1
         sta f:bt_paused
-:       jsr Menu_Update
+:
+        CALL80 Menu_Update
         jsr UploadRows
-        jsr Sound_Update
+        CALL80 Sound_Update
         jsl Core_WaitFrame
         lda f:bt_paused
         bne :-
@@ -1483,4 +1514,13 @@ Ops:    .addr TestEnd, TestOpen, TestStatus, TestMessages, TestLine, TestCursor,
 .proc TestClose
         jsr Battle_Close
         jmp TestNext
+.endproc
+
+.proc TestFight
+        lda f:req_battle
+        jsr Battle_Fight
+        cmp #2                          ; FIGHT_DEFEAT
+        bne :+
+        CALL80 GameOver_Run             ; (does not return)
+:       jmp TestNext
 .endproc

@@ -181,14 +181,21 @@ public sealed class GameState(DatabaseData db)
         return level - old;
     }
 
-    /// <summary>The actor learns the skills of the levels above <paramref name="from"/> up to <paramref name="to"/>; returns them.</summary>
+    /// <summary>Skills an actor can know (engine MAX_SKILLS).</summary>
+    public const int MaxKnownSkills = 24;
+
+    /// <summary>
+    /// The actor learns the skills of the levels above <paramref name="from"/> up to <paramref name="to"/>
+    /// (at most <see cref="MaxKnownSkills"/> in all); returns them.
+    /// </summary>
     public List<int> Learn(int actorId, int from, int to)
     {
         var known = Actor(actorId).Skills;
         var learned = new List<int>();
         foreach (var entry in db.Actors[actorId - 1].Skills ?? [])
         {
-            if (entry.Level > from && entry.Level <= to && db.Skill(entry.Skill) is not null && !known.Contains(entry.Skill))
+            if (entry.Level > from && entry.Level <= to && db.Skill(entry.Skill) is not null && !known.Contains(entry.Skill) &&
+                known.Count < MaxKnownSkills)
             {
                 known.Add(entry.Skill);
                 learned.Add(entry.Skill);
