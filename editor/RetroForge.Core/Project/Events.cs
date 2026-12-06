@@ -171,6 +171,10 @@ public enum MoveStep
 [JsonDerivedType(typeof(ChangeName), "name")]
 [JsonDerivedType(typeof(ChangeState), "state")]
 [JsonDerivedType(typeof(ChangeSkills), "skills")]
+[JsonDerivedType(typeof(StartBattle), "battle")]
+[JsonDerivedType(typeof(ChangeBattlerHp), "battlerHp")]
+[JsonDerivedType(typeof(ChangeBattlerState), "battlerState")]
+[JsonDerivedType(typeof(EndBattle), "endBattle")]
 [JsonDerivedType(typeof(MenuAccess), "menuAccess")]
 [JsonDerivedType(typeof(Shop), "shop")]
 [JsonDerivedType(typeof(Inn), "inn")]
@@ -481,6 +485,68 @@ public sealed class ChangeSkills : EventCommand
     public ChangeOperation Operation { get; set; }
 }
 
+/// <summary>
+/// A battle against a troop (or one of the map's encounters). Without branches a defeat ends the
+/// game; with branches the event goes on in the branch of the outcome.
+/// </summary>
+public sealed class StartBattle : EventCommand
+{
+    /// <summary>Troop id, or 0 for one of the map's encounter troops.</summary>
+    public int Troop { get; set; } = 1;
+
+    public bool CanEscape { get; set; } = true;
+
+    /// <summary>Commands after a victory, an escape and a defeat (null: no branches).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<EventCommand>? Victory { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<EventCommand>? Escaped { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<EventCommand>? Defeated { get; set; }
+
+    [JsonIgnore]
+    public bool HasBranches => Victory is not null;
+}
+
+/// <summary>The side of a battler a troop event command changes.</summary>
+public enum BattlerSide
+{
+    Party,
+    Enemies,
+}
+
+/// <summary>A troop event: HP of a member (slot 1-4) or an enemy (troop slot 1-8), or all of a side (slot 0).</summary>
+public sealed class ChangeBattlerHp : EventCommand
+{
+    public const int MaxAmount = 9999;
+
+    public BattlerSide Side { get; set; } = BattlerSide.Enemies;
+
+    public int Slot { get; set; }
+
+    public ChangeOperation Operation { get; set; } = ChangeOperation.Remove;
+
+    /// <summary>0-9999; taking HP can make a battler fall.</summary>
+    public int Amount { get; set; } = 10;
+}
+
+/// <summary>A troop event: a battler (or all of a side, slot 0) gets or loses a state.</summary>
+public sealed class ChangeBattlerState : EventCommand
+{
+    public BattlerSide Side { get; set; } = BattlerSide.Enemies;
+
+    public int Slot { get; set; }
+
+    public ChangeOperation Operation { get; set; }
+
+    public int State { get; set; } = 1;
+}
+
+/// <summary>A troop event: the battle ends at once (like an escape, without rewards).</summary>
+public sealed class EndBattle : EventCommand;
+
 /// <summary>Gives an actor another name.</summary>
 public sealed class ChangeName : EventCommand
 {
@@ -562,6 +628,7 @@ public static class CommandBlocks
         LoopCommand loop => [loop.Body],
         ShowChoices choices => choices.Options.Select(o => o.Commands),
         Inn { Stayed: { } stayed, NotStayed: { } notStayed } => [stayed, notStayed],
+        StartBattle { Victory: { } victory, Escaped: { } escaped, Defeated: { } defeated } => [victory, escaped, defeated],
         _ => [],
     };
 }

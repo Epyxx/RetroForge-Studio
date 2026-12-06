@@ -63,9 +63,10 @@ public static class AudioEditing
                new[] { system.Cursor, system.Confirm, system.Cancel }.Count(s => s == key);
     }
 
-    /// <summary>Every event command of the project, including nested ones.</summary>
+    /// <summary>Every event command of the project (map events and the troops' battle events), including nested ones.</summary>
     public static IEnumerable<EventCommand> Commands(ProjectFolder folder) =>
-        folder.Maps.Values.SelectMany(m => m.Events).SelectMany(e => e.Pages).SelectMany(p => Flatten(p.Commands));
+        folder.Maps.Values.SelectMany(m => m.Events).SelectMany(e => e.Pages).SelectMany(p => Flatten(p.Commands))
+            .Concat(folder.Database.Troops.SelectMany(t => t.Pages ?? []).SelectMany(p => Flatten(p.Commands)));
 
     private static IEnumerable<EventCommand> Flatten(IEnumerable<EventCommand> commands)
     {

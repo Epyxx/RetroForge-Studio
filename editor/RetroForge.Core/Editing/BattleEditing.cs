@@ -108,6 +108,7 @@ public static partial class DatabaseEditing
             switch (command)
             {
                 case ChangeState c: c.State = Event(c.State); break;
+                case ChangeBattlerState c: c.State = Event(c.State); break;
                 case IfCommand { Condition: StateCondition c }: c.State = Event(c.State); break;
             }
         }
@@ -191,12 +192,25 @@ public static partial class DatabaseEditing
     {
         var copy = ProjectJson.Clone(folder.Database.Troop(id) ?? throw new ArgumentOutOfRangeException(nameof(id)));
         copy.Name = CopyName(copy.Name);
-        return Insert(folder.Database.Troops, id, copy, _ => { });
+        return Insert(folder.Database.Troops, id, copy, map => RemapTroops(folder, map));
     }
 
-    public static void RemoveTroop(ProjectFolder folder, int id) => Remove(folder.Database.Troops, id, _ => { });
+    public static void RemoveTroop(ProjectFolder folder, int id) => Remove(folder.Database.Troops, id, map => RemapTroops(folder, map));
 
-    public static void MoveTroop(ProjectFolder folder, int from, int to) => Move(folder.Database.Troops, from, to, _ => { });
+    public static void MoveTroop(ProjectFolder folder, int from, int to) => Move(folder.Database.Troops, from, to, map => RemapTroops(folder, map));
+
+    /// <summary>The maps' encounters (a removed troop leaves the list) and Start battle follow a new numbering.</summary>
+    private static void RemapTroops(ProjectFolder folder, Func<int, int> map)
+    {
+        foreach (var gameMap in folder.Maps.Values)
+        {
+            gameMap.Battle.Troops = [.. gameMap.Battle.Troops.Select(map).Where(t => t != 0)];
+        }
+        foreach (var command in AudioEditing.Commands(folder).OfType<StartBattle>().Where(b => b.Troop > 0))
+        {
+            command.Troop = map(command.Troop) is var n && n != 0 ? n : Removed;
+        }
+    }
 
     // --- shared ------------------------------------------------------------------------------
 

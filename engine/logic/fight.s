@@ -16,6 +16,14 @@
 ;   (Attack, Skill, Defend, Item) with its skill or item and target, and the
 ;   actions by speed with their messages; then the rewards, the defeat or the
 ;   escape. The actors' HP, MP and states go back to game_actors.
+; - Battle events: at the start of every turn each of the troop's pages whose
+;   conditions hold (turn, an enemy's HP, a switch) runs its commands (Pages):
+;   text in the message window (until A is pressed), switches, variables,
+;   battlers' HP and states (with the actions' numbers and messages), the end
+;   of the battle. After each page the battle may be over.
+; - Battle_Run: the battle the map loop was asked for (req_fight, req_flags):
+;   escape allowed or not, a defeat ends the game unless the event has
+;   branches; the outcome in fight_result.
 ; - Messages: one line each in the message window (4 lines; every action starts
 ;   a new page), from the templates in AssetBattleData with the names, the
 ;   number, the skill and the item filled in; each line stays LINE_FRAMES frames.
@@ -50,7 +58,8 @@
 .import mn_x, mn_y, mn_w, mn_h, mn_value
 .import ls_x, ls_y, ls_w, ls_rows, ls_count, ls_top, ls_cursor, ls_draw, ls_step, ls_pal
 .import Buzzer, Confirm, GameOver_Run
-.import Random, Events_SwitchOn, game_switches: far, Sound_PlaySfx, oam_buffer
+.import Random, Events_SwitchOn, game_switches: far, game_vars: far, ev_refresh, Sound_PlaySfx, Sound_PlaySong, oam_buffer
+.importzp map_info
 .import Party_ActorOffset, Party_Parameter, Party_ChangeExp, Party_Gold, Party_Items, Party_ItemRecord, Party_Learn
 .importzp pt_rec
 .import unpack_buf: far
@@ -76,9 +85,7 @@ PLAN_ITEM       = 3
 PLAN_RUN        = 4                     ; an enemy runs away
 PLAN_WAIT       = 5
 
-FIGHT_VICTORY   = 1                     ; fb_outcome
-FIGHT_DEFEAT    = 2
-FIGHT_ESCAPED   = 3
+; fb_outcome: FIGHT_VICTORY, FIGHT_DEFEAT, FIGHT_ESCAPED (party.inc)
 
 PARAM_ATTACK    = 0                     ; Value
 PARAM_DEFENSE   = 1
@@ -227,6 +234,26 @@ fa_flash_n:     .res 2
 fa_rgb:         .res 6
 fa_hold:        .res 2                  ; test hook: frame + 1 at which the animation pauses
 fa_src:         .res 4
+req_fight:      .res 2                  ; battle request: troop id, 0 = one of the map's
+req_flags:      .res 2                  ; FREQ_*, 0 = no request
+fight_result:   .res 2                  ; the last battle's outcome
+fb_troop:       .res 2
+fb_noescape:    .res 2                  ; non-zero: the party cannot escape
+fp_base:        .res 2                  ; the troop's battle events (offset in AssetBattleData, 0 = none)
+fp_count:       .res 2
+fp_page:        .res 2
+fp_rec:         .res 2                  ; the page's record
+fp_flags:       .res 2
+fp_pc:          .res 2                  ; the next command byte
+fp_b:           .res 2                  ; battler byte of a command
+fp_op:          .res 2
+fp_kind:        .res 2
+fp_amount:      .res 2
+fp_t:           .res 4
+fp_k:           .res 2                  ; targets fp_k .. fp_end - 1
+fp_end:         .res 2
+fh_b:           .res 2                  ; HpAtMost
+fh_t:           .res 4
 fm_a:           .res 4                  ; arithmetic
 fm_b:           .res 2
 fm_r:           .res 2
@@ -255,21 +282,58 @@ fm_x:           .res 4
 
 ; --- entry points -------------------------------------------------------------------
 
-; A whole battle against troop A from the map (called with JSL): the screen, the
-; fight, the map again; a defeat ends in the game over screen. Out: A = outcome.
+; The battle the map loop was asked for (req_flags non-zero; called with JSL):
+; troop req_fight (0 = one of the map's encounter troops, drawn), escape allowed
+; by req_flags; the screen, the fight, the map again. A defeat ends in the game
+; over screen unless FREQ_BRANCHES is set. Out: fight_result = the outcome,
+; req_flags = 0.
 .proc Battle_Run
         .a16
         .i16
-        pha
+        lda f:req_fight
+        bne @troop
+        lda map_info                    ; the map's troops: count, ids
+        tax
+        lda a:MAPINFO_TROOPS, x
+        tax
+        lda a:0, x
+        beq @none
+        phx
+        jsr Below
+        asl a
+        clc
+        adc 1, s
+        tax
+        pla
+        lda a:2, x
+@troop:
+        sta f:fb_troop
+        lda f:req_flags
+        and #FREQ_ESCAPE
+        eor #FREQ_ESCAPE
+        sta f:fb_noescape
+        lda f:fb_troop
         jsr Battle_Open
-        pla
+        lda f:fb_troop
         jsr Battle_Fight
+        sta f:fight_result
         cmp #FIGHT_DEFEAT
-        bne :+
+        bne @close
+        lda f:req_flags
+        and #FREQ_BRANCHES
+        bne @close
+        lda #0                          ; no request left for the next game
+        sta f:req_flags
+        sta f:fb_noescape
         CALL80 GameOver_Run             ; (does not return)
-:       pha
+@close:
         jsr Battle_Close
-        pla
+        bra @done
+@none:  lda #FIGHT_VICTORY              ; no troop: no battle
+        sta f:fight_result
+@done:  lda #0
+        sta f:fb_noescape
+        sta f:req_flags
         rtl
 .endproc
 
@@ -278,13 +342,26 @@ fm_x:           .res 4
 .proc Battle_Fight
         .a16
         .i16
+        pha
+        dec a                           ; the troop's battle events
+        asl a
+        clc
+        adc f:AssetBattleData + BD_TROOP_EVENTS
+        tax
+        lda f:AssetBattleData, x
+        sta f:fp_base
+        pla
         jsr Setup
         jsr Appear
 @turn:
+        jsr Pages
+        lda f:fb_outcome
+        bne @over
         jsr Commands
         jsr PlayTurn
         lda f:fb_outcome
         beq @turn
+@over:
         jsr Finish
         jsr Battle_Finished
         jsr WaitKey
@@ -2179,6 +2256,14 @@ OAM_HIGH        = 512
         pla
         plp
         bcs @party                      ; B: stay
+        cmp #1
+        bne @confirm
+        lda f:fb_noescape
+        beq :+
+        CALL80 Buzzer                   ; this battle allows no escape
+        bra @party
+:       lda #1
+@confirm:
         pha
         CALL80 Confirm
         pla
@@ -2427,7 +2512,12 @@ Commands:
         sta ls_step
         lda #.loword(FightRowStub)
         sta ls_draw
-        stz ls_pal
+        lda f:fb_list                   ; the party command: Escape dimmed if not allowed
+        bne :+
+        lda #.loword(FightPalStub)
+        bra :++
+:       lda #0
+:       sta ls_pal
         CALL80 Menu_ListDraw
         jmp ListLoop
 .endproc
@@ -2795,6 +2885,20 @@ Rows:   .addr PartyRow, ActorRow, SkillRow, ItemRow
 .proc FightPal
         .a16
         .i16
+        pha
+        lda f:fb_list
+        bne @list
+        pla                             ; the party command: Escape
+        cmp #1
+        bne @window
+        lda f:fb_noescape
+        beq @window
+        lda #PAL_DIMMED
+        rtl
+@window:
+        lda #PAL_WINDOW
+        rtl
+@list:  pla
         jsr Usable
         lda #PAL_WINDOW
         bcs :+
@@ -4241,6 +4345,14 @@ Targets:
         sta f:fs_remove
         lda f:AssetBattleData + SK_REMOVE + 2, x
         sta f:fs_remove + 2
+        ; fall through
+.endproc
+
+; fb_tgt gets the states of fs_add and loses those of fs_remove (id order), with
+; their messages. Z clear if a state changed.
+.proc ApplyStates
+        .a16
+        .i16
         lda #0                          ; on the stack: non-zero once a state changed
         pha
         lda #0
@@ -4433,6 +4545,485 @@ Targets:
 @done:  rts
 .endproc
 
+; --- battle events -------------------------------------------------------------------
+
+; At the start of a turn: every page of the troop's battle events whose conditions
+; hold runs its commands, in page order; after each the end of the battle is
+; checked (Battle_Snapshot follows).
+.proc Pages
+        .a16
+        .i16
+        lda f:fp_base
+        bne :+
+        rts
+:       tax
+        lda f:AssetBattleData + TP_COUNT, x
+        sta f:fp_count
+        lda #0
+        sta f:fp_page
+@page:
+        lda f:fp_page
+        cmp f:fp_count
+        bcc :+
+        rts
+:       asl a                           ; record: base + TP_PAGES + page × 12
+        asl a
+        sta f:fp_t
+        asl a
+        clc
+        adc f:fp_t
+        adc f:fp_base
+        adc #TP_PAGES
+        sta f:fp_rec
+        jsr PageHolds
+        bcc @next
+        jsr RunPage
+        lda f:fb_outcome
+        bne :+
+        jsr CheckEnd
+:       jsr Battle_Snapshot
+        lda f:fb_outcome
+        beq @next
+        rts
+@next:  INCL fp_page
+        bra @page
+.endproc
+
+; Carry set if the conditions of page fp_rec hold: turn A (or every B turns
+; after it), the enemy present with at most the HP percent, the switch on.
+.proc PageHolds
+        .a16
+        .i16
+        lda f:fp_rec
+        tax
+        lda f:AssetBattleData + TP_FLAGS, x
+        and #$00FF
+        sta f:fp_flags
+        and #TPF_TURN
+        beq @hp
+        lda f:fb_turn                   ; turn = A, or B > 0, turn > A and (turn - A) mod B = 0
+        cmp f:AssetBattleData + TP_TURN_A, x
+        beq @hp
+        bcc @no
+        lda f:AssetBattleData + TP_TURN_B, x
+        beq @no
+        pha
+        lda f:fb_turn
+        sec
+        sbc f:AssetBattleData + TP_TURN_A, x
+        plx
+        jsr Divide
+        txa
+        bne @no
+@hp:
+        lda f:fp_flags
+        and #TPF_HP
+        beq @switch
+        lda f:fp_rec
+        tax
+        lda f:AssetBattleData + TP_ENEMY, x
+        and #$00FF
+        jsr Present
+        bcc @no
+        pha
+        lda f:fp_rec
+        tax
+        lda f:AssetBattleData + TP_HP, x
+        tax
+        pla
+        jsr HpAtMost
+        bcc @no
+@switch:
+        lda f:fp_flags
+        and #TPF_SWITCH
+        beq @yes
+        lda f:fp_rec
+        tax
+        lda f:AssetBattleData + TP_SWITCH, x
+        pha
+        and #7
+        asl a
+        tay
+        pla
+        lsr a
+        lsr a
+        lsr a
+        tax
+        lda f:game_switches, x
+        tyx
+        and f:Bits, x
+        and #$00FF
+        beq @no
+@yes:   sec
+        rts
+@no:    clc
+        rts
+.endproc
+
+; Carry set if battler A has at most X percent of its Max HP (HP × 100 <= Max HP × X).
+.proc HpAtMost
+        .a16
+        .i16
+        asl a
+        sta f:fh_b
+        phx
+        tax
+        lda f:fb_maxhp, x
+        sta f:fm_a
+        lda #0
+        sta f:fm_a + 2
+        pla
+        jsr MulWord
+        lda f:fm_a
+        sta f:fh_t
+        lda f:fm_a + 2
+        sta f:fh_t + 2
+        lda f:fh_b
+        tax
+        lda f:fb_hp, x
+        sta f:fm_a
+        lda #0
+        sta f:fm_a + 2
+        lda #100
+        jsr MulWord
+        lda f:fm_a + 2
+        cmp f:fh_t + 2
+        bcc @yes
+        bne @no
+        lda f:fm_a
+        cmp f:fh_t
+        beq @yes
+        bcc @yes
+@no:    clc
+        rts
+@yes:   sec
+        rts
+.endproc
+
+; The commands of page fp_rec on a new message page, until their end or the end
+; of the battle.
+.proc RunPage
+        .a16
+        .i16
+        jsr NewPage
+        lda f:fp_rec
+        tax
+        lda f:AssetBattleData + TP_SCRIPT, x
+        clc
+        adc f:fp_base
+        sta f:fp_pc
+@next:
+        lda f:fb_outcome
+        bne @done
+        CALL80 Menu_Yield
+        jsr PageByte
+        beq @done
+        asl a
+        tax
+        jsr (Ops - 2, x)
+        bra @next
+@done:  rts
+Ops:    .addr PageText, PageSwitch, PageVariable, PageHp, PageState, PageEnd
+.endproc
+
+; A = the next command byte (Z set for 0).
+.proc PageByte
+        .a16
+        .i16
+        lda f:fp_pc
+        tax
+        inc a
+        sta f:fp_pc
+        lda f:AssetBattleData, x
+        and #$00FF
+        rts
+.endproc
+
+; A = the next command word.
+.proc PageWord
+        .a16
+        .i16
+        lda f:fp_pc
+        tax
+        inc a
+        inc a
+        sta f:fp_pc
+        lda f:AssetBattleData, x
+        rts
+.endproc
+
+; A message: its lines on a new page, each page until A is pressed.
+.proc PageText
+        .a16
+        .i16
+        jsr NewPage
+@line:
+        lda #0
+        sta f:fp_k
+@char:
+        jsr PageByte
+        cmp #$0A
+        beq @show
+        cmp #$0C
+        beq @show
+        cmp #0
+        beq @show
+        pha
+        lda f:fp_k
+        tax
+        pla
+        cpx #TEXT_SIZE - 1
+        bcs @char                       ; (longer lines are cut)
+        A8
+        sta f:fb_text, x
+        A16
+        INCL fp_k
+        bra @char
+@show:
+        pha                             ; the code that ended the line
+        lda f:fp_k
+        tax
+        A8
+        lda #0
+        sta f:fb_text, x
+        A16
+        jsr Battle_Said
+        A8
+        lda #^fb_text
+        sta core_arg_bank
+        A16
+        ldx #.loword(fb_text)
+        lda f:fb_line
+        jsr Battle_Line
+        INCL fb_line
+        pla
+        cmp #$0A
+        beq @line
+        pha
+        jsr WaitKey
+        pla
+        cmp #0
+        beq @done
+        jsr NewPage
+        bra @line
+@done:  rts
+.endproc
+
+; id16, value8 (0 on, 1 off, 2 toggle).
+.proc PageSwitch
+        .a16
+        .i16
+        jsr PageWord
+        sta f:fp_t
+        jsr PageByte
+        sta f:fp_op
+        lda f:fp_t
+        and #7
+        asl a
+        tax
+        lda f:Bits, x
+        sta f:fp_amount
+        lda f:fp_t
+        lsr a
+        lsr a
+        lsr a
+        tax
+        lda f:fp_op
+        beq @on
+        cmp #1
+        beq @off
+        A8                              ; toggle
+        lda f:game_switches, x
+        eor f:fp_amount
+        bra @store
+@on:    A8
+        lda f:game_switches, x
+        ora f:fp_amount
+        bra @store
+@off:   A8
+        lda f:fp_amount
+        eor #$FF
+        and f:game_switches, x
+@store: sta f:game_switches, x
+        A16
+        lda #1
+        sta a:ev_refresh
+        rts
+.endproc
+
+; id16, operation8 (set, add, subtract), kind8 (number, variable, random),
+; value16, max16. Random: value + a number below max - value + 1.
+.proc PageVariable
+        .a16
+        .i16
+        jsr PageWord
+        asl a
+        sta f:fp_t
+        jsr PageByte
+        sta f:fp_op
+        jsr PageByte
+        sta f:fp_kind
+        jsr PageWord
+        sta f:fp_amount
+        jsr PageWord
+        sta f:fp_t + 2
+        lda f:fp_kind
+        beq @have
+        cmp #1
+        bne @random
+        lda f:fp_amount
+        asl a
+        tax
+        lda f:game_vars, x
+        sta f:fp_amount
+        bra @have
+@random:
+        lda f:fp_t + 2
+        sec
+        sbc f:fp_amount
+        inc a
+        jsr Below
+        clc
+        adc f:fp_amount
+        sta f:fp_amount
+@have:
+        lda f:fp_t
+        tax
+        lda f:fp_op
+        beq @set
+        cmp #1
+        beq @add
+        lda f:game_vars, x
+        sec
+        sbc f:fp_amount
+        bra @store
+@add:   lda f:game_vars, x
+        clc
+        adc f:fp_amount
+        bra @store
+@set:   lda f:fp_amount
+@store: sta f:game_vars, x
+        lda #1
+        sta a:ev_refresh
+        rts
+.endproc
+
+; battler8, operation8 (add, remove), amount16: each present target recovers
+; (Restore) or takes damage (Damage), with the number and the message.
+.proc PageHp
+        .a16
+        .i16
+        jsr PageByte
+        sta f:fp_b
+        jsr PageByte
+        sta f:fp_op
+        jsr PageWord
+        sta f:fp_amount
+        jsr Targets
+@target:
+        jsr NextTarget
+        bcc @done
+        sta f:fb_tgt
+        sta f:fb_user
+        lda f:fp_op
+        bne @remove
+        lda #0
+        sta f:fr_stat
+        lda f:fp_amount
+        jsr Restore
+        bra @target
+@remove:
+        lda f:fp_amount
+        jsr Damage
+        bra @target
+@done:  rts
+.endproc
+
+; battler8, operation8 (add, remove), state8: on each present target, with the
+; state's message.
+.proc PageState
+        .a16
+        .i16
+        jsr PageByte
+        sta f:fp_b
+        jsr PageByte
+        sta f:fp_op
+        jsr PageByte
+        sta f:fp_amount
+        jsr Targets
+@target:
+        jsr NextTarget
+        bcc @done
+        sta f:fb_tgt
+        sta f:fb_user
+        lda #0
+        sta f:fs_add
+        sta f:fs_add + 2
+        sta f:fs_remove
+        sta f:fs_remove + 2
+        ldx #.loword(fs_add)
+        lda f:fp_op
+        beq :+
+        ldx #.loword(fs_remove)
+:       lda f:fp_amount
+        jsr SetBit
+        jsr ApplyStates
+        bra @target
+@done:  rts
+.endproc
+
+; The battle ends at once (like an escape: no rewards).
+.proc PageEnd
+        .a16
+        .i16
+        lda #FIGHT_ESCAPED
+        sta f:fb_outcome
+        rts
+.endproc
+
+; The battlers of the command's battler byte fp_b: fp_k .. fp_end - 1.
+.proc Targets
+        .a16
+        .i16
+        lda f:fp_b
+        cmp #TE_PARTY
+        bne :+
+        lda #0
+        sta f:fp_k
+        lda f:fb_party
+        bra @end
+:       cmp #TE_ENEMIES
+        bne :+
+        lda #FIRST_ENEMY
+        sta f:fp_k
+        clc
+        adc f:fb_enemies
+        bra @end
+:       sta f:fp_k
+        inc a
+@end:   sta f:fp_end
+        rts
+.endproc
+
+; The next present target: carry set and A = it; carry clear at the end. (A
+; member beyond the party is not there: Present.)
+.proc NextTarget
+        .a16
+        .i16
+@try:
+        lda f:fp_k
+        cmp f:fp_end
+        bcc :+
+        clc                             ; (the end)
+        rts
+:       inc a
+        sta f:fp_k
+        dec a
+        jsr Present
+        bcc @try
+        rts
+.endproc
+
 ; --- the end of a turn and of the battle ------------------------------------------------
 
 ; Every present battler (members, then enemies), each of its states in id order:
@@ -4572,7 +5163,11 @@ Targets:
         jsr Say
 :       jmp CopyBack
 @victory:
-        lda #MSG_VICTORY
+        lda AssetBattle + BATTLE_VICTORY
+        cmp #SOUND_NONE
+        beq :+
+        CALL80 Sound_PlaySong
+:       lda #MSG_VICTORY
         jsr Say
         lda #0
         sta f:fb_exp

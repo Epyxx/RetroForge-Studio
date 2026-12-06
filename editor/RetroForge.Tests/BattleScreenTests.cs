@@ -91,8 +91,9 @@ public sealed partial class BattleScreenTests
     {
         var assets = Compile(BattleProject("battle-troop"));
         var battle = assets.Battle!;
-        Assert.NotNull(battle.Background);
-        Assert.True(battle.Background!.Palettes.Count <= BattleCompiler.BackgroundPalettes);
+        Assert.Equal(Background, Assert.Single(battle.Backgrounds).Path);
+        Assert.True(battle.Backgrounds[0].Graphics.Palettes.Count <= BattleCompiler.BackgroundPalettes);
+        Assert.All(assets.Maps, m => Assert.Equal(0, m.BattleBackground));
         var troop = Assert.Single(battle.Troops);
         Assert.Equal(["Slime A", "Slime B", "Bat"], troop.Slots.Select(s => s.Name));
         Assert.Equal([(4, 10, 4, 3), (12, 11, 4, 3), (22, 6, 6, 3)], troop.Slots.Select(s => (s.X, s.Y, s.W, s.H)));
@@ -153,9 +154,10 @@ public sealed partial class BattleScreenTests
         var values = Constant().Matches(inc).ToDictionary(m => m.Groups[1].Value, m => int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture));
         var expected = new Dictionary<string, int>
         {
-            ["BATTLE_BACKGROUND"] = 0, ["BATTLE_BG_CHR"] = 2, ["BATTLE_BG_CHR_SIZE"] = 5, ["BATTLE_BG_MAP"] = 7, ["BATTLE_BG_PALETTES"] = 10,
-            ["BATTLE_SONG"] = 13, ["BATTLE_SPRITES"] = 15, ["BATTLE_SPRITES_SIZE"] = 18, ["BATTLE_SPRITE_PAL"] = 20,
-            ["BATTLE_TROOP_COUNT"] = 23, ["BATTLE_TROOPS"] = 25,
+            ["BATTLE_BACKGROUNDS"] = 0, ["BATTLE_BG_COUNT"] = 2, ["BATTLE_SONG"] = 4, ["BATTLE_VICTORY"] = 6,
+            ["BATTLE_SPRITES"] = 8, ["BATTLE_SPRITES_SIZE"] = 11, ["BATTLE_SPRITE_PAL"] = 13, ["BATTLE_TROOP_COUNT"] = 16, ["BATTLE_TROOPS"] = 18,
+            ["BGINFO_CHR"] = 0, ["BGINFO_CHR_SIZE"] = 3, ["BGINFO_MAP"] = 5, ["BGINFO_PALETTES"] = 8, ["BGINFO_SIZE"] = 11,
+            ["MAPINFO_MUSIC"] = 22, ["MAPINFO_BATTLE_BG"] = 24, ["MAPINFO_ENCOUNTER"] = 26, ["MAPINFO_TROOPS"] = 28,
             ["TROOP_CHR"] = 0, ["TROOP_CHR_SIZE"] = 3, ["TROOP_MAP"] = 5, ["TROOP_PALETTES"] = 8, ["TROOP_COUNT"] = 11, ["TROOP_FOES"] = 13,
             ["FOE_ENEMY"] = 0, ["FOE_X"] = 2, ["FOE_Y"] = 3, ["FOE_W"] = 4, ["FOE_H"] = 5, ["FOE_NAME"] = 6, ["FOE_SIZE"] = 8,
         };
@@ -207,8 +209,8 @@ public sealed partial class BattleScreenTests
         var script = new List<byte>();
         var steps = new StringBuilder();
         var expected = new List<(byte[] Tiles, byte[] Oam, byte[] EnemyMap)>();
-        var bgChr = battle.Background!.Chr;
-        var cgram = battle.BackgroundPaletteBytes().Concat(troop.PaletteBytes()).Concat(battle.SpritePaletteBytes()).ToArray();
+        var bgChr = battle.Backgrounds[0].Graphics.Chr;
+        var cgram = battle.Backgrounds[0].PaletteBytes().Concat(troop.PaletteBytes()).Concat(battle.SpritePaletteBytes()).ToArray();
         void Pause()
         {
             script.Add(0x0A);
@@ -216,7 +218,7 @@ public sealed partial class BattleScreenTests
             expected.Add(([.. screen.Canvas.Tiles], [.. screen.Oam], enemyMap));
             steps.Append(FormattableString.Invariant(
                 $"{{ tiles = {Fnv(screen.Canvas.Tiles)}, map = {Fnv(screen.Canvas.MapBytes())}, bgSize = {bgChr.Length}, bgChr = {Fnv(bgChr)}, ") +
-                FormattableString.Invariant($"bgMap = {Fnv(battle.BackgroundMapBytes())}, enemySize = {troop.Graphics.Chr.Length}, enemyChr = {Fnv(troop.Graphics.Chr)}, ") +
+                FormattableString.Invariant($"bgMap = {Fnv(battle.Backgrounds[0].MapBytes())}, enemySize = {troop.Graphics.Chr.Length}, enemyChr = {Fnv(troop.Graphics.Chr)}, ") +
                 FormattableString.Invariant($"enemyMap = {Fnv(enemyMap)}, spriteSize = {battle.SpriteTiles.Length}, sprites = {Fnv(battle.SpriteTiles)}, ") +
                 FormattableString.Invariant($"cgram = {Fnv(cgram)}, oamSize = {screen.Oam.Length}, oam = {Fnv(screen.Oam)} }}, "));
         }

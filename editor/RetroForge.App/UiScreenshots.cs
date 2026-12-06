@@ -86,7 +86,8 @@ internal static class UiScreenshots
         await Show(new CommandPickerWindow(), eventWindow, folder, "command_picker");
         await Show(new NamesWindow { DataContext = new NamesViewModel(dialog.Context.System) }, main, folder, "names");
         var properties = new MapPropertiesViewModel("Map properties", map.Name, map.Width, map.Height,
-            [new TilesetChoice(map.Tileset, map.Tileset)], map.Tileset, isNewMap: false, map.Music, dialog.Context.Folder.Songs.Keys);
+            [new TilesetChoice(map.Tileset, map.Tileset)], map.Tileset, isNewMap: false, map.Music, dialog.Context.Folder.Songs.Keys,
+            new MapBattle { EncounterSteps = 30, Troops = [1] }, [.. dialog.Context.Folder.Database.Troops.Select(t => t.Name)], ["assets/battlers/field.png"]);
         await Show(new MapPropertiesWindow { DataContext = properties }, main, folder, "map_properties");
         eventWindow.Close();
 
@@ -168,6 +169,22 @@ internal static class UiScreenshots
             database.TroopList.Selected = 0;
             await Task.Delay(500);
             Save(main, folder, "database_troop");
+            if (database.TroopEvents() is { } events)
+            {
+                var troopWindow = new TroopEventsWindow { DataContext = events };
+                troopWindow.Show(main);
+                events.SelectedPageIndex = 1;
+                await Task.Delay(400);
+                Save(troopWindow, folder, "troop_events");
+                await Show(new CommandPickerWindow(CommandCatalog.BattleGroups), troopWindow, folder, "troop_command_picker");
+                foreach (var command in events.Page!.List.Rows.Select(r => r.Row.Command).OfType<EventCommand>()
+                             .Where(c => c is ChangeBattlerHp or ChangeBattlerState))
+                {
+                    await Show(new CommandEditorWindow { DataContext = CommandEditors.For(command, events.Context)! }, troopWindow, folder,
+                        "troop_command_" + command.GetType().Name.ToLowerInvariant());
+                }
+                troopWindow.Close();
+            }
             main.Height = height;
             database.SelectedPage = 7;
             await Task.Delay(400);
@@ -276,6 +293,22 @@ internal static class UiScreenshots
         {
             Name = "Three slimes",
             Members = [new TroopMember { Enemy = slime, X = 6, Y = 12 }, new TroopMember { Enemy = slime, X = 14, Y = 13 }, new TroopMember { Enemy = slime, X = 22, Y = 12 }],
+            Pages =
+            [
+                new TroopPage { TurnA = 1, Commands = [new ShowText { Text = "The slimes wobble closer." }] },
+                new TroopPage
+                {
+                    EnemySlot = 2, EnemyHpPercent = 30,
+                    Commands =
+                    [
+                        new ShowText { Text = "Slime B calls for help!" },
+                        new ChangeBattlerHp { Side = BattlerSide.Enemies, Slot = 2, Operation = ChangeOperation.Add, Amount = 20 },
+                        new ChangeBattlerState { Side = BattlerSide.Party, Slot = 0, Operation = ChangeOperation.Add, State = 1 },
+                        new SetSwitch { Id = 3 },
+                    ],
+                },
+                new TroopPage { Switch = 3, TurnA = 4, TurnB = 2, Commands = [new EndBattle()] },
+            ],
         });
     }
 
@@ -430,6 +463,7 @@ internal static class UiScreenshots
         new MenuAccess { Allowed = false },
         new Shop { Goods = [1, 3, 2] },
         new Inn { Price = 30, Stayed = [], NotStayed = [] },
+        new StartBattle { Troop = 1, CanEscape = false, Victory = [], Escaped = [], Defeated = [] },
         new SaveAccess { Allowed = false },
         new Comment { Text = "A note for the developer." },
     ];

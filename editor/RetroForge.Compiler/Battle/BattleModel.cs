@@ -36,6 +36,13 @@ namespace RetroForge.Compiler.Battle;
 /// <item><b>Victory</b>: the EXP and gold of the defeated enemies (not those that ran away), every drop
 /// with its chance (troop order); EXP to every actor still standing; fallen actors get 1 HP back
 /// and states that end after battle are removed.</item>
+/// <item><b>Battle events</b> (<see cref="StartTurn"/>): at the start of every turn each of the
+/// troop's pages whose conditions hold (turn A or every B turns after it; the enemy present with
+/// HP × 100 at most Max HP × percent; the switch on) runs its commands in page order: text,
+/// switches, variables (16 bits; a random number is the minimum + a number below max − min + 1),
+/// HP (recovery or damage like an action's, on the present targets in index order) and states
+/// (with their messages), the end of the battle (an escape without its message). After a page the
+/// battle may be over.</item>
 /// </list>
 /// </summary>
 public sealed class BattleModel
@@ -48,14 +55,19 @@ public sealed class BattleModel
     private readonly GameState _state;
     private readonly DatabaseData _db;
     private readonly IBattleRandom _random;
-    private readonly Func<int, bool> _switchOn;
     private readonly List<Battler> _actors = [];
     private readonly List<Battler> _enemies = [];
+    private readonly List<TroopPage> _pages;
+    private int _started;
 
-    public BattleModel(GameState state, int troopId, IBattleRandom random, Func<int, bool>? switchOn = null)
+    public BattleModel(GameState state, int troopId, IBattleRandom random, IEnumerable<int>? switches = null,
+        IReadOnlyDictionary<int, int>? variables = null)
     {
-        (_state, _db, _random, _switchOn) = (state, state.Database, random, switchOn ?? (_ => false));
+        (_state, _db, _random) = (state, state.Database, random);
+        Switches = [.. switches ?? []];
+        Variables = variables is null ? [] : new Dictionary<int, int>(variables);
         var troop = _db.Troop(troopId) ?? throw new ArgumentOutOfRangeException(nameof(troopId));
+        _pages = [.. (troop.Pages ?? []).Take(TroopPage.MaxPages)];
         for (var slot = 0; slot < state.Party.Count; slot++)
         {
             var id = state.Party[slot];
@@ -109,6 +121,14 @@ public sealed class BattleModel
 
     public IEnumerable<Battler> All => _actors.Concat(_enemies);
 
+    /// <summary>The switches that are on (enemy actions and battle events read them, both set them).</summary>
+    public HashSet<int> Switches { get; }
+
+    /// <summary>Variables battle events changed or read (16-bit values; missing ones are 0).</summary>
+    public Dictionary<int, int> Variables { get; }
+
+    public int Variable(int id) => Variables.GetValueOrDefault(id);
+
     /// <summary>The enemies appear.</summary>
     public void Start()
     {
@@ -124,6 +144,7 @@ public sealed class BattleModel
     /// </summary>
     public void PlayTurn(IReadOnlyList<ActorCommand?> commands, bool escape = false)
     {
+        StartTurn();
         if (Outcome != BattleOutcome.None)
         {
             throw new InvalidOperationException("The battle is over.");
@@ -187,6 +208,133 @@ public sealed class BattleModel
             battler.Defending = false;
         }
         Turn++;
+    }
+
+    // --- battle events ------------------------------------------------------------------------
+
+    /// <summary>
+    /// The battle event pages of this turn (once; <see cref="PlayTurn"/> calls it if needed): before
+    /// the party chooses, so the battle may be over afterwards.
+    /// </summary>
+    public void StartTurn()
+    {
+        if (Outcome != BattleOutcome.None || _started == Turn)
+        {
+            return;
+        }
+        _started = Turn;
+        for (var p = 0; p < _pages.Count; p++)
+        {
+            if (!Holds(_pages[p]))
+            {
+                continue;
+            }
+            Events.Add(new PageRuns(p + 1));
+            RunPage(_pages[p]);
+            if (Outcome == BattleOutcome.None)
+            {
+                CheckEnd();
+            }
+            AfterAction?.Invoke(this);
+            if (Outcome != BattleOutcome.None)
+            {
+                return;
+            }
+        }
+    }
+
+    private bool Holds(TroopPage page)
+    {
+        if (page.TurnA > 0 && Turn != page.TurnA &&
+            !(page.TurnB > 0 && Turn > page.TurnA && (Turn - page.TurnA) % page.TurnB == 0))
+        {
+            return false;
+        }
+        if (page.EnemySlot > 0 && (page.EnemySlot > _enemies.Count || _enemies[page.EnemySlot - 1] is not { Present: true } enemy ||
+            (long)enemy.Hp * 100 > (long)enemy.MaxHp * page.EnemyHpPercent))
+        {
+            return false;
+        }
+        return page.Switch == 0 || Switches.Contains(page.Switch);
+    }
+
+    private void RunPage(TroopPage page)
+    {
+        foreach (var command in page.Commands)
+        {
+            if (Outcome != BattleOutcome.None)
+            {
+                return;
+            }
+            switch (command)
+            {
+                case ShowText text:
+                    Events.Add(new Says(text.Text));
+                    break;
+                case SetSwitch set when set.Value == SwitchValue.On || (set.Value == SwitchValue.Toggle && !Switches.Contains(set.Id)):
+                    Switches.Add(set.Id);
+                    break;
+                case SetSwitch set:
+                    Switches.Remove(set.Id);
+                    break;
+                case SetVariable set:
+                {
+                    var operand = set.Operand;
+                    var value = operand.Kind switch
+                    {
+                        OperandKind.Variable => Variable(operand.Value),
+                        OperandKind.Random => operand.Value + _random.Below((ushort)(operand.Max - operand.Value + 1)),
+                        _ => operand.Value,
+                    };
+                    var old = Variable(set.Id);
+                    Variables[set.Id] = (short)(set.Operation switch
+                    {
+                        VariableOperation.Add => old + value,
+                        VariableOperation.Subtract => old - value,
+                        _ => value,
+                    });
+                    break;
+                }
+                case ChangeBattlerHp hp:
+                    foreach (var target in Targets(hp.Side, hp.Slot))
+                    {
+                        if (hp.Operation == ChangeOperation.Add)
+                        {
+                            Restore(target, SkillStat.Hp, hp.Amount);
+                        }
+                        else
+                        {
+                            Damage(target, hp.Amount);
+                        }
+                    }
+                    break;
+                case ChangeBattlerState state:
+                    foreach (var target in Targets(state.Side, state.Slot))
+                    {
+                        ChangeStates(target, state.Operation == ChangeOperation.Add ? [state.State] : null,
+                            state.Operation == ChangeOperation.Remove ? [state.State] : null);
+                    }
+                    break;
+                case EndBattle:
+                    Outcome = BattleOutcome.Escaped;
+                    break;
+            }
+        }
+    }
+
+    /// <summary>The present battlers of a side's slot (0 = all), in index order, checked one after the other.</summary>
+    private IEnumerable<Battler> Targets(BattlerSide side, int slot)
+    {
+        var (list, from, to) = side == BattlerSide.Party
+            ? (_actors, slot == 0 ? 0 : slot - 1, slot == 0 ? _actors.Count : slot)
+            : (_enemies, slot == 0 ? 0 : slot - 1, slot == 0 ? _enemies.Count : slot);
+        for (var i = from; i < to && i < list.Count; i++)
+        {
+            if (list[i].Present)
+            {
+                yield return list[i];
+            }
+        }
     }
 
     private int Speed(Battler battler)
@@ -254,7 +402,7 @@ public sealed class BattleModel
             EnemyActionCondition.Turns => Turn == action.ConditionA
                 || (action.ConditionB > 0 && Turn > action.ConditionA && (Turn - action.ConditionA) % action.ConditionB == 0),
             EnemyActionCondition.HpBelow => enemy.Hp * 100 <= enemy.MaxHp * action.ConditionA,
-            EnemyActionCondition.Switch => _switchOn(action.ConditionA),
+            EnemyActionCondition.Switch => Switches.Contains(action.ConditionA),
             _ => true,
         };
     }
@@ -380,6 +528,7 @@ public sealed class BattleModel
     {
         if (skill.Kind == SkillKind.Switch)
         {
+            Switches.Add(skill.Switch);
             Events.Add(new SwitchTurnedOn(skill.Switch));
             return;
         }

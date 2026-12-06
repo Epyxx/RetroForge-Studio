@@ -276,15 +276,20 @@
               </Grid>
 
               <TextBlock Classes="section" Text="Battle" />
-              <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="6">
+              <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="6">
                 <TextBlock Classes="label" Grid.Row="0" Text="Background" />
                 <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Stretch"
-                          ItemsSource="{Binding TitlePictures}" SelectedItem="{Binding BattleBackground}" />
+                          ItemsSource="{Binding TitlePictures}" SelectedItem="{Binding BattleBackground}"
+                          ToolTip.Tip="The background of every map's battles (a map can choose its own in its properties)" />
                 <TextBlock Classes="label" Grid.Row="1" Text="Music" />
                 <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch"
                           ItemsSource="{Binding TitleSongs}" SelectedItem="{Binding BattleMusic}" />
-                <TextBlock Classes="hint" Grid.Row="2" Grid.Column="1" TextWrapping="Wrap"
-                           Text="256×224 pixels, at most 511 different 8×8 tiles and 4 palettes of 15 colors (the enemies use the other 3). Without music the map's song goes on." />
+                <TextBlock Classes="label" Grid.Row="2" Text="Victory music" />
+                <ComboBox Grid.Row="2" Grid.Column="1" HorizontalAlignment="Stretch"
+                          ItemsSource="{Binding TitleSongs}" SelectedItem="{Binding VictoryMusic}"
+                          ToolTip.Tip="Plays from the victory message until the map's song comes back" />
+                <TextBlock Classes="hint" Grid.Row="3" Grid.Column="1" TextWrapping="Wrap"
+                           Text="256×224 pixels, at most 511 different 8×8 tiles and 4 palettes of 15 colors (the enemies use the other 3). Without music the map's song goes on; without victory music the battle's." />
               </Grid>
 
               <TextBlock Classes="section" Text="Player" />

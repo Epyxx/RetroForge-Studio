@@ -12,9 +12,10 @@ public static class BattleText
     /// <summary>
     /// The battle window's lines for the events from <paramref name="from"/> on, like the engine
     /// writes them: {user} in the damage, recovery and no-effect messages is the battler whose
-    /// action it is, at the end of a turn the battler itself.
+    /// action it is, at the end of a turn and in a battle event page the battler itself. A battle
+    /// event's text gives its lines wrapped with <paramref name="font"/> (without one: as written).
     /// </summary>
-    public static List<string> Lines(BattleModel battle, DatabaseData db, int from = 0)
+    public static List<string> Lines(BattleModel battle, DatabaseData db, int from = 0, Text.CompiledFont? font = null)
     {
         var lines = new List<string>();
         var user = -1;
@@ -22,7 +23,12 @@ public static class BattleText
         for (var i = from; i < battle.Events.Count; i++)
         {
             var e = battle.Events[i];
-            turnEnd |= battle.TurnEnds.Contains(i);
+            turnEnd |= battle.TurnEnds.Contains(i) || e is PageRuns;
+            if (e is Says says)
+            {
+                lines.AddRange(font is null ? says.Text.Split('\n') : TroopEvents.Pages(says.Text, font).SelectMany(p => p));
+                continue;
+            }
             if (e is Attacks or Defends or UsesSkill or UsesItem or RanAway)
             {
                 turnEnd = false;

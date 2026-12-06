@@ -300,6 +300,12 @@ public sealed class MainWindowViewModel : ViewModelBase
         set => Update(() => _project.Battle.Music = value is null or NoChoice ? null : value);
     }
 
+    public string VictoryMusic
+    {
+        get => _project.Battle.VictoryMusic ?? NoChoice;
+        set => Update(() => _project.Battle.VictoryMusic = value is null or NoChoice ? null : value);
+    }
+
     public IReadOnlyList<Choice<WindowPosition>> WindowPositions => SettingChoices.Positions;
 
     /// <summary>Where the title's command window is.</summary>
@@ -653,7 +659,7 @@ public sealed class MainWindowViewModel : ViewModelBase
                      nameof(Name), nameof(Title), nameof(MakerCode), nameof(GameCode), nameof(Destination),
                      nameof(Version), nameof(MapMode), nameof(FastRom), nameof(RomSize), nameof(SramSize),
                      nameof(Battery), nameof(HasProject), nameof(TitlePictures), nameof(TitlePicture),
-                     nameof(TitleSongs), nameof(TitleMusic), nameof(SkipTitle), nameof(TitleCommandPosition), nameof(BattleBackground), nameof(BattleMusic),
+                     nameof(TitleSongs), nameof(TitleMusic), nameof(SkipTitle), nameof(TitleCommandPosition), nameof(BattleBackground), nameof(BattleMusic), nameof(VictoryMusic),
                      nameof(PlayerSpeed), nameof(SaveFiles),
                  })
         {

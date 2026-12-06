@@ -52,7 +52,7 @@ public static class CommandList
 
     /// <summary>Commands that have something to set in a dialog.</summary>
     public static bool HasParameters(EventCommand command) =>
-        command is not (LoopCommand or BreakLoop or ExitEvent or WaitForMoves or EraseEvent);
+        command is not (LoopCommand or BreakLoop or ExitEvent or WaitForMoves or EraseEvent or EndBattle);
 
     public static void Insert(CommandRow at, IEnumerable<EventCommand> commands) =>
         at.InsertList.InsertRange(at.InsertIndex, commands);
@@ -124,6 +124,14 @@ public static class CommandList
                 case LoopCommand loop:
                     Add(rows, loop.Body, depth + 1, describer);
                     rows.Add(new CommandRow(depth, ":Repeat", CommandRowKind.End, command, list, i, list, i + 1));
+                    break;
+                case StartBattle { Victory: { } victory, Escaped: { } escaped, Defeated: { } defeated }:
+                    foreach (var (label, block) in new[] { ("victory", victory), ("escape", escaped), ("defeat", defeated) })
+                    {
+                        rows.Add(new CommandRow(depth, $":When {label}", CommandRowKind.Branch, command, list, i, block, 0));
+                        Add(rows, block, depth + 1, describer);
+                    }
+                    rows.Add(new CommandRow(depth, ":End", CommandRowKind.End, command, list, i, list, i + 1));
                     break;
                 case Inn { Stayed: { } stayed, NotStayed: { } notStayed }:
                     rows.Add(new CommandRow(depth, ":When staying", CommandRowKind.Branch, command, list, i, stayed, 0));
@@ -272,6 +280,11 @@ public sealed class CommandDescriber(SystemData system, IReadOnlyDictionary<stri
         ChangeName name => $"Change name: {Actor(name.Actor)} → \"{name.Name}\"",
         ChangeState state => $"Change state: {PartyMember(state.Actor)} {(state.Operation == ChangeOperation.Add ? "gets" : "loses")} {State(state.State)}",
         ChangeSkills skills => $"Change skills: {Actor(skills.Actor)} {(skills.Operation == ChangeOperation.Add ? "learns" : "forgets")} {Skill(skills.Skill)}",
+        StartBattle battle => $"Start battle: {(battle.Troop == 0 ? "an encounter of the map" : Troop(battle.Troop))}" +
+                              (battle.CanEscape ? "" : ", no escape") + (battle.HasBranches ? ", branches" : ", defeat ends the game"),
+        ChangeBattlerHp hp => Invariant($"Change battler HP: {Battler(hp.Side, hp.Slot)} {Sign(hp.Operation)}{hp.Amount}"),
+        ChangeBattlerState state => $"Change battler state: {Battler(state.Side, state.Slot)} {(state.Operation == ChangeOperation.Add ? "gets" : "loses")} {State(state.State)}",
+        EndBattle => "End the battle",
         MenuAccess access => access.Allowed ? "Allow the main menu" : "Forbid the main menu",
         Shop shop => Shop(shop),
         Inn inn => Invariant($"Inn: {inn.Price:N0} {_db.Terms.Currency}"),
@@ -320,6 +333,20 @@ public sealed class CommandDescriber(SystemData system, IReadOnlyDictionary<stri
     public string Item(int id) => _db.Item(id) is { } item
         ? Invariant($"{id:D3}: {item.Name}")
         : id < 0 ? "(removed item)" : Invariant($"item {id:D3} (missing)");
+
+    /// <summary>"001: Two slimes", or a note if the troop is missing.</summary>
+    public string Troop(int id) => _db.Troop(id) is { } troop
+        ? Invariant($"{id:D3}: {troop.Name}")
+        : id < 0 ? "(removed troop)" : Invariant($"troop {id:D3} (missing)");
+
+    /// <summary>A battler of a troop event: a member or troop slot, or all of a side.</summary>
+    public static string Battler(BattlerSide side, int slot) => (side, slot) switch
+    {
+        (BattlerSide.Party, 0) => "every member",
+        (BattlerSide.Party, _) => Invariant($"member {slot}"),
+        (_, 0) => "every enemy",
+        _ => Invariant($"enemy {slot}"),
+    };
 
     /// <summary>"002: Poison", or a note if the state is missing.</summary>
     public string State(int id) => _db.State(id) is { } state

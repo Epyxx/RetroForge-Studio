@@ -273,6 +273,7 @@ public sealed class ProjectFolder
             Upper = ToRows(map, map.Upper),
             Events = map.Events.Count > 0 ? map.Events : null,
             Music = map.Music.Mode == MapMusicMode.Keep ? null : map.Music,
+            Battle = map.Battle.IsDefault ? null : map.Battle,
         };
         return JsonSerializer.Serialize(dto, Options) + "\n";
     }
@@ -286,6 +287,7 @@ public sealed class ProjectFolder
         FromRows(dto.Upper, map, map.Upper, source);
         map.Events = dto.Events ?? [];
         map.Music = dto.Music ?? new MapMusic();
+        map.Battle = dto.Battle ?? new MapBattle();
         return map;
     }
 
@@ -348,5 +350,6 @@ public sealed class ProjectFolder
         public List<string>? Upper { get; set; }
         public List<MapEvent>? Events { get; set; }
         public MapMusic? Music { get; set; }
+        public MapBattle? Battle { get; set; }
     }
 }

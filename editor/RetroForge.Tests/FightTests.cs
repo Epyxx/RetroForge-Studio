@@ -24,7 +24,7 @@ public sealed partial class FightTests
     /// Mia knows from level 1 (Fire, Heal, Venom) and learns at level 2 (Lull), slimes that drop
     /// potions and a bat that stings with poison.
     /// </summary>
-    private static ProjectFolder FightProject(string workName)
+    internal static ProjectFolder FightProject(string workName)
     {
         var folder = BattleScreenTests.BattleProject(workName);
         var db = folder.Database;
@@ -202,6 +202,68 @@ public sealed partial class FightTests
         Assert.Contains("GAMEOVER", defeat.Output, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Phase 5: battle events in Mesen 2 against BattleModel: on turn 1 a text of two lines, a
+    /// random variable and two switches; once, when slime A has at most 60 % of its HP, it recovers
+    /// 15 HP and the party is poisoned; every second turn from turn 2 the enemies lose 5 HP. Lines,
+    /// snapshots (one after every page), switches and variables equal the model's.
+    /// </summary>
+    [Fact]
+    public void Battle_events_in_mesen_follow_the_model()
+    {
+        var run = Fight("engine-fight-events", seed: 0x2468, items: [], (battle, state, turn) => ([Attack(battle, 0), Attack(battle, 0)], false),
+            setup: folder => folder.Database.Troops[0].Pages =
+            [
+                new TroopPage
+                {
+                    TurnA = 1,
+                    Commands =
+                    [
+                        new ShowText { Text = "The slimes wobble closer.\nThe bat screeches!" },
+                        new SetVariable { Id = 3, Operand = new Operand { Kind = OperandKind.Random, Value = 1, Max = 6 } },
+                        new SetSwitch { Id = 4 },
+                        new SetSwitch { Id = 6 },
+                    ],
+                },
+                new TroopPage
+                {
+                    EnemySlot = 1, EnemyHpPercent = 60, Switch = 6,
+                    Commands =
+                    [
+                        new ChangeBattlerHp { Side = BattlerSide.Enemies, Slot = 1, Operation = ChangeOperation.Add, Amount = 15 },
+                        new ChangeBattlerState { Side = BattlerSide.Party, Slot = 0, Operation = ChangeOperation.Add, State = Poison },
+                        new SetSwitch { Id = 6, Value = SwitchValue.Off },
+                        new SetVariable { Id = 3, Operation = VariableOperation.Add, Operand = new Operand { Value = 10 } },
+                    ],
+                },
+                new TroopPage
+                {
+                    TurnA = 2, TurnB = 2,
+                    Commands =
+                    [
+                        new ChangeBattlerHp { Side = BattlerSide.Enemies, Slot = 0, Operation = ChangeOperation.Remove, Amount = 5 },
+                        new SetVariable { Id = 4, Operation = VariableOperation.Subtract, Operand = new Operand { Kind = OperandKind.Variable, Value = 3 } },
+                    ],
+                },
+            ]);
+        Assert.NotEqual(BattleOutcome.None, run.Outcome);
+        Assert.Equal("The bat screeches!", run.Lines[run.Lines.IndexOf("The slimes wobble closer.") + 1]);
+        Assert.Contains(run.Lines, l => l.Contains("is poisoned", StringComparison.Ordinal));
+    }
+
+    /// <summary>"End battle" on turn 2 after a text: the battle ends like an escape, without its message.</summary>
+    [Fact]
+    public void End_battle_in_mesen_ends_the_fight()
+    {
+        var run = Fight("engine-fight-end", seed: 0x0BAD, items: [], (battle, state, turn) => ([ActorCommand.Defend, ActorCommand.Defend], false),
+            setup: folder => folder.Database.Troops[0].Pages =
+            [
+                new TroopPage { TurnA = 2, Commands = [new ShowText { Text = "Enough of this!" }, new EndBattle(), new SetSwitch { Id = 9 }] },
+            ]);
+        Assert.Equal(BattleOutcome.Escaped, run.Outcome);
+        Assert.Equal("Enough of this!", run.Lines[^1]);
+    }
+
     // --- choosing commands ----------------------------------------------------------------
 
     private static int First(BattleModel battle) => battle.Enemies.First(e => e.Present).Index;
@@ -279,7 +341,8 @@ public sealed partial class FightTests
     /// Builds the fight project, plays troop 1 in the model with the plan (keys from each turn's
     /// commands) and in Mesen 2 with those keys, and compares snapshots, lines and the end state.
     /// </summary>
-    private static FightRun Fight(string workName, int seed, Dictionary<int, int> items, Plan plan, bool weak = false)
+    private static FightRun Fight(string workName, int seed, Dictionary<int, int> items, Plan plan, bool weak = false,
+        Action<ProjectFolder>? setup = null)
     {
         var toolchain = TestPaths.TryToolchain();
         if (toolchain?.MesenPath is null)
@@ -287,12 +350,13 @@ public sealed partial class FightTests
             Assert.Skip("Mesen 2 not installed (run tools/setup-tools.ps1).");
         }
         var folder = FightProject(workName);
-        if (weak)
+        if (weak || setup is not null)
         {
-            foreach (var enemy in folder.Database.Enemies)
+            foreach (var enemy in folder.Database.Enemies.Where(_ => weak))
             {
                 (enemy.Attack, enemy.Agility) = (400, 60);
             }
+            setup?.Invoke(folder);
             folder.Save();
             folder = ProjectFolder.Load(folder.ProjectFile);
         }
@@ -315,13 +379,20 @@ public sealed partial class FightTests
         for (var turn = 1; battle.Outcome == BattleOutcome.None; turn++)
         {
             Assert.True(turn < 40, "the battle does not end");
+            var events = battle.Events.Count;
+            battle.StartTurn();                                         // battle events: A after each page of text
+            keys.Append('a', battle.Events.Skip(events).OfType<Says>().Sum(s => TroopEvents.Pages(s.Text, assets.Font).Count));
+            if (battle.Outcome != BattleOutcome.None)
+            {
+                break;
+            }
             var (commands, escape) = plan(battle, state, turn);
             keys.Append(Keys(battle, state, commands, escape));
             battle.PlayTurn(commands, escape);
         }
         battle.Finish();
         keys.Append('a');
-        var lines = BattleText.Lines(battle, db);
+        var lines = BattleText.Lines(battle, db, font: assets.Font);
 
         var prefix = FormattableString.Invariant(
             $"EXPECTED = {{ troop = 1, seed = {seed}, script = {{ 1, 12, 11, 0 }}, keys = \"{keys}\", frames = {2000 + lines.Count * 45 + keys.Length * 12}, ") +
@@ -350,6 +421,11 @@ public sealed partial class FightTests
             Assert.Equal(a.States.Aggregate(0, (m, s) => m | 1 << (s - 1)), Word(36) | Word(38) << 16);
             Assert.Equal(a.Skills, bytes[40..64].TakeWhile(b => b != 0).Select(b => (int)b));
         }
+
+        var switches = Convert.FromHexString(output.Single(l => l.StartsWith("FINAL SWITCHES", StringComparison.Ordinal))[15..]);
+        Assert.Equal(Enumerable.Range(1, 63).Where(battle.Switches.Contains), Enumerable.Range(1, 63).Where(id => (switches[id / 8] >> (id % 8) & 1) != 0));
+        var variables = Convert.FromHexString(output.Single(l => l.StartsWith("FINAL VARS", StringComparison.Ordinal))[11..]);
+        Assert.Equal(Enumerable.Range(1, 15).Select(battle.Variable), Enumerable.Range(1, 15).Select(id => (int)(short)(variables[id * 2] | variables[id * 2 + 1] << 8)));
 
         var perf = int.Parse(output.Single(l => l.StartsWith("PERF ", StringComparison.Ordinal))[5..], CultureInfo.InvariantCulture);
         Assert.True(perf < 22336, $"the battle took {perf * 100 / 22336} % of a frame");

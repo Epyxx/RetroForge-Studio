@@ -36,16 +36,16 @@ public sealed record CompiledTroop(int Id, BgGraphics Graphics, IReadOnlyList<Tr
     public byte[] PaletteBytes() => BattleCompiler.Palettes(Graphics, BattleCompiler.TroopPalettes);
 }
 
-/// <summary>Battle graphics and music from the build (see BattleCompiler).</summary>
-public sealed record CompiledBattle(BgGraphics? Background, int Song, IReadOnlyList<CompiledTroop> Troops, byte[] SpriteTiles, ushort[] SpritePalette)
+/// <summary>A battle background: a 256 × 224 picture on BG1 (tiles from VRAM $0000, palettes 1-4).</summary>
+public sealed record BattleBackground(string Path, BgGraphics Graphics)
 {
-    /// <summary>The BG1 tilemap of the background (32 × 32 words; rows below the picture are 0).</summary>
-    public byte[] BackgroundMapBytes()
+    /// <summary>The BG1 tilemap (32 × 32 words; rows below the picture are 0).</summary>
+    public byte[] MapBytes()
     {
         var map = new byte[32 * 32 * 2];
-        for (var i = 0; i < (Background?.Cells.Length ?? 0); i++)
+        for (var i = 0; i < Graphics.Cells.Length; i++)
         {
-            var word = Background!.Cells[i].Encode();
+            var word = Graphics.Cells[i].Encode();
             map[i * 2] = (byte)word;
             map[i * 2 + 1] = (byte)(word >> 8);
         }
@@ -53,7 +53,31 @@ public sealed record CompiledBattle(BgGraphics? Background, int Song, IReadOnlyL
     }
 
     /// <summary>CGRAM 16-79 (BG palettes 1-4; missing ones black).</summary>
-    public byte[] BackgroundPaletteBytes() => Background is null ? new byte[BattleCompiler.BackgroundPalettes * 32] : BattleCompiler.Palettes(Background, BattleCompiler.BackgroundPalettes);
+    public byte[] PaletteBytes() => BattleCompiler.Palettes(Graphics, BattleCompiler.BackgroundPalettes);
+}
+
+/// <summary>
+/// Battle graphics and music from the build (see BattleCompiler): the backgrounds (the game's
+/// first, then the maps' own), the battle and victory songs, the troops and the sprites.
+/// </summary>
+public sealed record CompiledBattle(IReadOnlyList<BattleBackground> Backgrounds, int Song, int VictorySong,
+    IReadOnlyList<CompiledTroop> Troops, byte[] SpriteTiles, ushort[] SpritePalette)
+{
+    /// <summary>A map whose battles have no background (black).</summary>
+    public const int NoBackground = 0xFFFF;
+
+    /// <summary>The index of the background of a picture, <see cref="NoBackground"/> for none (or one that failed).</summary>
+    public int BackgroundIndex(string? path)
+    {
+        for (var i = 0; i < Backgrounds.Count; i++)
+        {
+            if (path is { Length: > 0 } && Backgrounds[i].Path == path)
+            {
+                return i;
+            }
+        }
+        return NoBackground;
+    }
 
     public byte[] SpritePaletteBytes() => AssetCompiler.PaletteBytes([SpritePalette]);
 }
@@ -83,32 +107,51 @@ public static class BattleCompiler
     public static CompiledBattle Compile(ProjectFolder folder, WindowSkin window, CompiledFont font, ICollection<string> errors)
     {
         var settings = folder.Project.Battle;
-        var song = AssetCompiler.NoSound;
-        if (settings.Music is { Length: > 0 } music)
+        int Song(string? name, string what)
         {
-            song = AssetCompiler.SongNumber(folder, music);
-            if (song < 0)
+            if (name is not { Length: > 0 })
             {
-                errors.Add($"Battle settings: the song '{music}' does not exist.");
-                song = AssetCompiler.NoSound;
+                return AssetCompiler.NoSound;
             }
+            var number = AssetCompiler.SongNumber(folder, name);
+            if (number < 0)
+            {
+                errors.Add($"Battle settings: the {what} '{name}' does not exist.");
+                return AssetCompiler.NoSound;
+            }
+            return number;
         }
-        BgGraphics? background = null;
-        if (settings.Background is { Length: > 0 } path && Load(folder, path, "Battle background", errors) is { } image)
+        var song = Song(settings.Music, "song");
+        var victory = Song(settings.VictoryMusic, "victory song");
+
+        var backgrounds = new List<BattleBackground>();
+        var tried = new HashSet<string>(StringComparer.Ordinal);
+        void Background(string? path, string what)
         {
+            if (path is not { Length: > 0 } || !tried.Add(path) || Load(folder, path, what, errors) is not { } image)
+            {
+                return;
+            }
             if (image.Width != Width || image.Height != Height)
             {
-                errors.Add($"Battle background: the picture is {image.Width}×{image.Height} pixels; it must be {Width}×{Height}.");
+                errors.Add($"{what}: the picture is {image.Width}×{image.Height} pixels; it must be {Width}×{Height}.");
+                return;
             }
-            else
+            var problems = new List<string>();
+            var graphics = BgTileConverter.Convert(image, BackgroundFirstPalette, BackgroundPalettes, BackgroundTiles, problems);
+            foreach (var problem in problems)
             {
-                var problems = new List<string>();
-                background = BgTileConverter.Convert(image, BackgroundFirstPalette, BackgroundPalettes, BackgroundTiles, problems);
-                foreach (var problem in problems)
-                {
-                    errors.Add($"Battle background picture: {problem}");
-                }
+                errors.Add($"{what} picture: {problem}");
             }
+            if (graphics is not null)
+            {
+                backgrounds.Add(new BattleBackground(path, graphics));
+            }
+        }
+        Background(settings.Background, "Battle background");
+        foreach (var (key, map) in folder.Maps)
+        {
+            Background(map.Battle.Background, $"Map '{key}', battle background");
         }
 
         var db = folder.Database;
@@ -120,7 +163,7 @@ public static class BattleCompiler
                 troops.Add(troop);
             }
         }
-        return new CompiledBattle(background, song, troops, SpriteTiles(window, font), [0, window.Palette[1], window.Palette[2], .. new ushort[13]]);
+        return new CompiledBattle(backgrounds, song, victory, troops, SpriteTiles(window, font), [0, window.Palette[1], window.Palette[2], .. new ushort[13]]);
     }
 
     private static CompiledTroop? CompileTroop(ProjectFolder folder, int id, Troop troop, ICollection<string> errors)

@@ -63,3 +63,9 @@ public sealed record FoundItem(int Item) : BattleEvent;
 public sealed record LevelUp(int Actor, int Level) : BattleEvent;
 public sealed record Learned(int Actor, int Skill) : BattleEvent;
 public sealed record Lost : BattleEvent;
+
+/// <summary>A battle event page begins (no message; its HP and state messages name the battler itself).</summary>
+public sealed record PageRuns(int Page) : BattleEvent;
+
+/// <summary>A battle event's text (its lines: <see cref="TroopEvents.Pages"/>).</summary>
+public sealed record Says(string Text) : BattleEvent;

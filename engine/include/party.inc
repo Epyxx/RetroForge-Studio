@@ -30,4 +30,13 @@ ACT_STATES      = 36                    ; dword: states (bit n - 1 = state n)
 ACT_SKILLS      = 40                    ; skill ids in the order learned, $00 after the last
 MAX_SKILLS      = 24                    ; skills an actor can know
 
+; battle requests (fight.s req_fight, req_flags; the map loop runs them)
+.global req_fight: far, req_flags: far, fight_result: far
+FREQ_ESCAPE     = 1                     ; req_flags: the party may escape
+FREQ_BRANCHES   = 2                     ;   a defeat does not end the game (the event goes on)
+FREQ_ON         = 4                     ;   a battle is requested (0: none)
+FIGHT_VICTORY   = 1                     ; fight_result
+FIGHT_DEFEAT    = 2
+FIGHT_ESCAPED   = 3                     ; (also the end of the battle by an event)
+
 .endif

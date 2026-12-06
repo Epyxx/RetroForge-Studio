@@ -94,6 +94,9 @@ public sealed class GameMap
     /// <summary>What the music does when the player enters the map.</summary>
     public MapMusic Music { get; set; } = new();
 
+    /// <summary>Random encounters and the battle background of the map.</summary>
+    public MapBattle Battle { get; set; } = new();
+
     public byte[] Layer(int layer) => layer == 0 ? Lower : Upper;
 
     /// <summary>
@@ -103,7 +106,7 @@ public sealed class GameMap
     /// </summary>
     public GameMap Resized(int width, int height, int anchorX, int anchorY, byte fill = 0)
     {
-        var result = new GameMap(Name, Tileset, width, height) { Music = Music.Copy() };
+        var result = new GameMap(Name, Tileset, width, height) { Music = Music.Copy(), Battle = Battle.Copy() };
         Array.Fill(result.Lower, fill);
         var offsetX = ResizeOffset(Width, width, anchorX);
         var offsetY = ResizeOffset(Height, height, anchorY);
@@ -139,7 +142,7 @@ public sealed class GameMap
     /// <summary>Copy with the same size and cells.</summary>
     public GameMap Clone(string? name = null, string? tileset = null)
     {
-        var result = new GameMap(name ?? Name, tileset ?? Tileset, Width, Height) { Music = Music.Copy() };
+        var result = new GameMap(name ?? Name, tileset ?? Tileset, Width, Height) { Music = Music.Copy(), Battle = Battle.Copy() };
         Lower.CopyTo(result.Lower, 0);
         Upper.CopyTo(result.Upper, 0);
         result.Events = ProjectJson.Clone(Events);
@@ -160,6 +163,27 @@ public enum MapMusicMode
     /// <summary>Play <see cref="MapMusic.Song"/> (from its start unless it already plays).</summary>
     Play,
     Stop,
+}
+
+/// <summary>Battles on a map: random encounters while walking and the battle background.</summary>
+public sealed class MapBattle
+{
+    public const int MaxTroops = 8;
+    public const int MaxSteps = 999;
+
+    /// <summary>Steps between random encounters on average (0 = none); each wait is 75-125 % of it.</summary>
+    public int EncounterSteps { get; set; }
+
+    /// <summary>Troop ids an encounter picks from (each as likely).</summary>
+    public List<int> Troops { get; set; } = [];
+
+    /// <summary>Background picture for battles on this map, or null for the game's (Game settings).</summary>
+    public string? Background { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsDefault => EncounterSteps == 0 && Troops.Count == 0 && Background is null;
+
+    public MapBattle Copy() => new() { EncounterSteps = EncounterSteps, Troops = [.. Troops], Background = Background };
 }
 
 public sealed class MapMusic

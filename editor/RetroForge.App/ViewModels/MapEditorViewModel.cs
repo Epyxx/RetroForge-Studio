@@ -653,18 +653,31 @@ public sealed class MapEditorViewModel : ViewModelBase, IDisposable
             return;
         }
         var model = new MapPropertiesViewModel("New map", "New map", 20, 15, [.. TilesetChoices()],
-            Map?.Tileset ?? _folder.Tilesets.Keys.FirstOrDefault(), isNewMap: true, songs: _folder.Songs.Keys);
+            Map?.Tileset ?? _folder.Tilesets.Keys.FirstOrDefault(), isNewMap: true, songs: _folder.Songs.Keys,
+            troops: TroopNames(), pictures: Pictures());
         if (!await dialogs.EditMapPropertiesAsync(model) || model.SelectedTileset is not { } tileset)
         {
             return;
         }
         var key = _folder.NextMapKey();
-        var map = new GameMap(model.Name.Trim(), tileset.Key, model.MapWidth, model.MapHeight) { Music = model.Music };
+        var map = new GameMap(model.Name.Trim(), tileset.Key, model.MapWidth, model.MapHeight) { Music = model.Music, Battle = model.Battle };
         Array.Fill(map.Lower, (byte)1);                 // first metatile of the tileset
         _undo.Do(new SetMapEdit(_folder, key, map, $"new map {key}"));
         RebuildMapList();
         SelectedMapName = key;
         _log($"New map {key} '{map.Name}' ({map.Width}×{map.Height}).");
+    }
+
+    private List<string> TroopNames() => [.. _folder.Database.Troops.Select(t => t.Name)];
+
+    /// <summary>The project's pictures (assets/**/*.png), relative to the project folder.</summary>
+    private List<string> Pictures()
+    {
+        var assets = Path.Combine(_folder.Root, "assets");
+        return Directory.Exists(assets)
+            ? [.. Directory.GetFiles(assets, "*.png", SearchOption.AllDirectories)
+                .Select(f => Path.GetRelativePath(_folder.Root, f).Replace(Path.DirectorySeparatorChar, '/')).Order(StringComparer.Ordinal)]
+            : [];
     }
 
     private void DuplicateMap()
@@ -686,7 +699,7 @@ public sealed class MapEditorViewModel : ViewModelBase, IDisposable
             return;
         }
         var model = new MapPropertiesViewModel($"Map properties – {key}", map.Name, map.Width, map.Height,
-            [.. TilesetChoices()], map.Tileset, isNewMap: false, map.Music, _folder.Songs.Keys);
+            [.. TilesetChoices()], map.Tileset, isNewMap: false, map.Music, _folder.Songs.Keys, map.Battle, TroopNames(), Pictures());
         if (!await dialogs.EditMapPropertiesAsync(model) || model.SelectedTileset is not { } tileset)
         {
             return;
@@ -694,7 +707,10 @@ public sealed class MapEditorViewModel : ViewModelBase, IDisposable
         var resized = model.MapWidth != map.Width || model.MapHeight != map.Height;
         var name = model.Name.Trim();
         var music = model.Music;
-        if (!resized && name == map.Name && tileset.Key == map.Tileset && music.Mode == map.Music.Mode && music.Song == map.Music.Song)
+        var battle = model.Battle;
+        var sameBattle = battle.EncounterSteps == map.Battle.EncounterSteps && battle.Troops.SequenceEqual(map.Battle.Troops) &&
+                         battle.Background == map.Battle.Background;
+        if (!resized && name == map.Name && tileset.Key == map.Tileset && music.Mode == map.Music.Mode && music.Song == map.Music.Song && sameBattle)
         {
             return;
         }
@@ -705,6 +721,7 @@ public sealed class MapEditorViewModel : ViewModelBase, IDisposable
         updated.Name = name;
         updated.Tileset = tileset.Key;
         updated.Music = music;
+        updated.Battle = battle;
 
         var edits = new List<IEdit> { new SetMapEdit(_folder, key, updated, "map properties") };
         var start = Start;

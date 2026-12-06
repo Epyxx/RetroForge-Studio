@@ -75,6 +75,9 @@ public static class CommandEditors
         Inn c => new InnEditorViewModel(context, c),
         SaveAccess c => new SaveAccessEditorViewModel(context, c),
         ChangePlayerSpeed c => new PlayerSpeedEditorViewModel(context, c),
+        StartBattle c => new BattleEditorViewModel(context, c),
+        ChangeBattlerHp c => new BattlerHpEditorViewModel(context, c),
+        ChangeBattlerState c => new BattlerStateEditorViewModel(context, c),
         Comment c => new CommentEditorViewModel(context, c),
         _ => null,
     };
@@ -320,7 +323,7 @@ public sealed class OperandEditor : ViewModelBase
     public OperandEditor(EventEditorContext context, Operand operand, Action changed, int amountMax = 0)
     {
         _changed = changed;
-        _kinds = amountMax > 0 ? [Kinds[0], Kinds[1]] : Kinds;
+        _kinds = amountMax > 0 ? [Kinds[0], Kinds[1]] : context.Troop is not null ? [Kinds[0], Kinds[1], Kinds[2]] : Kinds;
         _kind = _kinds.Any(k => k.Value == operand.Kind) ? operand.Kind : OperandKind.Constant;
         _value = operand.Kind == OperandKind.Constant ? operand.Value : 0;
         _variable = operand.Kind == OperandKind.Variable ? Math.Max(1, operand.Value) : 1;
@@ -761,7 +764,8 @@ public sealed class VariableEditorViewModel : CommandEditorViewModel
         new(VariableOperation.Modulo, "%= Remainder of division by"),
     ];
 
-    public IReadOnlyList<Choice<VariableOperation>> OperationChoices => Operations;
+    /// <summary>A battle event can set, add and subtract.</summary>
+    public IReadOnlyList<Choice<VariableOperation>> OperationChoices => Context.Troop is null ? Operations : [.. Operations.Take(3)];
 
     public Choice<int>? Variable
     {
@@ -1674,4 +1678,121 @@ public sealed class PlayerSpeedEditorViewModel(EventEditorContext context, Chang
     public Choice<MoveSpeed>? Speed { get => Find(SettingChoices.Speeds, _speed); set => _speed = value?.Value ?? _speed; }
 
     public override EventCommand Build() => new ChangePlayerSpeed { Speed = _speed };
+}
+
+// --- Battle ----------------------------------------------------------------------------------
+
+/// <summary>Start battle: a troop or one of the map's encounter troops, escape allowed, branches for the outcomes.</summary>
+public sealed class BattleEditorViewModel : CommandEditorViewModel
+{
+    private readonly StartBattle _command;
+    private int _troop;
+    private bool _canEscape;
+    private bool _branches;
+
+    public BattleEditorViewModel(EventEditorContext context, StartBattle command) : base(context, "Start battle")
+    {
+        (_command, _troop, _canEscape, _branches) = (command, command.Troop, command.CanEscape, command.HasBranches);
+        Troops = context.Troops(_troop);
+    }
+
+    public IReadOnlyList<Choice<int>> Troops { get; }
+
+    public Choice<int>? Troop
+    {
+        get => Find(Troops, _troop);
+        set
+        {
+            if (value is not null && value.Value != _troop)
+            {
+                _troop = value.Value;
+                Validate();
+            }
+        }
+    }
+
+    public bool CanEscape { get => _canEscape; set => SetField(ref _canEscape, value); }
+
+    public bool Branches { get => _branches; set => SetField(ref _branches, value); }
+
+    public string Hint =>
+        "The battle uses the map's battle background. Without branches a defeat ends the game (game over); " +
+        "with them the event goes on in the branch of the outcome (members that fell have 1 HP). " +
+        "\"End battle\" in a battle event counts as an escape.";
+
+    public override string? Problem =>
+        _troop == 0 && Context.Map.Battle.Troops.Count == 0 && Context.MapKey.Length > 0
+            ? $"Map {Context.MapKey} has no encounter troops (map properties)."
+            : _troop > Context.Folder.Database.Troops.Count ? "The troop does not exist." : null;
+
+    public override EventCommand Build() => new StartBattle
+    {
+        Troop = _troop,
+        CanEscape = _canEscape,
+        Victory = _branches ? _command.Victory ?? [] : null,
+        Escaped = _branches ? _command.Escaped ?? [] : null,
+        Defeated = _branches ? _command.Defeated ?? [] : null,
+    };
+}
+
+/// <summary>Change battler HP: members or enemies of the battle recover or lose HP.</summary>
+public sealed class BattlerHpEditorViewModel : CommandEditorViewModel
+{
+    private BattlerRef _battler;
+    private ChangeOperation _operation;
+    private decimal _amount;
+
+    public BattlerHpEditorViewModel(EventEditorContext context, ChangeBattlerHp command) : base(context, "Change battler HP")
+    {
+        (_battler, _operation, _amount) = (new BattlerRef(command.Side, command.Slot), command.Operation, command.Amount);
+        Battlers = context.Battlers(_battler);
+    }
+
+    public IReadOnlyList<Choice<BattlerRef>> Battlers { get; }
+    public Choice<BattlerRef>? Battler { get => Find(Battlers, _battler); set => _battler = value?.Value ?? _battler; }
+
+    public static IReadOnlyList<Choice<ChangeOperation>> RestoreTake { get; } =
+        [new(ChangeOperation.Add, "recovers"), new(ChangeOperation.Remove, "loses")];
+
+    public IReadOnlyList<Choice<ChangeOperation>> Operations => RestoreTake;
+    public Choice<ChangeOperation>? Operation { get => Find(RestoreTake, _operation); set => _operation = value?.Value ?? _operation; }
+    public decimal Amount { get => _amount; set { if (SetField(ref _amount, value)) Validate(); } }
+    public static int MaxAmount => ChangeBattlerHp.MaxAmount;
+
+    public string Hint => "Like an action: the number and the message show; a battler at 0 HP falls (enemies vanish). " +
+                          "Battlers that fell or ran away are left out.";
+
+    public override string? Problem => _amount is < 1 or > ChangeBattlerHp.MaxAmount
+        ? Invariant($"The amount must be 1-{ChangeBattlerHp.MaxAmount}.")
+        : null;
+
+    public override EventCommand Build() =>
+        new ChangeBattlerHp { Side = _battler.Side, Slot = _battler.Slot, Operation = _operation, Amount = (int)_amount };
+}
+
+/// <summary>Change battler state: members or enemies of the battle get or lose a state.</summary>
+public sealed class BattlerStateEditorViewModel : CommandEditorViewModel
+{
+    private BattlerRef _battler;
+    private ChangeOperation _operation;
+    private int _state;
+
+    public BattlerStateEditorViewModel(EventEditorContext context, ChangeBattlerState command) : base(context, "Change battler state")
+    {
+        (_battler, _operation, _state) = (new BattlerRef(command.Side, command.Slot), command.Operation, command.State);
+        Battlers = context.Battlers(_battler);
+        States = context.States(_state);
+    }
+
+    public IReadOnlyList<Choice<BattlerRef>> Battlers { get; }
+    public Choice<BattlerRef>? Battler { get => Find(Battlers, _battler); set => _battler = value?.Value ?? _battler; }
+    public IReadOnlyList<Choice<int>> States { get; }
+    public Choice<int>? State { get => Find(States, _state); set => _state = value?.Value ?? _state; }
+    public IReadOnlyList<Choice<ChangeOperation>> Operations => StateEditorViewModel.GetsLoses;
+    public Choice<ChangeOperation>? Operation { get => Find(StateEditorViewModel.GetsLoses, _operation); set => _operation = value?.Value ?? _operation; }
+
+    public override string? Problem => States.Count == 0 ? "The database has no states (Database tab)." : null;
+
+    public override EventCommand Build() =>
+        new ChangeBattlerState { Side = _battler.Side, Slot = _battler.Slot, Operation = _operation, State = _state };
 }

@@ -38,15 +38,16 @@ public enum BattleMessage
 
 /// <summary>
 /// The data the engine's battles run on, as one blob (AssetBattleData, layout in assets.inc BD_*,
-/// SK_*, STS_*, EN_*, ANR_*): skills, states (priority and map effect too), enemies, the animations' frames with their actions, the skills each actor learns
-/// and its critical hit chance, item names and the battle messages. Texts are $00-terminated
+/// SK_*, STS_*, EN_*, ANR_*, TP_*): skills, states (priority and map effect too), enemies, the
+/// animations' frames with their actions, the skills each actor learns and its critical hit
+/// chance, item names, the battle messages and the troops' battle events (<see cref="TroopEvents"/>). Texts are $00-terminated
 /// Latin-1; a message holds codes for what the engine fills in at run time (<see cref="User"/> …
 /// <see cref="ItemName"/>); the terms that never change (MP, EXP, currency, level) are put in
 /// here. Every reference is a byte offset from the start of the blob (0 = none).
 /// </summary>
 public static class BattleData
 {
-    public const int HeaderSize = 24;
+    public const int HeaderSize = 26;
     public const int SkillSize = 32;
     public const int StateSize = 32;
     public const int EnemyHeaderSize = 24;
@@ -58,7 +59,8 @@ public static class BattleData
     /// <summary>Message codes: the acting battler's name, the target's name, the number, the skill's and the item's name.</summary>
     public const byte User = 1, Target = 2, Value = 3, SkillName = 4, ItemName = 5;
 
-    public static byte[] Compile(DatabaseData db, CompiledMenu menu, IReadOnlyList<CompiledAnimation>? animations = null)
+    public static byte[] Compile(DatabaseData db, CompiledMenu menu, IReadOnlyList<CompiledAnimation>? animations = null,
+        IReadOnlyList<byte[]?>? troopEvents = null)
     {
         var data = new List<byte>(new byte[HeaderSize]);
         var texts = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -190,6 +192,19 @@ public static class BattleData
             data[table + (animation.Id - 1) * 2] = (byte)data.Count;
             data[table + (animation.Id - 1) * 2 + 1] = (byte)(data.Count >> 8);
             data.AddRange(animation.Record);
+        }
+
+        Header(24, data.Count);                                        // battle events: per troop the offset of its block (0 = none)
+        table = data.Count;
+        data.AddRange(new byte[db.Troops.Count * 2]);
+        for (var i = 0; i < Math.Min(db.Troops.Count, troopEvents?.Count ?? 0); i++)
+        {
+            if (troopEvents![i] is { } block)
+            {
+                data[table + i * 2] = (byte)data.Count;
+                data[table + i * 2 + 1] = (byte)(data.Count >> 8);
+                data.AddRange(block);
+            }
         }
 
         foreach (var (at, text) in fixups)                             // the texts, each once

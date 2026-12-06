@@ -34,7 +34,7 @@
 .export Events_Init, Events_Load, Events_Update, Events_Busy
 .export Events_Action, Events_Blocking, Events_Arrived, Events_SwitchOn
 .export game_switches, game_vars, game_self, Random
-.export ev_count, ev_x, ev_y, ev_page, ev_flags, vm_ctx
+.export ev_count, ev_x, ev_y, ev_page, ev_flags, vm_ctx, ev_refresh
 .exportzp ev_blob
 
 .importzp map_info, map_index, pl_x, pl_y, pl_facing, mt_mx, mt_my
@@ -86,6 +86,8 @@ ST_MOVE         = 14                    ; wait for the route of CTX_T0
 ST_MOVES        = 16                    ; wait for all routes
 ST_SHOP         = 18                    ; wait until the shop is left
 ST_SAVE         = 20                    ; wait until the save screen is left
+ST_BATTLE       = 22                    ; wait until the battle is over
+BATTLE_BRANCHES = 2                     ; OpBattle flags (FREQ_BRANCHES)
 CHAR_PLAYER     = MAX_EVENTS * 2        ; the player in chars.s route arrays
 MOVE_WAIT       = 4
 CHOICE_TARGETS  = 4                     ; opcode, count, cancel, position
@@ -182,10 +184,10 @@ OpTable:        .addr OpEnd, OpText, OpChoices, OpJump, OpJumpIfNot, OpWait, OpS
                 .addr OpErase, OpFade, OpPlayMusic, OpFadeMusic, OpPlaySound
                 .addr OpGold, OpItems, OpParty, OpExp, OpLevel, OpHp, OpMp, OpRecover, OpEquip, OpName
                 .addr OpMenuAccess, OpShop, OpSaveMenu, OpSaveAccess, OpGameOver, OpToTitle
-                .addr OpPlayerSpeed, OpState, OpSkills
+                .addr OpPlayerSpeed, OpState, OpSkills, OpBattle
 OP_LIMIT        = * - OpTable
 StateTable:     .addr FadeStep, Execute, WaitFrames, WaitText, WaitChoice, WaitMap, FadeStep
-                .addr WaitRoute, WaitRoutes, WaitShop, WaitSave         ; (ST_FREE: FadeStep as before)
+                .addr WaitRoute, WaitRoutes, WaitShop, WaitSave, WaitBattle ; (ST_FREE: FadeStep as before)
 
 .segment "CODE"
 
@@ -856,6 +858,36 @@ next_context:
         beq :+
         rts
 :       jmp Resume
+.endproc
+
+; After the battle: on after the instruction, or with branches at the target of
+; the outcome (victory, defeat, escape).
+.proc WaitBattle
+        .a16
+        .i16
+        lda f:req_flags
+        beq :+
+        rts
+:       lda #ST_RUN
+        sta CTX_STATE
+        ldy #2
+        lda [CTX_PC], y
+        and #BATTLE_BRANCHES
+        bne @branch
+        ADVANCE 3
+        jmp Execute
+@branch:
+        lda f:fight_result
+        dec a
+        asl a
+        clc
+        adc #3
+        tay
+        lda [CTX_PC], y
+        clc
+        adc CTX_BLOB
+        sta CTX_PC
+        jmp Execute
 .endproc
 
 .proc WaitSave
@@ -1795,6 +1827,27 @@ VarOps:         .addr VarSet, VarAdd, VarSub, VarMul, VarDiv, VarMod
         adc CTX_PC
         sta CTX_PC
         lda #ST_SHOP
+        sta CTX_STATE
+        rts
+.endproc
+
+; troop8 (0 = one of the map's encounter troops), flags8 (FREQ_ESCAPE,
+; FREQ_BRANCHES), with branches the targets after a victory, a defeat and an
+; escape: the main loop runs the battle (fight.s) while the context waits at the
+; instruction.
+.proc OpBattle
+        .a16
+        .i16
+        ldy #1
+        lda [CTX_PC], y
+        and #$00FF
+        sta f:req_fight
+        iny
+        lda [CTX_PC], y
+        and #$00FF
+        ora #FREQ_ON
+        sta f:req_flags
+        lda #ST_BATTLE
         sta CTX_STATE
         rts
 .endproc

@@ -93,7 +93,7 @@ public sealed partial class SaveLayout
         return runs;
     }
 
-    /// <summary>Switches named by commands, conditions, page conditions and switch items.</summary>
+    /// <summary>Switches named by commands, conditions, page conditions, switch items and skills, enemy actions and battle event pages.</summary>
     public static SortedSet<int> UsedSwitches(ProjectFolder folder)
     {
         var used = new SortedSet<int>();
@@ -114,9 +114,22 @@ public sealed partial class SaveLayout
                     break;
             }
         }
-        foreach (var item in folder.Database.Items.Where(i => i.Kind == ItemKind.Switch))
+        var db = folder.Database;
+        foreach (var item in db.Items.Where(i => i.Kind == ItemKind.Switch))
         {
             Add(used, item.Switch);
+        }
+        foreach (var skill in db.Skills.Where(s => s.Kind == SkillKind.Switch))
+        {
+            Add(used, skill.Switch);
+        }
+        foreach (var action in db.Enemies.SelectMany(e => e.Actions).Where(a => a.Condition == EnemyActionCondition.Switch))
+        {
+            Add(used, action.ConditionA);
+        }
+        foreach (var page in db.Troops.SelectMany(t => t.Pages ?? []).Where(p => p.Switch > 0))
+        {
+            Add(used, page.Switch);
         }
         used.RemoveWhere(id => id is < 1 or > SystemData.MaxSwitches);
         return used;

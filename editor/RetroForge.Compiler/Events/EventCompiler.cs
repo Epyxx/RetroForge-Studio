@@ -631,6 +631,9 @@ public static class EventCompiler
                 case Inn inn:
                     Inn(inn, context);
                     break;
+                case StartBattle battle:
+                    Battle(battle, context);
+                    break;
                 case OpenSaveMenu:
                     Byte(Op.SaveMenu);
                     break;
@@ -696,6 +699,43 @@ public static class EventCompiler
             }
             var commands = InnCommands(new Inn { Price = price, Stayed = inn.Stayed, NotStayed = inn.NotStayed }, context.Folder.Database.Terms);
             Commands(commands, context, "inn");
+        }
+
+        /// <summary>The battle and, with branches, the targets of its outcomes (victory, defeat, escape).</summary>
+        private void Battle(StartBattle battle, Context context)
+        {
+            if (battle.Troop != 0 && context.Folder.Database.Troop(battle.Troop) is null)
+            {
+                context.Error(FormattableString.Invariant($"start battle: troop {battle.Troop} does not exist"));
+            }
+            else if (battle.Troop == 0 && context.Map.Battle.Troops.Count == 0)
+            {
+                context.Error($"start battle: map '{context.MapKey}' has no encounter troops");
+            }
+            Byte(Op.Battle);
+            Byte(Math.Clamp(battle.Troop, 0, 255));
+            Byte((battle.CanEscape ? Op.BattleEscape : 0) | (battle.HasBranches ? Op.BattleBranches : 0));
+            if (!battle.HasBranches)
+            {
+                return;
+            }
+            var targets = new[] { Placeholder(), Placeholder(), Placeholder() };
+            var ends = new List<int>();
+            var blocks = new[] { (battle.Victory!, "victory"), (battle.Defeated ?? [], "defeat"), (battle.Escaped ?? [], "escape") };
+            for (var i = 0; i < blocks.Length; i++)
+            {
+                Patch(targets[i], Position);
+                Commands(blocks[i].Item1, context, blocks[i].Item2);
+                if (i < blocks.Length - 1)
+                {
+                    Byte(Op.Jump);
+                    ends.Add(Placeholder());
+                }
+            }
+            foreach (var end in ends)
+            {
+                Patch(end, Position);
+            }
         }
 
         private void Choices(ShowChoices choices, Context context)

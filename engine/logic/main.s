@@ -35,7 +35,8 @@
 .import Title_Run, Title_Restart, GameOver_Run, req_title
 .exportzp req_map, req_x, req_y, req_facing, req_text, req_text_bank
 .export Main_FadeOut, Main_FadeIn, Main_EnableNmi, Main_RestoreMapScreen, req_menu, req_menu_bank
-.import Menu_Test, Battle_Test: far, req_battle: far
+.import Menu_Test, Battle_Test: far, req_battle: far, Battle_Run: far
+.import Encounter_Reset
 
 ; Logic_Main is declared global in core_api.inc
 
@@ -85,6 +86,8 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         lda #$FFFF
         sta req_map
         stz req_text_bank
+        lda #0                          ; no battle requested (a soft reset keeps WRAM)
+        sta f:req_flags
         jsr Map_Init
         jsr Events_Init
         jsr Party_NewGame               ; party, items and gold of a new game
@@ -143,7 +146,10 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         jmp GameOver_Run
 :       jmp Title_Restart
 @no_title:
-        lda req_shop_bank
+        lda f:req_flags
+        beq :+
+        jsl Battle_Run                  ; (requested by the event VM or an encounter)
+:       lda req_shop_bank
         beq :+
         jsr Shop_Run                    ; (requested by the event VM)
 :       lda req_save
@@ -341,6 +347,7 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         jsr Player_Place
         jsr Map_FillWindow
         jsr Chars_Draw
+        jsr Encounter_Reset             ; a new wait for the map's encounters
         lda #$FFFF
         sta req_map
         jsr Main_EnableNmi

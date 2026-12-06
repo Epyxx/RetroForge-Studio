@@ -26,6 +26,7 @@ public sealed partial class DatabaseViewModel : ViewModelBase, IDisposable
     private readonly ProjectFolder _folder;
     private readonly UndoStack _undo;
     private readonly CharsetCache _charsets;
+    private readonly Action<string> _log;
     private DatabaseEdit? _lastEdit;
     private bool _loading;
     private int _page;
@@ -38,6 +39,7 @@ public sealed partial class DatabaseViewModel : ViewModelBase, IDisposable
     {
         _folder = folder;
         _undo = undo;
+        _log = log;
         _charsets = new CharsetCache(folder, log);
         TermRows = [.. RetroForge.Core.Project.Terms.Catalog.Select(t => new TermRow(this, t, () => Db.Terms))];
         AddActorCommand = new RelayCommand(() => Structural("new actor", () => _actor = DatabaseEditing.AddActor(_folder) - 1),

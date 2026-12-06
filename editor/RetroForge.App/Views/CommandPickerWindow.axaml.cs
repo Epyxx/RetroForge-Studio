@@ -10,10 +10,14 @@ namespace RetroForge.App.Views;
 /// <summary>Lists the event commands by group; closes with the chosen <see cref="CommandKind"/>.</summary>
 public sealed partial class CommandPickerWindow : Window
 {
-    public CommandPickerWindow()
+    public CommandPickerWindow() : this(CommandCatalog.Groups)
+    {
+    }
+
+    public CommandPickerWindow(IReadOnlyList<CommandGroup> groups)
     {
         InitializeComponent();
-        GroupList.ItemsSource = CommandCatalog.Groups;
+        GroupList.ItemsSource = groups;
     }
 
     private void OnPick(object? sender, RoutedEventArgs e)

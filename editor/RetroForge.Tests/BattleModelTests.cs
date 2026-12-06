@@ -114,12 +114,12 @@ public sealed class BattleModelTests
     }
 
     private static (BattleModel Battle, GameState State, ScriptedRandom Random) Battle(int troop, int[] values, Action<GameState>? setup = null,
-        Func<int, bool>? switchOn = null)
+        IEnumerable<int>? switches = null)
     {
         var state = GameState.NewGame(Db());
         setup?.Invoke(state);
         var random = new ScriptedRandom(values);
-        return (new BattleModel(state, troop, random, switchOn), state, random);
+        return (new BattleModel(state, troop, random, switches), state, random);
     }
 
     private const int SlimeA = BattleModel.FirstEnemy, SlimeB = BattleModel.FirstEnemy + 1, TheBat = BattleModel.FirstEnemy + 1;
@@ -354,7 +354,7 @@ public sealed class BattleModelTests
         Assert.Equal("B7", weak.Random.Calls[0]);
         Assert.Contains(new Defends(SlimeA), weak.Battle.Events);
 
-        var flee = Battle(3, [9], s => s.Party.Remove(2), switchOn: id => id == 7);
+        var flee = Battle(3, [9], s => s.Party.Remove(2), switches: [7]);
         flee.Battle.PlayTurn([ActorCommand.Defend]);                      // switch 7: Escape (10) joins: roll 9 → attack 5 .. escape 10
         Assert.Contains(new RanAway(SlimeA), flee.Battle.Events);
         Assert.Equal(BattleOutcome.Victory, flee.Battle.Outcome);

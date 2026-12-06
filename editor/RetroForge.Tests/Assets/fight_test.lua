@@ -7,7 +7,8 @@
 -- pressed once the battle has waited for the pad (fb_input) for a few frames. The script
 -- prints what the C# test compares with BattleModel: "SNAP" after every action and turn end
 -- (HP, MP and states of every battler, the random state), "LINE" for every message line,
--- "FINAL" for the game state after the battle, and "GAMEOVER" if the game over screen comes.
+-- "FINAL" for the game state after the battle (with the first switches and variables), and
+-- "GAMEOVER" if the game over screen comes.
 -- Double-brace symbol placeholders are replaced with addresses from the ld65 debug file.
 
 local SYM = {
@@ -15,7 +16,7 @@ local SYM = {
   input = {{fb_input}}, text = {{fb_text}}, hp = {{fb_hp}}, mp = {{fb_mp}}, states = {{fb_states}},
   party = {{fb_party}}, enemies = {{fb_enemies}}, snapshot = {{Battle_Snapshot}}, said = {{Battle_Said}},
   finished = {{Battle_Finished}}, gameover = {{GameOver_Run}}, actors = {{game_actors}}, gold = {{game_gold}},
-  lag = {{core_lag_frames}}, perf = {{core_perf_last}},
+  lag = {{core_lag_frames}}, perf = {{core_perf_last}}, switches = {{game_switches}}, vars = {{game_vars}},
 }
 local PRESS_AFTER = 4                   -- frames of waiting before the next key
 local wram = emu.memType.snesWorkRam
@@ -56,6 +57,8 @@ emu.addMemoryCallback(function()
   print("FINAL GOLD " .. hex(SYM.gold, 4))
   print("FINAL ITEMS " .. hex(SYM.items, 32))
   for a = 0, 3 do print("FINAL ACTOR " .. (a + 1) .. " " .. hex(SYM.actors + a * 64, 64)) end
+  print("FINAL SWITCHES " .. hex(SYM.switches, 8))
+  print("FINAL VARS " .. hex(SYM.vars, 32))
 end, emu.callbackType.exec, SYM.finished, SYM.finished)
 
 local gameover = false

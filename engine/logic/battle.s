@@ -43,6 +43,7 @@
 .import Sound_Update, Sound_PlaySong, snd_song
 .import Text_Canvas, Chars_Draw, Chars_Invalidate, Chars_LoadPalettes, Party_ActorOffset, Party_Parameter
 .import unpack_buf: far, oam_buffer
+.importzp map_info
 
 .export Battle_Open, Battle_Close, Battle_Frame, Battle_Status, Battle_Messages, Battle_Line
 .export Battle_Cursor, Battle_Number, Battle_Flash, Battle_Erase, Battle_Center
@@ -120,6 +121,7 @@ OP_ANIM         = $0D                   ; animation8, battler8 ($FF = the enemie
 .segment "BSS7E" : far
 req_battle:     .res 2                  ; test hook: troop id, 0 = none
 bt_rec:         .res 2                  ; troop record (bank $80)
+bt_bg:          .res 2                  ; background record (bank $80)
 bt_foes:        .res 2                  ; enemies of the troop
 bt_song:        .res 2                  ; the map's song
 bt_rows:        .res 4                  ; BG2 rows to upload (bits 0-17)
@@ -260,7 +262,10 @@ Bits:           .repeat 16, i
         sta shadow_bg_scroll + 2
         sta shadow_bg_scroll + 6
 
-        lda AssetBattle + BATTLE_BACKGROUND
+        lda map_info                    ; the map's background: record at index × 11
+        tax
+        lda a:MAPINFO_BATTLE_BG, x
+        cmp #NO_BATTLE_BG
         bne @picture
         A8                              ; black: no BG1
         lda #$16
@@ -268,24 +273,49 @@ Bits:           .repeat 16, i
         A16
         bra @troop
 @picture:
-        ldx AssetBattle + BATTLE_BG_CHR
-        lda AssetBattle + BATTLE_BG_CHR + 2
+        sta f:bt_tmp
+        asl a
+        clc
+        adc f:bt_tmp                    ; × 3
+        asl a
+        asl a                           ; × 12
+        sec
+        sbc f:bt_tmp                    ; × 11
+        clc
+        adc AssetBattle + BATTLE_BACKGROUNDS
+        sta f:bt_bg
+        tax
+        lda a:BGINFO_CHR + 2, x
+        pha
+        lda a:BGINFO_CHR, x
+        tax
+        pla
         jsr Unpack
-        lda AssetBattle + BATTLE_BG_CHR_SIZE
+        lda f:bt_bg
+        tax
+        lda a:BGINFO_CHR_SIZE, x
         ldy #VRAM_BG_CHR
         jsr UploadBuffer
-        ldx AssetBattle + BATTLE_BG_MAP
-        lda AssetBattle + BATTLE_BG_MAP + 2
+        lda f:bt_bg
+        tax
+        lda a:BGINFO_MAP + 2, x
+        pha
+        lda a:BGINFO_MAP, x
+        tax
+        pla
         jsr Unpack
         lda #32 * 32 * 2
         ldy #VRAM_BG1_MAP
         jsr UploadBuffer
+        lda f:bt_bg
+        tax
         A8
-        lda AssetBattle + BATTLE_BG_PALETTES + 2
+        lda a:BGINFO_PALETTES + 2, x
         sta core_arg_bank
         A16
+        lda a:BGINFO_PALETTES, x
+        tax
         lda #4 * 32
-        ldx AssetBattle + BATTLE_BG_PALETTES
         ldy #CGRAM_BACKGROUND
         jsl Core_CgramNow
 

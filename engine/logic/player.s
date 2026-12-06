@@ -29,7 +29,7 @@
 .importzp mt_mx, mt_my, ch_player_route
 .import Map_CellIndex
 .import Events_Action, Events_Blocking, Events_Arrived
-.import Party_Step
+.import Party_Step, Encounter_Step
 .import map_collision: far
 .import ch_rspeed: far
 
@@ -132,6 +132,7 @@ WalkCycle:      .word 0, 1, 2, 1
         bne :+
         jsr Party_Step                  ; the states' effects on the map
         jsr Events_Arrived              ; touch events below/above the player
+        jsr Encounter_Step              ; random encounters
 :       rts
 
 @idle:

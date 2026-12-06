@@ -35,12 +35,12 @@ SOUND_NONE          = $FF
 
 ; AssetVmCost (bank $80): event VM costs in units of 16 master clocks (VmCosts.cs).
 ; Words indexed by opcode, then the extra charges of expensive variants.
-VMCOST_MULTIPLY     = $4A
-VMCOST_DIVIDE       = $4C
-VMCOST_RANDOM       = $4E
-VMCOST_LEVEL        = $50     ; per level an actor gains or loses by an EXP change
-VMCOST_PARTY        = $52     ; extra for the whole party: words for EXP, level, HP, MP, recovery
-VMCOST_STATE_PARTY  = $5C     ; extra for a state change of the whole party
+VMCOST_MULTIPLY     = $4C
+VMCOST_DIVIDE       = $4E
+VMCOST_RANDOM       = $50
+VMCOST_LEVEL        = $52     ; per level an actor gains or loses by an EXP change
+VMCOST_PARTY        = $54     ; extra for the whole party: words for EXP, level, HP, MP, recovery
+VMCOST_STATE_PARTY  = $5E     ; extra for a state change of the whole party
 OP_EXP              = $2A     ; the first of those opcodes
 
 ; AssetDatabase (bank $80): the game database (DatabaseCompiler.cs)
@@ -109,17 +109,21 @@ TITLE_SONG          = 13    ; word: song number, $FF = silence
 TITLE_ROW           = 15    ; word: row of the first command (the window starts a row above)
 
 ; AssetBattle (bank $80): the battle screen (BattleCompiler.cs)
-BATTLE_BACKGROUND   = 0     ; word: 1 = a picture on BG1, 0 = black
-BATTLE_BG_CHR       = 2     ; far address: 4bpp tiles for VRAM $0000 (RFLZ)
-BATTLE_BG_CHR_SIZE  = 5     ; word: their bytes
-BATTLE_BG_MAP       = 7     ; far address: BG1 tilemap, 32 × 32 words (RFLZ)
-BATTLE_BG_PALETTES  = 10    ; far address: CGRAM 16-79 (BG palettes 1-4)
-BATTLE_SONG         = 13    ; word: song number, $FF = the map's song goes on
-BATTLE_SPRITES      = 15    ; far address: OBJ tiles 384+ (cursor, digits 0-9 upper/lower)
-BATTLE_SPRITES_SIZE = 18    ; word: their bytes
-BATTLE_SPRITE_PAL   = 20    ; far address: OBJ palette 0 (32 bytes)
-BATTLE_TROOP_COUNT  = 23    ; word
-BATTLE_TROOPS       = 25    ; word address: per troop (id - 1) the address of its record (bank $80)
+BATTLE_BACKGROUNDS  = 0     ; word address: per background (index) BGINFO_SIZE bytes
+BATTLE_BG_COUNT     = 2     ; word
+BATTLE_SONG         = 4     ; word: song number, SOUND_NONE = the map's song goes on
+BATTLE_VICTORY      = 6     ; word: song after a victory, SOUND_NONE = the battle song goes on
+BATTLE_SPRITES      = 8     ; far address: OBJ tiles 384+ (cursor, digits 0-9 upper/lower)
+BATTLE_SPRITES_SIZE = 11    ; word: their bytes
+BATTLE_SPRITE_PAL   = 13    ; far address: OBJ palette 0 (32 bytes)
+BATTLE_TROOP_COUNT  = 16    ; word
+BATTLE_TROOPS       = 18    ; word address: per troop (id - 1) the address of its record (bank $80)
+; a background
+BGINFO_CHR          = 0     ; far address: 4bpp tiles for VRAM $0000 (RFLZ)
+BGINFO_CHR_SIZE     = 3     ; word: their bytes
+BGINFO_MAP          = 5     ; far address: BG1 tilemap, 32 × 32 words (RFLZ)
+BGINFO_PALETTES     = 8     ; far address: CGRAM 16-79 (BG palettes 1-4)
+BGINFO_SIZE         = 11
 ; a troop record
 TROOP_CHR           = 0     ; far address: 4bpp tiles for VRAM $4000 (RFLZ)
 TROOP_CHR_SIZE      = 3     ; word: their bytes
@@ -149,6 +153,30 @@ BD_ITEM_NAMES       = 16    ; word: offset of a word table: per item (id - 1) th
 BD_MESSAGES         = 18    ; word: offset of a word table: per message (MSG_*) the offset of its text
 BD_ANIMS            = 20    ; word: offset of a word table: per animation (id - 1) the offset of its record, 0 = not built
 BD_ANIM_COUNT       = 22    ; word
+BD_TROOP_EVENTS     = 24    ; word: offset of a word table: per troop (id - 1) the offset of its battle events, 0 = none
+; battle events of a troop (TroopEvents.cs): offsets from the block's start
+TP_COUNT            = 0     ; word: pages; per page from TP_PAGES on TP_SIZE bytes:
+TP_PAGES            = 2
+TP_FLAGS            = 0     ;   byte: TPF_*
+TP_ENEMY            = 1     ;   byte: battler of the HP condition (4-11)
+TP_TURN_A           = 2     ;   word: turn A, then every B turns (B = 0: only turn A)
+TP_TURN_B           = 4
+TP_HP               = 6     ;   word: HP at most this percent
+TP_SWITCH           = 8     ;   word: switch that must be on
+TP_SCRIPT           = 10    ;   word: offset of the commands
+TP_SIZE             = 12
+TPF_TURN            = 1
+TPF_HP              = 2
+TPF_SWITCH          = 4
+TE_END              = 0     ; commands
+TE_TEXT             = 1     ; text: Latin-1, $0A a new line, $0C a new page, $00 the end
+TE_SWITCH           = 2     ; id16, value8 (0 on, 1 off, 2 toggle)
+TE_VARIABLE         = 3     ; id16, operation8 (0 set, 1 add, 2 subtract), kind8 (0 number, 1 variable, 2 random), value16, max16
+TE_HP               = 4     ; battler8, operation8 (0 add, 1 remove), amount16
+TE_STATE            = 5     ; battler8, operation8 (0 add, 1 remove), state8
+TE_END_BATTLE       = 6
+TE_PARTY            = $FE   ; battler8: the whole party
+TE_ENEMIES          = $FF   ;   all enemies
 ; skill record
 SKILL_SIZE          = 32
 SK_KIND             = 0     ; byte: SKILL_DAMAGE, SKILL_RECOVERY, SKILL_STATES, SKILL_SWITCH
@@ -296,6 +324,10 @@ MAPINFO_COLLISION   = 14    ; far address, RFLZ: blocked edges per cell (up 1, r
 MAPINFO_EVENTS      = 17    ; far address: event blob (EventLayout in Compiler/Events/Bytecode.cs), not compressed
 MAPINFO_CHARSETS    = 20    ; word address (bank $80): word count, then per map-local charset its index in AssetCharsetTable
 MAPINFO_MUSIC       = 22    ; word: song number, MUSIC_KEEP or MUSIC_STOP
+MAPINFO_BATTLE_BG   = 24    ; word: background of its battles (index in BATTLE_BACKGROUNDS), NO_BATTLE_BG = black
+MAPINFO_ENCOUNTER   = 26    ; word: steps between random encounters, 0 = none (each wait is 75-125 % of it)
+MAPINFO_TROOPS      = 28    ; word address (bank $80): word count, then the encounter troops' ids (words)
+NO_BATTLE_BG        = $FFFF
 MUSIC_KEEP          = $FFFF
 MUSIC_STOP          = $FFFE
 

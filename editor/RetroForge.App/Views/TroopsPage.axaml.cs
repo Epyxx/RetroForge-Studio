@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using Avalonia.Controls;
+using Avalonia.Interactivity;
+using RetroForge.App.ViewModels;
 
 namespace RetroForge.App.Views;
 
@@ -9,4 +11,13 @@ namespace RetroForge.App.Views;
 public partial class TroopsPage : UserControl
 {
     public TroopsPage() => InitializeComponent();
+
+    private async void OnEditEvents(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is DatabaseViewModel database && database.TroopEvents() is { } model && TopLevel.GetTopLevel(this) is Window owner &&
+            await new TroopEventsWindow { DataContext = model }.ShowDialog<bool>(owner))
+        {
+            database.ApplyTroopEvents(model);
+        }
+    }
 }

@@ -126,7 +126,7 @@ public sealed partial class AnimationTests
         {
             Assert.True(values.TryGetValue(name, out var engine) && engine == value, $"{name}: assets.inc {engine}, expected {value}");
         }
-        Assert.Equal(24, BattleData.HeaderSize);
+        Assert.Equal(26, BattleData.HeaderSize);
     }
 
     [GeneratedRegex(@"^(\w+)\s*=\s*(\d+)", RegexOptions.Multiline)]

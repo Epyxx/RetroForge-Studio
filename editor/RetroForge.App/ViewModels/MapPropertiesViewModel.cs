@@ -40,20 +40,58 @@ public sealed record MusicChoice(MapMusicMode Mode, string? Song, string Title)
     public override string ToString() => Title;
 }
 
-/// <summary>Name, size (with resize anchor), tileset and music of a new or existing map.</summary>
+/// <summary>A troop the map's random encounters may bring.</summary>
+public sealed class EncounterTroopRow(int id, string label, bool isChecked, Action changed) : ViewModelBase
+{
+    private bool _isChecked = isChecked;
+
+    public int Id { get; } = id;
+
+    public string Label { get; } = label;
+
+    public bool IsChecked
+    {
+        get => _isChecked;
+        set
+        {
+            if (SetField(ref _isChecked, value))
+            {
+                changed();
+            }
+        }
+    }
+}
+
+/// <summary>Name, size (with resize anchor), tileset, music and battles of a new or existing map.</summary>
 public sealed class MapPropertiesViewModel : ViewModelBase
 {
+    /// <summary>The background choice that means the game's (Game settings).</summary>
+    public const string GameBackground = "(the game's battle background)";
+
     private string _name;
     private decimal _width;
     private decimal _height;
     private TilesetChoice? _tileset;
     private AnchorChoice _anchor;
     private MusicChoice _music;
+    private decimal _encounterSteps;
+    private string _background;
 
     public MapPropertiesViewModel(string dialogTitle, string name, int width, int height,
         IReadOnlyList<TilesetChoice> tilesets, string? tilesetKey, bool isNewMap,
-        MapMusic? music = null, IEnumerable<string>? songs = null)
+        MapMusic? music = null, IEnumerable<string>? songs = null,
+        MapBattle? battle = null, IReadOnlyList<string>? troops = null, IEnumerable<string>? pictures = null)
     {
+        battle ??= new MapBattle();
+        _encounterSteps = battle.EncounterSteps;
+        TroopRows = [.. (troops ?? []).Select((troop, i) => new EncounterTroopRow(i + 1, $"{i + 1:000}: {troop}", battle.Troops.Contains(i + 1), Validate))];
+        BackgroundChoices = [GameBackground, .. pictures ?? []];
+        if (battle.Background is { } picture && !BackgroundChoices.Contains(picture))
+        {
+            BackgroundChoices = [.. BackgroundChoices, picture];
+        }
+        _background = battle.Background ?? GameBackground;
+        _keptTroops = [.. battle.Troops.Where(id => id < 1 || id > TroopRows.Count)];
         MusicChoices =
         [
             new(MapMusicMode.Keep, null, "(keep the music that plays)"),
@@ -157,6 +195,43 @@ public sealed class MapPropertiesViewModel : ViewModelBase
         set => SetField(ref _anchor, value ?? Anchors[0]);
     }
 
+    /// <summary>Steps between random encounters (0 = none).</summary>
+    public decimal EncounterSteps
+    {
+        get => _encounterSteps;
+        set
+        {
+            if (SetField(ref _encounterSteps, value))
+            {
+                Validate();
+            }
+        }
+    }
+
+    /// <summary>Every troop of the database, checked if the map's encounters bring it.</summary>
+    public IReadOnlyList<EncounterTroopRow> TroopRows { get; }
+
+    public bool HasTroops => TroopRows.Count > 0;
+
+    public IReadOnlyList<string> BackgroundChoices { get; }
+
+    public string SelectedBackground
+    {
+        get => _background;
+        set => SetField(ref _background, value ?? GameBackground);
+    }
+
+    /// <summary>Troops that no longer exist (kept as they are; the build names them).</summary>
+    private readonly List<int> _keptTroops;
+
+    /// <summary>The battle settings the dialog ends with.</summary>
+    public MapBattle Battle => new()
+    {
+        EncounterSteps = (int)_encounterSteps,
+        Troops = [.. TroopRows.Where(r => r.IsChecked).Select(r => r.Id), .. _keptTroops],
+        Background = _background == GameBackground ? null : _background,
+    };
+
     public int MapWidth => (int)_width;
     public int MapHeight => (int)_height;
 
@@ -192,6 +267,15 @@ public sealed class MapPropertiesViewModel : ViewModelBase
             if (_tileset is null)
             {
                 return "Choose a tileset (import one in the Tileset section first).";
+            }
+            var troops = TroopRows.Count(r => r.IsChecked);
+            if (troops > MapBattle.MaxTroops)
+            {
+                return $"The encounters can bring at most {MapBattle.MaxTroops} troops ({troops} are checked).";
+            }
+            if (_encounterSteps > 0 && troops == 0)
+            {
+                return "Random encounters need at least one troop (or 0 steps for none).";
             }
             return null;
         }

@@ -51,6 +51,13 @@
           <Button Content="Add enemy" Command="{Binding AddMemberCommand}" />
           <Button Content="Arrange in a row" Command="{Binding ArrangeCommand}" ToolTip.Tip="Spread the enemies evenly, standing on one line" />
         </StackPanel>
+
+        <TextBlock Classes="section" Text="Battle events" />
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <Button Content="Edit battle events…" Click="OnEditEvents"
+                  ToolTip.Tip="Pages with conditions (turn, an enemy's HP, a switch) and commands: text, switches, variables, HP, states, end of battle" />
+          <TextBlock Classes="hint" VerticalAlignment="Center" Text="{Binding TroopEventsInfo}" />
+        </StackPanel>
       </StackPanel>
     </ScrollViewer>
   </Grid>

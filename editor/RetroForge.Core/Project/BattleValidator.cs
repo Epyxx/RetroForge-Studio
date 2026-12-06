@@ -68,20 +68,21 @@ internal static class BattleValidator
         if (skill.Kind == SkillKind.Switch && skill.Switch is < 1 or > SystemData.MaxSwitches)
         {
             Error(Invariant($"a switch skill needs a switch (1-{SystemData.MaxSwitches})"));
-        }        if (skill.Animation != 0 && db.Animation(skill.Animation) is null)
+        }
+        if (skill.Animation != 0 && db.Animation(skill.Animation) is null)
         {
             Error(Invariant($"animation {skill.Animation} does not exist"));
         }
     }
+
+    /// <summary>How far a cell's middle may be from the animation's middle (the engine keeps offsets in signed bytes).</summary>
+    public const int MaxOffset = 112;
 
     /// <summary>
     /// An animation: its sheet (a grid of 32 × 32 cells, at most 16), the speed, the frames (each
     /// cell of the sheet, at most 8 crossing any line: the PPU shows 34 sprite tiles per line) and
     /// the timings.
     /// </summary>
-    /// <summary>How far a cell's middle may be from the animation's middle (the engine keeps offsets in signed bytes).</summary>
-    public const int MaxOffset = 112;
-
     public static void CheckAnimation(int id, BattleAnimation animation, Func<string, (int Width, int Height)?>? imageSize,
         List<DatabaseProblem> problems)
     {
@@ -154,7 +155,6 @@ internal static class BattleValidator
             }
         }
     }
-
 
     public static void CheckState(DatabaseData db, int id, State state, List<DatabaseProblem> problems)
     {
@@ -331,7 +331,122 @@ internal static class BattleValidator
             }
             boxes.Add((i + 1, enemy.Name, member.X, member.Y, columns, rows));
         }
+        var pages = troop.Pages ?? [];
+        if (pages.Count > TroopPage.MaxPages)
+        {
+            Error(Invariant($"it has {pages.Count} battle event pages; at most {TroopPage.MaxPages} are supported"));
+        }
+        for (var i = 0; i < pages.Count; i++)
+        {
+            CheckPage(db, troop, i + 1, pages[i], message => Error(Invariant($"battle event page {i + 1}: {message}")));
+        }
     }
+
+    /// <summary>A battle event page: its conditions and its commands (only those a battle can run).</summary>
+    private static void CheckPage(DatabaseData db, Troop troop, int number, TroopPage page, Action<string> error)
+    {
+        if (page.TurnA is < 0 or > TroopPage.MaxTurn || page.TurnB is < 0 or > TroopPage.MaxTurn)
+        {
+            error(Invariant($"turn {page.TurnA} and every {page.TurnB} turns must be within 0-{TroopPage.MaxTurn}"));
+        }
+        else if (page.TurnA == 0 && page.TurnB > 0)
+        {
+            error("\"every n turns\" needs a first turn");
+        }
+        if (page.EnemySlot < 0 || page.EnemySlot > troop.Members.Count)
+        {
+            error(Invariant($"the HP condition names enemy {page.EnemySlot}; the troop has {troop.Members.Count}"));
+        }
+        else if (page.EnemySlot > 0 && page.EnemyHpPercent is < 0 or > 100)
+        {
+            error(Invariant($"the HP condition {page.EnemyHpPercent} % is outside 0-100 %"));
+        }
+        if (page.Switch is < 0 or > SystemData.MaxSwitches)
+        {
+            error(Invariant($"the condition names switch {page.Switch}, which does not exist (1-{SystemData.MaxSwitches})"));
+        }
+        for (var c = 0; c < page.Commands.Count; c++)
+        {
+            var at = Invariant($"command {c + 1}");
+            switch (page.Commands[c])
+            {
+                case Comment or ShowText or EndBattle:
+                    break;
+                case SetSwitch set when set.Id is < 1 or > SystemData.MaxSwitches:
+                    error(Invariant($"{at}: switch {set.Id} does not exist (1-{SystemData.MaxSwitches})"));
+                    break;
+                case SetSwitch:
+                    break;
+                case SetVariable set:
+                    if (set.Id is < 1 or > SystemData.MaxVariables)
+                    {
+                        error(Invariant($"{at}: variable {set.Id} does not exist (1-{SystemData.MaxVariables})"));
+                    }
+                    if (set.Operation is not (VariableOperation.Set or VariableOperation.Add or VariableOperation.Subtract))
+                    {
+                        error($"{at}: a battle can set, add and subtract; {set.Operation.ToString().ToLowerInvariant()} is not possible");
+                    }
+                    CheckBattleOperand(set.Operand, at, error);
+                    break;
+                case ChangeBattlerHp hp:
+                    CheckBattler(troop, hp.Side, hp.Slot, at, error);
+                    if (hp.Amount is < 1 or > ChangeBattlerHp.MaxAmount)
+                    {
+                        error(Invariant($"{at}: {hp.Amount} HP is outside 1-{ChangeBattlerHp.MaxAmount}"));
+                    }
+                    break;
+                case ChangeBattlerState state:
+                    CheckBattler(troop, state.Side, state.Slot, at, error);
+                    if (state.State < 1 || state.State > Math.Min(db.States.Count, MaxBattleStates))
+                    {
+                        error(Invariant($"{at}: state {state.State} does not exist"));
+                    }
+                    break;
+                case var other:
+                    error($"{at}: {Words(other.GetType().Name)} cannot run in a battle");
+                    break;
+            }
+        }
+    }
+
+    /// <summary>States a battler can have (the engine keeps them as bits of a double word).</summary>
+    public const int MaxBattleStates = 32;
+
+    private static void CheckBattleOperand(Operand operand, string at, Action<string> error)
+    {
+        switch (operand.Kind)
+        {
+            case OperandKind.Constant when operand.Value is < short.MinValue or > short.MaxValue:
+                error(Invariant($"{at}: {operand.Value} is outside -32768..32767 (variables are 16-bit)"));
+                break;
+            case OperandKind.Variable when operand.Value is < 1 or > SystemData.MaxVariables:
+                error(Invariant($"{at}: variable {operand.Value} does not exist (1-{SystemData.MaxVariables})"));
+                break;
+            case OperandKind.Random when operand.Value > operand.Max || operand.Value < short.MinValue || operand.Max > short.MaxValue:
+                error(Invariant($"{at}: a random number from {operand.Value} to {operand.Max} needs a minimum at most the maximum, both within -32768..32767"));
+                break;
+            case OperandKind.Constant or OperandKind.Variable or OperandKind.Random:
+                break;
+            default:
+                error($"{at}: a battle can use a number, a variable or a random number, not {Words(operand.Kind.ToString())}");
+                break;
+        }
+    }
+
+    private static void CheckBattler(Troop troop, BattlerSide side, int slot, string at, Action<string> error)
+    {
+        var count = side == BattlerSide.Party ? DatabaseData.MaxPartySize : troop.Members.Count;
+        if (slot < 0 || slot > count)
+        {
+            error(side == BattlerSide.Party
+                ? Invariant($"{at}: party member {slot} does not exist (1-{count}, 0 = the whole party)")
+                : Invariant($"{at}: enemy {slot} does not exist (1-{count}, 0 = all enemies)"));
+        }
+    }
+
+    /// <summary>"ShowChoices" → "show choices".</summary>
+    private static string Words(string name) =>
+        string.Concat(name.Select((c, i) => char.IsUpper(c) && i > 0 ? " " + char.ToLowerInvariant(c) : char.ToLowerInvariant(c).ToString()));
 
     private static void CheckDescription(string description, Action<string> error)
     {

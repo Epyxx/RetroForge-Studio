@@ -37,6 +37,9 @@ public sealed class CompiledMap
 
     /// <summary>Music when the map is entered: a song number, <see cref="AssetCompiler.MusicKeep"/> or <see cref="AssetCompiler.MusicStop"/>.</summary>
     public int Music { get; init; } = AssetCompiler.MusicKeep;
+
+    /// <summary>The background of its battles (index in AssetBattle), <see cref="Battle.CompiledBattle.NoBackground"/> for black.</summary>
+    public int BattleBackground { get; set; } = Battle.CompiledBattle.NoBackground;
 }
 
 /// <summary>Everything the engine needs from the project, as binary blobs plus metadata.</summary>
@@ -166,6 +169,7 @@ public static class AssetCompiler
             {
                 continue;                               // reported above
             }
+            CheckEncounters(folder, key, map.Battle, errors);
             var collision = BuildCollision(map, tileset.Tileset, tileset.MetatileCount, key, errors);
             if (collision is not null)
             {
@@ -233,6 +237,11 @@ public static class AssetCompiler
         var save = SaveLayoutFor(folder, errors);
         var title = TitleCompiler.Compile(folder, errors);
         var battle = Battle.BattleCompiler.Compile(folder, window, font, errors);
+        foreach (var map in maps)
+        {
+            map.BattleBackground = battle.BackgroundIndex(map.Map.Battle.Background ?? folder.Project.Battle.Background);
+        }
+        var troopEvents = folder.Database.Troops.Select((troop, i) => Battle.TroopEvents.Compile(i + 1, troop, font, errors)).ToList();
         Battle.BattleData.CheckGlyphs(folder.Database, font, errors);
         if (menu is not null)
         {
@@ -311,11 +320,11 @@ public static class AssetCompiler
             Packed("title_map", title.MapBytes());
             blobs.Add(new AssetBlob("title_palettes", title.PaletteBytes()));
         }
-        if (battle.Background is { } battleBackground)
+        for (var i = 0; i < battle.Backgrounds.Count; i++)
         {
-            Packed("battle_bg_chr", battleBackground.Chr);
-            Packed("battle_bg_map", battle.BackgroundMapBytes());
-            blobs.Add(new AssetBlob("battle_bg_palettes", battle.BackgroundPaletteBytes()));
+            Packed(Invariant($"battle_bg{i}_chr"), battle.Backgrounds[i].Graphics.Chr);
+            Packed(Invariant($"battle_bg{i}_map"), battle.Backgrounds[i].MapBytes());
+            blobs.Add(new AssetBlob(Invariant($"battle_bg{i}_palettes"), battle.Backgrounds[i].PaletteBytes()));
         }
         blobs.Add(new AssetBlob("battle_sprites", battle.SpriteTiles));
         blobs.Add(new AssetBlob("battle_sprite_palette", battle.SpritePaletteBytes()));
@@ -330,7 +339,7 @@ public static class AssetCompiler
         {
             blobs.Add(new AssetBlob(Invariant($"anim{animation.Id}_cells"), animation.Blocks));
         }
-        blobs.Add(new AssetBlob("battle_data", Battle.BattleData.Compile(folder.Database, menu, animations)));
+        blobs.Add(new AssetBlob("battle_data", Battle.BattleData.Compile(folder.Database, menu, animations, troopEvents)));
 
         return new CompiledAssets
         {
@@ -390,6 +399,27 @@ public static class AssetCompiler
                        Invariant($"the cartridge has {cart.SramSizeKb} KiB. Choose a larger SRAM size in the game settings."));
         }
         return layout;
+    }
+
+    /// <summary>A map's random encounters: the steps between them and troops that exist.</summary>
+    private static void CheckEncounters(ProjectFolder folder, string key, MapBattle battle, ICollection<string> errors)
+    {
+        if (battle.EncounterSteps is < 0 or > MapBattle.MaxSteps)
+        {
+            errors.Add(Invariant($"Map '{key}': encounters every {battle.EncounterSteps} steps; use 0 (none) to {MapBattle.MaxSteps}."));
+        }
+        if (battle.Troops.Count > MapBattle.MaxTroops)
+        {
+            errors.Add(Invariant($"Map '{key}': {battle.Troops.Count} encounter troops; at most {MapBattle.MaxTroops} are supported."));
+        }
+        foreach (var id in battle.Troops.Where(id => folder.Database.Troop(id) is null).Distinct())
+        {
+            errors.Add(Invariant($"Map '{key}': encounter troop {id} does not exist."));
+        }
+        if (battle.EncounterSteps > 0 && battle.Troops.Count == 0)
+        {
+            errors.Add(Invariant($"Map '{key}': encounters every {battle.EncounterSteps} steps need at least one troop."));
+        }
     }
 
     public const int MusicKeep = 0xFFFF;
@@ -590,6 +620,14 @@ public static class AssetCompiler
             Line(Invariant($"        .faraddr Blob_map{map.Index}_events"));
             Line(Invariant($"        .addr MapCharsets{map.Index}"));
             Line(Invariant($"        .word ${map.Music:X4}                   ; music"));
+            Line(Invariant($"        .word ${map.BattleBackground:X4}, {m.Battle.EncounterSteps}    ; battle background, steps between encounters"));
+            Line(Invariant($"        .addr MapTroops{map.Index}"));
+        }
+        foreach (var map in assets.Maps)
+        {
+            var troops = map.Map.Battle.Troops.Take(MapBattle.MaxTroops).ToList();
+            Line(Invariant($"MapTroops{map.Index}:"));
+            Line(Invariant($"        .word {troops.Count}{string.Concat(troops.Select(t => Invariant($", {t}")))}"));
         }
         foreach (var map in assets.Maps)
         {
@@ -770,25 +808,13 @@ public static class AssetCompiler
         return path;
     }
 
-    /// <summary>AssetBattle: background, song, sprites and the troops (BattleCompiler.cs, assets.inc).</summary>
+    /// <summary>AssetBattle: backgrounds, songs, sprites and the troops (BattleCompiler.cs, assets.inc).</summary>
     private static void WriteBattle(Battle.CompiledBattle? battle, Action<string> Line, Func<string, int> size)
     {
-        Line("AssetBattle:                    ; background (1 = picture), tiles, bytes, tilemap, palettes; song; sprites, bytes, palette; troops");
-        if (battle?.Background is { } background)
-        {
-            Line("        .word 1");
-            Line("        .faraddr Blob_battle_bg_chr");
-            Line(Invariant($"        .word {background.Chr.Length}"));
-            Line("        .faraddr Blob_battle_bg_map, Blob_battle_bg_palettes");
-        }
-        else
-        {
-            Line("        .word 0");
-            Line("        .faraddr 0");
-            Line("        .word 0");
-            Line("        .faraddr 0, 0");
-        }
-        Line(Invariant($"        .word {battle?.Song ?? NoSound}"));
+        Line("AssetBattle:                    ; backgrounds, count; songs (battle, victory); sprites, bytes, palette; troops");
+        Line("        .addr BattleBackgrounds");
+        Line(Invariant($"        .word {battle?.Backgrounds.Count ?? 0}"));
+        Line(Invariant($"        .word {battle?.Song ?? NoSound}, {battle?.VictorySong ?? NoSound}"));
         if (battle is null)
         {
             Line("        .faraddr 0");
@@ -796,6 +822,7 @@ public static class AssetCompiler
             Line("        .faraddr 0");
             Line("        .word 0");
             Line("        .addr 0");
+            Line("BattleBackgrounds:");
             return;
         }
         Line("        .faraddr Blob_battle_sprites");
@@ -803,6 +830,13 @@ public static class AssetCompiler
         Line("        .faraddr Blob_battle_sprite_palette");
         Line(Invariant($"        .word {battle.Troops.Count}"));
         Line("        .addr BattleTroops");
+        Line("BattleBackgrounds:              ; per background: tiles, bytes, tilemap, palettes");
+        for (var i = 0; i < battle.Backgrounds.Count; i++)
+        {
+            Line(Invariant($"        .faraddr Blob_battle_bg{i}_chr"));
+            Line(Invariant($"        .word {battle.Backgrounds[i].Graphics.Chr.Length}"));
+            Line(Invariant($"        .faraddr Blob_battle_bg{i}_map, Blob_battle_bg{i}_palettes   ; {Comment(battle.Backgrounds[i].Path)}"));
+        }
         Line("BattleTroops:");
         Line(battle.Troops.Count == 0 ? "        ; (none)" : "        .addr " + string.Join(", ", battle.Troops.Select(t => Invariant($"BattleTroop{t.Id}"))));
         foreach (var troop in battle.Troops)

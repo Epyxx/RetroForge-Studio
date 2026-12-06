@@ -337,6 +337,40 @@ public sealed class Troop
     public string Name { get; set; } = "Troop";
 
     public List<TroopMember> Members { get; set; } = [];
+
+    /// <summary>Battle events: pages that run at the start of a turn while their condition holds.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<TroopPage>? Pages { get; set; }
+}
+
+/// <summary>
+/// A page of battle events: at the start of every turn whose conditions all hold (a page without
+/// conditions: every turn) its commands run. Commands: text, switches, variables, a battler's HP
+/// and states, end of the battle.
+/// </summary>
+public sealed class TroopPage
+{
+    public const int MaxPages = 8;
+    public const int MaxTurn = 999;
+
+    /// <summary>Turn A, then every B turns (B = 0: only turn A); 0 = no turn condition.</summary>
+    public int TurnA { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int TurnB { get; set; }
+
+    /// <summary>Troop slot (1-8) whose HP is at most <see cref="EnemyHpPercent"/> %; 0 = no HP condition.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int EnemySlot { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int EnemyHpPercent { get; set; }
+
+    /// <summary>A switch that must be on; 0 = none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Switch { get; set; }
+
+    public List<EventCommand> Commands { get; set; } = [];
 }
 
 /// <summary>An enemy of a troop with the cell of its battler's top-left corner.</summary>

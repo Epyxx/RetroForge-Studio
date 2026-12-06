@@ -37,6 +37,38 @@
                 ToolTip.Tip="What the music does when the player enters the map" />
     </Grid>
 
+    <TextBlock Classes="section" Text="Battles" Margin="0,4,0,0" />
+    <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
+      <TextBlock Classes="label" Grid.Row="0" Text="Encounters" />
+      <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+        <TextBlock Text="every" VerticalAlignment="Center" />
+        <NumericUpDown Value="{Binding EncounterSteps}" Minimum="0" Maximum="999" Increment="5" FormatString="0" Width="120"
+                       ToolTip.Tip="Steps between random encounters on average (each wait is 75-125 % of it); 0 = none" />
+        <TextBlock Text="steps (0 = none)" VerticalAlignment="Center" />
+      </StackPanel>
+
+      <TextBlock Classes="label" Grid.Row="1" Text="Troops" VerticalAlignment="Top" Margin="0,4,0,0" />
+      <Border Grid.Row="1" Grid.Column="1" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="4" MaxHeight="150">
+        <ScrollViewer>
+          <StackPanel Margin="8,4">
+            <TextBlock Classes="hint" Text="The database has no troops yet." IsVisible="{Binding !HasTroops}" />
+            <ItemsControl ItemsSource="{Binding TroopRows}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:EncounterTroopRow">
+                  <CheckBox Content="{Binding Label}" IsChecked="{Binding IsChecked}" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+
+      <TextBlock Classes="label" Grid.Row="2" Text="Background" />
+      <ComboBox Grid.Row="2" Grid.Column="1" HorizontalAlignment="Stretch"
+                ItemsSource="{Binding BackgroundChoices}" SelectedItem="{Binding SelectedBackground}"
+                ToolTip.Tip="The picture behind the enemies in this map's battles (256×224, 4 palettes)" />
+    </Grid>
+
     <TextBlock Text="{Binding Problem}" IsVisible="{Binding !IsValid}" Foreground="#FFD27F" TextWrapping="Wrap" />
 
     <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">

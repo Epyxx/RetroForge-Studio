@@ -85,6 +85,14 @@ public static class Op
     public const byte State = 0x46;
     /// <summary>actor8, operation8 (0 learn, 1 forget), skill8.</summary>
     public const byte Skills = 0x48;
+    /// <summary>
+    /// troop8 (0 = one of the map's encounter troops), flags8 (<see cref="BattleEscape"/>,
+    /// <see cref="BattleBranches"/>), with branches the targets after a victory, a defeat and an
+    /// escape (words): the main loop runs the battle while the context waits.
+    /// </summary>
+    public const byte Battle = 0x4A;
+    public const byte BattleEscape = 0x01;
+    public const byte BattleBranches = 0x02;
 
     public const byte TargetPlayer = 0xFF;
     public const byte TargetThis = 0xFE;
@@ -413,6 +421,19 @@ public static class EventDisassembler
                 var actor = blob[pc++];
                 var operation = blob[pc++] == 0 ? "learn" : "forget";
                 text = Inv($"skills {actor} {operation} {blob[pc++]}");
+                break;
+            }
+            case Op.Battle:
+            {
+                var troop = blob[pc++];
+                var flags = blob[pc++];
+                text = (troop == 0 ? "battle encounter" : Inv($"battle {troop}")) + ((flags & Op.BattleEscape) != 0 ? " escape" : string.Empty);
+                if ((flags & Op.BattleBranches) != 0)
+                {
+                    var victory = Read16(blob, ref pc);
+                    var defeat = Read16(blob, ref pc);
+                    text += Inv($" victory {victory:X4} defeat {defeat:X4} escaped {Read16(blob, ref pc):X4}");
+                }
                 break;
             }
             case Op.SaveMenu:

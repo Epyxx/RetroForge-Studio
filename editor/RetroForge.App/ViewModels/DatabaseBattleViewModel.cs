@@ -679,9 +679,28 @@ public sealed partial class DatabaseViewModel
         OnPropertyChanged(nameof(TroopPreview));
     }
 
+    /// <summary>What the troop's battle events do, in one line.</summary>
+    public string TroopEventsInfo => (CurrentTroop?.Pages?.Count ?? 0) switch
+    {
+        0 => "No battle events: the battle runs on its own.",
+        1 => "1 page of battle events.",
+        var n => Invariant($"{n} pages of battle events."),
+    } + " Pages run at the start of a turn while their conditions hold.";
+
+    /// <summary>The dialog of the selected troop's battle events (a copy of its pages), or null.</summary>
+    public TroopEventsViewModel? TroopEvents() =>
+        CurrentTroop is { } troop ? new TroopEventsViewModel(_folder, TroopList.Id, troop, _charsets, _log) : null;
+
+    /// <summary>The pages the dialog ends with, as one undo step.</summary>
+    public void ApplyTroopEvents(TroopEventsViewModel model)
+    {
+        EditTroop("battle events", t => t.Pages = model.Result());
+        Notify(nameof(TroopEventsInfo));
+    }
+
     private void ShowTroop()
     {
-        Notify(nameof(HasTroop), nameof(TroopName), nameof(TroopInfo));
+        Notify(nameof(HasTroop), nameof(TroopName), nameof(TroopInfo), nameof(TroopEventsInfo));
         ShowTroopMembers();
         TroopList.Raise();
     }

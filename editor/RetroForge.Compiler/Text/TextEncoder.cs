@@ -32,8 +32,10 @@ public static class TextEncoder
     /// values as \v[n], \n[n] and \g). Characters the font does not have and wrong codes are
     /// reported in <paramref name="errors"/> with <paramref name="where"/> as context; the
     /// result is null then. Without <paramref name="codes"/> a message cannot insert values.
+    /// Lines wrap at <paramref name="lineWidth"/> pixels (the message window's by default).
     /// </summary>
-    public static byte[]? Encode(string text, CompiledFont font, string where, ICollection<string> errors, MessageCodes? codes = null)
+    public static byte[]? Encode(string text, CompiledFont font, string where, ICollection<string> errors, MessageCodes? codes = null,
+        int lineWidth = TextLayout.LineWidth)
     {
         var normalized = new StringBuilder();
         foreach (var c in text.Replace("\r\n", "\n", StringComparison.Ordinal))
@@ -89,7 +91,7 @@ public static class TextEncoder
                 {
                     var isSpace = word is [{ IsSpace: true }];
                     var wordWidth = word.Sum(t => t.Width);
-                    if (!isSpace && width > 0 && width + wordWidth > TextLayout.LineWidth)
+                    if (!isSpace && width > 0 && width + wordWidth > lineWidth)
                     {
                         // drop the trailing space of the line
                         if (output.Count > 0 && output[^1] == (byte)' ')
@@ -105,7 +107,7 @@ public static class TextEncoder
                     }
                     foreach (var token in word)
                     {
-                        if (width > 0 && width + token.Width > TextLayout.LineWidth)
+                        if (width > 0 && width + token.Width > lineWidth)
                         {
                             BreakLine();            // a word longer than a line
                             width = 0;

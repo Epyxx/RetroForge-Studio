@@ -172,6 +172,9 @@ public sealed class BattleSettings
 
     /// <summary>Song key of the battle music, or null to keep the map's song.</summary>
     public string? Music { get; set; }
+
+    /// <summary>Song key played after a victory (while the rewards are shown), or null to keep the battle music.</summary>
+    public string? VictoryMusic { get; set; }
 }
 
 public sealed class TitleScreenSettings{

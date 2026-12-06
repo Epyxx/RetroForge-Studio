@@ -77,6 +77,46 @@ public sealed class EventEditorContext(ProjectFolder folder, string mapKey, Game
     /// <summary>Id of the event being edited (excluded from the target lists).</summary>
     public int CurrentEventId { get; set; }
 
+    /// <summary>The troop whose battle events are edited (only their commands are offered), or null for a map's events.</summary>
+    public Troop? Troop { get; init; }
+
+    /// <summary>A troop's battlers: the whole party, members 1-4, all enemies, each of the troop's enemies.</summary>
+    public List<Choice<BattlerRef>> Battlers(BattlerRef include)
+    {
+        var choices = new List<Choice<BattlerRef>> { new(new(BattlerSide.Party, 0), "The whole party") };
+        choices.AddRange(Enumerable.Range(1, DatabaseData.MaxPartySize).Select(slot =>
+            new Choice<BattlerRef>(new(BattlerSide.Party, slot), $"Member {slot} (in party order)")));
+        choices.Add(new(new(BattlerSide.Enemies, 0), "All enemies"));
+        var members = Troop?.Members ?? [];
+        for (var i = 0; i < members.Count; i++)
+        {
+            var name = folder.Database.Enemy(members[i].Enemy)?.Name ?? "?";
+            if (members.Count(m => m.Enemy == members[i].Enemy) > 1)
+            {
+                name += " " + (char)('A' + members.Take(i).Count(m => m.Enemy == members[i].Enemy));
+            }
+            choices.Add(new(new(BattlerSide.Enemies, i + 1), $"Enemy {i + 1}: {name}"));
+        }
+        if (!choices.Any(c => c.Value == include))
+        {
+            choices.Add(new(include, CommandDescriber.Battler(include.Side, include.Slot) + " (missing)"));
+        }
+        return choices;
+    }
+
+    /// <summary>"One of the map's encounter troops" and the database's troops.</summary>
+    public List<Choice<int>> Troops(int include)
+    {
+        var db = folder.Database;
+        var choices = new List<Choice<int>> { new(0, "One of the map's encounter troops (map properties)") };
+        choices.AddRange(db.Troops.Select((t, i) => new Choice<int>(i + 1, $"{i + 1:D3}: {t.Name}")));
+        if (include > db.Troops.Count)
+        {
+            choices.Add(new(include, $"{include:D3}: (missing)"));
+        }
+        return choices;
+    }
+
     public CommandDescriber Describer => new(folder.System, folder.Maps, map.Events, folder.Database);
 
     /// <summary>Message font and window colors for previews, or null if they cannot be loaded.</summary>
@@ -322,7 +362,14 @@ public enum CommandKind
     PlayerSpeed,
     State,
     Skills,
+    Battle,
+    BattlerHp,
+    BattlerState,
+    EndBattle,
 }
+
+/// <summary>A battler of a troop event command: a side and its slot (0 = all of the side).</summary>
+public sealed record BattlerRef(BattlerSide Side, int Slot);
 
 public sealed record CommandEntry(CommandKind Kind, string Label, string Description);
 
@@ -394,7 +441,35 @@ public static partial class CommandCatalog
             new(CommandKind.State, "Change state", "Give or take away a state"),
             new(CommandKind.Skills, "Change skills", "An actor learns or forgets a skill"),
         ]),
+        new("Battle",
+        [
+            new(CommandKind.Battle, "Start battle", "Fight a troop; branches for victory, escape and defeat"),
+        ]),
     ];
+
+    /// <summary>The commands a battle event page can run.</summary>
+    public static IReadOnlyList<CommandGroup> BattleGroups { get; } =
+    [
+        new("Messages",
+        [
+            new(CommandKind.Text, "Show text", "A message in the battle window (until A is pressed)"),
+            new(CommandKind.Comment, "Comment", "A note for you; not part of the game"),
+        ]),
+        new("Game state",
+        [
+            new(CommandKind.Switch, "Control switch", "Turn a switch on, off or toggle it"),
+            new(CommandKind.Variable, "Control variable", "Set, add or subtract (a number, a variable, a random number)"),
+        ]),
+        new("Battle",
+        [
+            new(CommandKind.BattlerHp, "Change battler HP", "Restore or take HP of members or enemies"),
+            new(CommandKind.BattlerState, "Change battler state", "Members or enemies get or lose a state"),
+            new(CommandKind.EndBattle, "End battle", "The battle ends at once (no rewards)"),
+        ]),
+    ];
+
+    /// <summary>The groups the picker offers in this context.</summary>
+    public static IReadOnlyList<CommandGroup> GroupsFor(EventEditorContext context) => context.Troop is null ? Groups : BattleGroups;
 
     public static EventCommand Create(CommandKind kind, EventEditorContext context)
     {
@@ -445,6 +520,10 @@ public static partial class CommandCatalog
             CommandKind.State => new ChangeState(),
             CommandKind.Skills => new ChangeSkills(),
             CommandKind.Name => new ChangeName { Name = context.Folder.Database.Actor(1)?.Name ?? string.Empty },
+            CommandKind.Battle => new StartBattle { Troop = context.Folder.Database.Troops.Count > 0 ? 1 : 0 },
+            CommandKind.BattlerHp => new ChangeBattlerHp(),
+            CommandKind.BattlerState => new ChangeBattlerState { Operation = ChangeOperation.Add },
+            CommandKind.EndBattle => new EndBattle(),
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
     }

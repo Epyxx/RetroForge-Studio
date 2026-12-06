@@ -466,6 +466,46 @@
       </StackPanel>
     </DataTemplate>
 
+    <!-- Start battle -->
+    <DataTemplate DataType="vm:BattleEditorViewModel">
+      <StackPanel Spacing="8">
+        <Grid ColumnDefinitions="90,*" RowDefinitions="Auto" RowSpacing="8">
+          <TextBlock Classes="label" Text="Troop" />
+          <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Troops}" SelectedItem="{Binding Troop}" />
+        </Grid>
+        <CheckBox Content="The party can escape" IsChecked="{Binding CanEscape}" />
+        <CheckBox Content="Branches for victory, escape and defeat" IsChecked="{Binding Branches}" />
+        <TextBlock Classes="hint" Text="{Binding Hint}" TextWrapping="Wrap" MaxWidth="520" />
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- Change battler HP -->
+    <DataTemplate DataType="vm:BattlerHpEditorViewModel">
+      <Grid ColumnDefinitions="90,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
+        <TextBlock Classes="label" Text="Battler" />
+        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Battlers}" SelectedItem="{Binding Battler}" />
+        <TextBlock Classes="label" Grid.Row="1" Text="" />
+        <ComboBox Grid.Row="1" Grid.Column="1" Width="220" ItemsSource="{Binding Operations}" SelectedItem="{Binding Operation}" />
+        <TextBlock Classes="label" Grid.Row="2" Text="HP" />
+        <NumericUpDown Grid.Row="2" Grid.Column="1" Width="170" HorizontalAlignment="Left" Value="{Binding Amount}"
+                       Minimum="1" Maximum="{Binding MaxAmount}" Increment="10" FormatString="0" />
+        <TextBlock Classes="hint" Grid.Row="3" Grid.ColumnSpan="2" Text="{Binding Hint}" TextWrapping="Wrap" MaxWidth="520" />
+      </Grid>
+    </DataTemplate>
+
+    <!-- Change battler state -->
+    <DataTemplate DataType="vm:BattlerStateEditorViewModel">
+      <Grid ColumnDefinitions="90,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
+        <TextBlock Classes="label" Text="Battler" />
+        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Battlers}" SelectedItem="{Binding Battler}" />
+        <TextBlock Classes="label" Grid.Row="1" Text="" />
+        <ComboBox Grid.Row="1" Grid.Column="1" Width="220" ItemsSource="{Binding Operations}" SelectedItem="{Binding Operation}" />
+        <TextBlock Classes="label" Grid.Row="2" Text="State" />
+        <ComboBox Grid.Row="2" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding States}" SelectedItem="{Binding State}" />
+        <TextBlock Classes="hint" Grid.Row="3" Grid.ColumnSpan="2" Text="The state's message shows; battlers that fell or ran away are left out." />
+      </Grid>
+    </DataTemplate>
+
     <!-- Comment -->
     <DataTemplate DataType="vm:CommentEditorViewModel">
       <StackPanel Spacing="6">
