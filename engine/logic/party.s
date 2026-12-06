@@ -25,6 +25,7 @@
 .p816
 .smart -
 
+.include "hardware.inc"
 .include "macros.inc"
 .include "core_api.inc"
 .include "assets.inc"
@@ -33,7 +34,8 @@
 .export Party_NewGame, Party_Gold, Party_Items, Party_Join, Party_Leave, Party_InParty
 .export Party_ChangeExp, Party_ChangeLevel, Party_ChangeHp, Party_ChangeMp, Party_Recover
 .export Party_Equip, Party_SetName, Party_ActorOffset, Party_Parameter, Party_UseItem, Party_ItemRecord
-.export Party_ExpToNext, Party_Learn
+.export Party_ExpToNext, Party_Learn, Party_ChangeState, Party_HasState, Party_ChangeSkill, Party_KnowsSkill
+.export Party_TopState, Party_Step, Party_UseSkill, Party_SkillRecord
 .exportzp pt_rec
 
 MAX_GOLD        = 999999
@@ -73,6 +75,17 @@ game_flags:     .res 2                  ; FLAG_NO_MENU, FLAG_NO_SAVE
 game_time:      .res 4                  ; play time in frames (save.s keeps it up to date)
 pt_learned:     .res MAX_SKILLS             ; skills learned by the last Party_Learn
 pt_learned_n:   .res 2
+game_steps:     .res 2                  ; the player's steps (map effects of states)
+ps_member:      .res 2                  ; Party_Step, Party_UseSkill
+ps_state:       .res 2
+ps_user:        .res 2
+ps_skill:       .res 2                  ; offset of the skill's record
+ps_target:      .res 2
+ps_amount:      .res 2
+ps_used:        .res 2
+ps_best:        .res 2                  ; Party_TopState
+ps_rank:        .res 2
+ps_has:         .res 2
 
 ; Run routine one for actor A, or for every party member if A = 0 (pt_id set).
 .macro EACH_TARGET one
@@ -120,6 +133,7 @@ done:
         sta f:game_party + 2
         sta f:game_party_size
         sta f:game_flags
+        sta f:game_steps
         lda AssetDatabase + DB_START_GOLD
         sta f:game_gold
         lda AssetDatabase + DB_START_GOLD + 2
@@ -344,6 +358,665 @@ done:
         sta f:pt_learned, x
         A16
         rts
+.endproc
+
+; --- states and skills ---------------------------------------------------------------
+
+; Actor A (0 = every member) gets (X = 0) or loses (X = 1) state Y.
+.proc Party_ChangeState
+        .a16
+        .i16
+        sty pt_param
+        stx pt_op
+        EACH_TARGET StateOne
+.endproc
+
+.proc StateOne
+        .a16
+        .i16
+        lda pt_param
+        jsr StateMask
+        lda pt_id
+        jsr Party_ActorOffset
+        tax
+        lda pt_op
+        bne @remove
+        lda f:game_actors + ACT_STATES, x
+        ora pt_tmp
+        sta f:game_actors + ACT_STATES, x
+        lda f:game_actors + ACT_STATES + 2, x
+        ora pt_tmp + 2
+        sta f:game_actors + ACT_STATES + 2, x
+        rts
+@remove:
+        lda pt_tmp
+        eor #$FFFF
+        and f:game_actors + ACT_STATES, x
+        sta f:game_actors + ACT_STATES, x
+        lda pt_tmp + 2
+        eor #$FFFF
+        and f:game_actors + ACT_STATES + 2, x
+        sta f:game_actors + ACT_STATES + 2, x
+        rts
+.endproc
+
+; pt_tmp (dword) = the bit of state A (1-32).
+.proc StateMask
+        .a16
+        .i16
+        dec a
+        tax
+        lda #1
+        sta pt_tmp
+        stz pt_tmp + 2
+:       cpx #0
+        beq :+
+        asl pt_tmp
+        rol pt_tmp + 2
+        dex
+        bra :-
+:       rts
+.endproc
+
+; Carry set if actor A has state X.
+.proc Party_HasState
+        .a16
+        .i16
+        pha
+        txa
+        jsr StateMask
+        pla
+        jsr Party_ActorOffset
+        tax
+        lda f:game_actors + ACT_STATES, x
+        and pt_tmp
+        bne @yes
+        lda f:game_actors + ACT_STATES + 2, x
+        and pt_tmp + 2
+        bne @yes
+        clc
+        rts
+@yes:   sec
+        rts
+.endproc
+
+; A = the state of actor A with the highest priority (the lower id on ties), 0 if
+; it has none.
+.proc Party_TopState
+        .a16
+        .i16
+        sta pt_id
+        lda #0
+        sta f:ps_best
+        sta f:ps_rank                   ; priority + 1 of the best so far (0 = none)
+        lda #1
+        sta f:ps_state
+@state:
+        lda f:ps_state
+        cmp f:AssetBattleData + BD_STATE_COUNT
+        beq :+
+        bcs @done
+:       tax
+        lda pt_id
+        jsr Party_HasState
+        bcc @next
+        lda f:ps_state
+        jsr StateRecord
+        lda f:AssetBattleData + STS_PRIORITY, x
+        and #$00FF
+        inc a
+        cmp f:ps_rank
+        beq @next
+        bcc @next                       ; not higher: the lower id stays
+        sta f:ps_rank
+        lda f:ps_state
+        sta f:ps_best
+@next:  lda f:ps_state
+        inc a
+        sta f:ps_state
+        bra @state
+@done:  lda f:ps_best
+        rts
+.endproc
+
+; A = state id -> X = offset of its record in AssetBattleData.
+.proc StateRecord
+        .a16
+        .i16
+        dec a
+        asl a
+        asl a
+        asl a
+        asl a
+        asl a
+        clc
+        adc f:AssetBattleData + BD_STATES
+        tax
+        rts
+.endproc
+
+; A = skill id -> X = offset of its record in AssetBattleData.
+.proc Party_SkillRecord
+        .a16
+        .i16
+        dec a
+        asl a
+        asl a
+        pha                             ; × 4
+        asl a
+        asl a
+        asl a                           ; × 32
+        sec
+        sbc 1, s                        ; × 28
+        plx
+        clc
+        adc f:AssetBattleData + BD_SKILLS
+        tax
+        rts
+.endproc
+
+; Actor A learns (X = 0) or forgets (X = 1) skill Y. It learns a skill only if it
+; does not know it and knows fewer than MAX_SKILLS; a forgotten skill leaves no
+; gap (the later ones move up).
+.proc Party_ChangeSkill
+        .a16
+        .i16
+        sta pt_id
+        sty pt_param
+        cpx #0
+        bne @forget
+        jsr Party_ActorOffset
+        sta pt_state
+        lda #0
+        sta f:pt_learned_n
+        lda pt_param
+        jmp Know
+@forget:
+        jsr Party_ActorOffset
+        tax
+        ldy #0
+@scan:
+        cpy #MAX_SKILLS
+        bcs @done
+        lda f:game_actors + ACT_SKILLS, x
+        and #$00FF
+        beq @done
+        cmp pt_param
+        beq @shift
+        inx
+        iny
+        bra @scan
+@shift:
+        iny
+        cpy #MAX_SKILLS
+        bcs @last
+        A8
+        lda f:game_actors + ACT_SKILLS + 1, x
+        sta f:game_actors + ACT_SKILLS, x
+        A16
+        inx
+        bra @shift
+@last:  A8
+        lda #0
+        sta f:game_actors + ACT_SKILLS, x
+        A16
+@done:  rts
+.endproc
+
+; Carry set if actor A knows skill X.
+.proc Party_KnowsSkill
+        .a16
+        .i16
+        stx pt_param
+        jsr Party_ActorOffset
+        tax
+        ldy #0
+@scan:
+        lda f:game_actors + ACT_SKILLS, x
+        and #$00FF
+        beq @no
+        cmp pt_param
+        beq @yes
+        inx
+        iny
+        cpy #MAX_SKILLS
+        bne @scan
+@no:    clc
+        rts
+@yes:   sec
+        rts
+.endproc
+
+; One step of the player: every member's states with an HP change on the map
+; (every STS_STEPS steps, STS_HP_MAP percent of Max HP, at least 1; damage leaves
+; at least 1 HP), members in party order, states in id order.
+.proc Party_Step
+        .a16
+        .i16
+        lda f:game_steps
+        inc a
+        sta f:game_steps
+        lda #0
+        sta f:ps_member
+@member:
+        lda f:ps_member
+        cmp f:game_party_size
+        bcc :+
+        rts
+:       lda #1
+        sta f:ps_state
+@state:
+        lda f:ps_state
+        cmp f:AssetBattleData + BD_STATE_COUNT
+        beq :+
+        bcs @next
+:       jsr StateRecord
+        lda f:AssetBattleData + STS_HP_MAP, x
+        and #$00FF
+        beq @skip
+        lda f:AssetBattleData + STS_STEPS, x
+        beq @skip
+        sta pt_tmp + 2                  ; every n steps
+        lda f:game_steps
+        jsr Remainder
+        bne @skip
+        lda f:ps_member                 ; the member has it?
+        tax
+        lda f:game_party, x
+        and #$00FF
+        sta pt_base
+        lda f:ps_state
+        tax
+        lda pt_base
+        jsr Party_HasState
+        bcc @skip
+        jsr MapEffect
+@skip:  lda f:ps_state
+        inc a
+        sta f:ps_state
+        bra @state
+@next:  lda f:ps_member
+        inc a
+        sta f:ps_member
+        bra @member
+.endproc
+
+; A mod pt_tmp + 2 (16 bits, unsigned, not 0) -> A; Z set if 0.
+.proc Remainder
+        .a16
+        .i16
+        sta pt_tmp
+        lda #0
+        ldx #16
+@bit:   asl pt_tmp
+        rol a
+        cmp pt_tmp + 2
+        bcc :+
+        sbc pt_tmp + 2
+:       dex
+        bne @bit
+        cmp #0
+        rts
+.endproc
+
+; State ps_state changes the HP of actor pt_base by its map percentage.
+.proc MapEffect
+        .a16
+        .i16
+        lda f:ps_state
+        jsr StateRecord
+        lda f:AssetBattleData + STS_HP_MAP, x
+        and #$00FF
+        sta pt_op                       ; bit 7: damage
+        bit #$0080
+        beq :+
+        eor #$00FF
+        inc a
+:       and #$00FF
+        pha                             ; |percent| (Party_Parameter uses pt_tmp)
+        lda pt_base
+        ldx #0
+        jsr Party_Parameter             ; Max HP
+        plx
+        jsr Percent
+        bne :+
+        lda #1
+:       sta pt_amount
+        stz pt_amount + 2
+        ldx #0
+        lda pt_op
+        and #$0080
+        beq :+
+        ldx #1
+:       lda pt_base
+        jmp Party_ChangeHp
+.endproc
+
+; A × X / 100 (A up to 9999, X up to 255) -> A, through the hardware multiplier
+; (two 8 × 8 products) and a 24 / 8-bit division by 100.
+.proc Percent
+        .a16
+        .i16
+        sta pt_tmp
+        A8
+        lda pt_tmp
+        sta f:WRMPYA
+        txa
+        sta f:WRMPYB
+        nop
+        nop
+        nop
+        nop
+        A16
+        lda f:RDMPYL
+        sta pt_tmp + 2                  ; low byte × X
+        A8
+        lda pt_tmp + 1
+        sta f:WRMPYA
+        txa
+        sta f:WRMPYB
+        nop
+        nop
+        nop
+        nop
+        A16
+        lda f:RDMPYL                    ; high byte × X, × 256
+        xba
+        pha
+        and #$FF00
+        clc
+        adc pt_tmp + 2
+        sta pt_tmp + 2                  ; low 16 bits of the product
+        pla
+        and #$00FF
+        adc #0
+        sta pt_tmp                      ; bits 16-23
+        ldx #32                         ; (pt_tmp:pt_tmp+2) / 100, shift and subtract
+        lda #0
+@bit:   asl pt_tmp + 2
+        rol pt_tmp
+        rol a
+        cmp #100
+        bcc :+
+        sbc #100
+        inc pt_tmp + 2
+:       dex
+        bne @bit
+        lda pt_tmp + 2
+        rts
+.endproc
+
+; Actor A uses skill X on actor Y (0 = every member) in the menu: recovery skills
+; restore power + Attack × AI / 20 + Mind × MI / 40 HP or MP (the actor's
+; parameters with equipment, no variance, at most 9999); then the skill's states
+; are added (id order) and removed (id order). It pays the MP only if this
+; changed something. Out: carry set if it did.
+.proc Party_UseSkill
+        .a16
+        .i16
+        sta f:ps_user
+        tya
+        sta f:ps_target
+        txa
+        jsr Party_SkillRecord
+        txa
+        sta f:ps_skill
+        lda #0
+        sta f:ps_used
+        sta f:ps_amount
+        lda f:AssetBattleData + SK_KIND, x
+        and #$00FF
+        cmp #SKILL_RECOVERY
+        bne @targets
+        lda f:AssetBattleData + SK_POWER, x
+        sta f:ps_amount
+        ldx #2                          ; Attack × AI / 20
+        ldy #SK_ATTACK
+        lda #20
+        jsr Influence
+        ldx #4                          ; Mind × MI / 40
+        ldy #SK_MIND
+        lda #40
+        jsr Influence
+        lda f:ps_amount
+        cmp #10000
+        bcc @targets
+        lda #9999
+        sta f:ps_amount
+@targets:
+        lda f:ps_target
+        beq @party
+        jsr SkillOn
+        bra @pay
+@party:
+        lda #0
+        sta f:ps_member
+@member:
+        lda f:ps_member
+        cmp f:game_party_size
+        bcs @pay
+        tax
+        lda f:game_party, x
+        and #$00FF
+        jsr SkillOn
+        lda f:ps_member
+        inc a
+        sta f:ps_member
+        bra @member
+@pay:
+        lda f:ps_used
+        bne :+
+        clc
+        rts
+:       lda f:ps_skill
+        tax
+        lda f:AssetBattleData + SK_MP, x
+        sta pt_tmp + 2
+        lda f:ps_user
+        jsr Party_ActorOffset
+        tax
+        lda f:game_actors + ACT_MP, x
+        sec
+        sbc pt_tmp + 2
+        bcs :+
+        lda #0
+:       sta f:game_actors + ACT_MP, x
+        sec
+        rts
+.endproc
+
+; ps_amount + parameter X of the user × the skill's byte at field Y / A.
+.proc Influence
+        .a16
+        .i16
+        pha                             ; divisor
+        phy                             ; field
+        lda f:ps_user
+        jsr Party_Parameter
+        sta pt_tmp
+        pla
+        clc
+        adc f:ps_skill
+        tax
+        lda f:AssetBattleData, x
+        and #$00FF
+        tax
+        lda pt_tmp
+        jsr Times
+        plx
+        jsr Over
+        clc
+        adc f:ps_amount
+        sta f:ps_amount
+        rts
+.endproc
+
+; A × X (X a byte, the product within 16 bits) through the hardware multiplier.
+.proc Times
+        .a16
+        .i16
+        sta pt_tmp
+        A8
+        lda pt_tmp
+        sta f:WRMPYA
+        txa
+        sta f:WRMPYB
+        nop
+        nop
+        nop
+        nop
+        A16
+        lda f:RDMPYL
+        sta pt_tmp + 2
+        A8
+        lda pt_tmp + 1
+        sta f:WRMPYA
+        txa
+        sta f:WRMPYB
+        nop
+        nop
+        nop
+        nop
+        A16
+        lda f:RDMPYL
+        xba
+        and #$FF00
+        clc
+        adc pt_tmp + 2
+        rts
+.endproc
+
+; A / X (X a byte, not 0) through the hardware divider.
+.proc Over
+        .a16
+        .i16
+        sta f:WRDIVL
+        A8
+        txa
+        sta f:WRDIVB
+        A16
+        nop                             ; 16 cycles
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        lda f:RDDIVL
+        rts
+.endproc
+
+; Skill ps_skill on actor A: the recovery, then the states. ps_used = 1 if
+; anything changed.
+.proc SkillOn
+        .a16
+        .i16
+        sta pt_base
+        lda f:ps_skill
+        tax
+        lda f:AssetBattleData + SK_KIND, x
+        and #$00FF
+        cmp #SKILL_RECOVERY
+        bne @states
+        lda f:AssetBattleData + SK_STAT, x
+        and #$00FF
+        asl a
+        sta pt_op                       ; 0 HP, 2 MP
+        lda pt_base
+        jsr Party_ActorOffset
+        clc
+        adc pt_op
+        tax
+        lda f:game_actors + ACT_HP, x
+        pha
+        lda f:ps_amount
+        sta pt_amount
+        stz pt_amount + 2
+        ldx #0
+        lda pt_op
+        bne :+
+        lda pt_base
+        jsr Party_ChangeHp
+        bra :++
+:       lda pt_base
+        jsr Party_ChangeMp
+:       lda f:ps_skill                  ; (Party_ChangeHp/Mp clobber pt_op)
+        tax
+        lda f:AssetBattleData + SK_STAT, x
+        and #$00FF
+        asl a
+        sta pt_op
+        lda pt_base
+        jsr Party_ActorOffset
+        clc
+        adc pt_op
+        tax
+        pla
+        cmp f:game_actors + ACT_HP, x
+        beq @states
+        lda #1
+        sta f:ps_used
+@states:
+        lda #SK_ADD                     ; first the states to add, then those to remove
+        jsr ChangeStates
+        lda #SK_REMOVE
+        ; fall through
+.endproc
+
+; The states in the skill's mask at field A (SK_ADD or SK_REMOVE) are added or
+; removed for actor pt_base (id order); ps_used = 1 for each change.
+.proc ChangeStates
+        .a16
+        .i16
+        sta f:ps_rank
+        lda #1
+        sta f:ps_state
+@state:
+        lda f:ps_state
+        cmp f:AssetBattleData + BD_STATE_COUNT
+        beq :+
+        bcs @done
+:       jsr StateMask
+        lda f:ps_skill
+        clc
+        adc f:ps_rank
+        tax
+        lda f:AssetBattleData, x
+        and pt_tmp
+        bne @in
+        lda f:AssetBattleData + 2, x
+        and pt_tmp + 2
+        beq @next
+@in:    lda f:ps_state
+        tax
+        lda pt_base
+        jsr Party_HasState
+        lda #0
+        rol a
+        sta f:ps_has                    ; 1: it has the state
+        lda f:ps_rank
+        cmp #SK_ADD
+        bne @remove
+        lda f:ps_has
+        bne @next                       ; has it already
+        ldx #0
+        bra @change
+@remove:
+        lda f:ps_has
+        beq @next                       ; does not have it
+        ldx #1
+@change:
+        lda f:ps_state
+        tay
+        lda pt_base
+        jsr Party_ChangeState
+        lda #1
+        sta f:ps_used
+@next:  lda f:ps_state
+        inc a
+        sta f:ps_state
+        bra @state
+@done:  rts
 .endproc
 
 ; --- gold, items, members ---------------------------------------------------------
@@ -835,6 +1508,9 @@ done:
         ldy #LEVEL_MAX_MP
         lda [pt_ptr], y
         sta f:game_actors + ACT_MP, x
+        lda #0                          ; and no states
+        sta f:game_actors + ACT_STATES, x
+        sta f:game_actors + ACT_STATES + 2, x
         rts
 .endproc
 

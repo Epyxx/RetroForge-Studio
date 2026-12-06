@@ -169,6 +169,8 @@ public enum MoveStep
 [JsonDerivedType(typeof(RecoverAll), "recover")]
 [JsonDerivedType(typeof(ChangeEquipment), "equip")]
 [JsonDerivedType(typeof(ChangeName), "name")]
+[JsonDerivedType(typeof(ChangeState), "state")]
+[JsonDerivedType(typeof(ChangeSkills), "skills")]
 [JsonDerivedType(typeof(MenuAccess), "menuAccess")]
 [JsonDerivedType(typeof(Shop), "shop")]
 [JsonDerivedType(typeof(Inn), "inn")]
@@ -432,7 +434,7 @@ public sealed class ChangeHp : ActorAmountCommand;
 /// <summary>Restores or takes MP.</summary>
 public sealed class ChangeMp : ActorAmountCommand;
 
-/// <summary>Restores all HP and MP.</summary>
+/// <summary>Restores all HP and MP and removes every state.</summary>
 public sealed class RecoverAll : EventCommand
 {
     /// <summary>Actor id, or <see cref="PartyTarget.WholeParty"/>.</summary>
@@ -452,6 +454,31 @@ public sealed class ChangeEquipment : EventCommand
 
     /// <summary>Item id, or 0 to take the slot's item off.</summary>
     public int Item { get; set; }
+}
+
+/// <summary>An actor (or every member) gets a state or loses it.</summary>
+public sealed class ChangeState : EventCommand
+{
+    /// <summary>Actor id, or <see cref="PartyTarget.WholeParty"/>.</summary>
+    public int Actor { get; set; } = PartyTarget.WholeParty;
+
+    /// <summary>State id in the database.</summary>
+    public int State { get; set; } = 1;
+
+    /// <summary>Add: the state is given (if the actor does not have it); Remove: it is taken away.</summary>
+    public ChangeOperation Operation { get; set; }
+}
+
+/// <summary>An actor learns a skill (at most 24 known skills) or forgets it.</summary>
+public sealed class ChangeSkills : EventCommand
+{
+    public int Actor { get; set; } = 1;
+
+    /// <summary>Skill id in the database.</summary>
+    public int Skill { get; set; } = 1;
+
+    /// <summary>Add: the actor learns it; Remove: it forgets it.</summary>
+    public ChangeOperation Operation { get; set; }
 }
 
 /// <summary>Gives an actor another name.</summary>
@@ -555,6 +582,8 @@ public sealed class Comment : EventCommand
 [JsonDerivedType(typeof(GoldCondition), "gold")]
 [JsonDerivedType(typeof(ItemCondition), "item")]
 [JsonDerivedType(typeof(ActorCondition), "actor")]
+[JsonDerivedType(typeof(StateCondition), "state")]
+[JsonDerivedType(typeof(SkillCondition), "skill")]
 public abstract class EventCondition;
 
 public sealed class SwitchCondition : EventCondition
@@ -613,6 +642,26 @@ public sealed class ActorCondition : EventCondition
     public int Actor { get; set; } = 1;
 
     public bool InParty { get; set; } = true;
+}
+
+/// <summary>An actor has (or does not have) a state.</summary>
+public sealed class StateCondition : EventCondition
+{
+    public int Actor { get; set; } = 1;
+
+    public int State { get; set; } = 1;
+
+    public bool Has { get; set; } = true;
+}
+
+/// <summary>An actor knows (or does not know) a skill.</summary>
+public sealed class SkillCondition : EventCondition
+{
+    public int Actor { get; set; } = 1;
+
+    public int Skill { get; set; } = 1;
+
+    public bool Knows { get; set; } = true;
 }
 
 // --- system data ------------------------------------------------------------------------------

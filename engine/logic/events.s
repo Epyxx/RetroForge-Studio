@@ -47,7 +47,7 @@
 .importzp pl_speed
 .import Party_Gold, Party_Items, Party_Join, Party_Leave, Party_InParty
 .import Party_ChangeExp, Party_ChangeLevel, Party_ChangeHp, Party_ChangeMp, Party_Recover
-.import Party_Equip, Party_SetName
+.import Party_Equip, Party_SetName, Party_ChangeState, Party_HasState, Party_ChangeSkill, Party_KnowsSkill
 .import req_shop, req_shop_bank, req_save, req_title
 .importzp ch_route_bank
 
@@ -182,7 +182,7 @@ OpTable:        .addr OpEnd, OpText, OpChoices, OpJump, OpJumpIfNot, OpWait, OpS
                 .addr OpErase, OpFade, OpPlayMusic, OpFadeMusic, OpPlaySound
                 .addr OpGold, OpItems, OpParty, OpExp, OpLevel, OpHp, OpMp, OpRecover, OpEquip, OpName
                 .addr OpMenuAccess, OpShop, OpSaveMenu, OpSaveAccess, OpGameOver, OpToTitle
-                .addr OpPlayerSpeed
+                .addr OpPlayerSpeed, OpState, OpSkills
 OP_LIMIT        = * - OpTable
 StateTable:     .addr FadeStep, Execute, WaitFrames, WaitText, WaitChoice, WaitMap, FadeStep
                 .addr WaitRoute, WaitRoutes, WaitShop, WaitSave         ; (ST_FREE: FadeStep as before)
@@ -1654,6 +1654,51 @@ VarOps:         .addr VarSet, VarAdd, VarSub, VarMul, VarDiv, VarMod
         jmp Next
 .endproc
 
+.proc OpState
+        .a16
+        .i16
+        ldy #1
+        lda [CTX_PC], y                 ; actor (low), operation (high)
+        sta CTX_T1
+        and #$00FF
+        bne :+
+        VM_CHARGE VMCOST_STATE_PARTY    ; the whole party
+:       ldy #3
+        lda [CTX_PC], y
+        and #$00FF
+        tay                             ; state
+        lda CTX_T1
+        xba
+        and #$00FF
+        tax                             ; operation
+        lda CTX_T1
+        and #$00FF
+        CALL_CORE Party_ChangeState
+        ADVANCE 4
+        jmp Next
+.endproc
+
+.proc OpSkills
+        .a16
+        .i16
+        ldy #3
+        lda [CTX_PC], y
+        and #$00FF
+        sta CTX_T0                      ; skill
+        ldy #1
+        lda [CTX_PC], y                 ; actor (low), operation (high)
+        sta CTX_T1
+        xba
+        and #$00FF
+        tax
+        ldy CTX_T0
+        lda CTX_T1
+        and #$00FF
+        CALL_CORE Party_ChangeSkill
+        ADVANCE 4
+        jmp Next
+.endproc
+
 .proc OpEquip
         .a16
         .i16
@@ -2003,6 +2048,7 @@ OperandKinds:   .addr OpdConst, OpdVariable, OpdRandom, OpdPlayerX, OpdPlayerY, 
 .segment "RODATA"
 ConditionKinds: .addr CondSwitchOn, CondSwitchOff, CondVariable, CondSelfOn, CondSelfOff, CondFacing
                 .addr CondGoldAtLeast, CondGoldAtMost, CondItemHeld, CondItemNotHeld, CondInParty, CondNotInParty
+                .addr CondHasState, CondNoState, CondKnowsSkill, CondNotSkill
 CompareKinds:   .addr CmpEq, CmpNe, CmpLt, CmpLe, CmpGt, CmpGe
 .segment "CODE"
 
@@ -2231,6 +2277,58 @@ CompareKinds:   .addr CmpEq, CmpNe, CmpLt, CmpLe, CmpGt, CmpGe
         .a16
         .i16
         jsr CondInParty
+        jmp Invert
+.endproc
+
+; actor8, state8: the actor has the state.
+.proc CondHasState
+        .a16
+        .i16
+        lda [CTX_PC], y                 ; actor (low), state (high)
+        iny
+        iny
+        phy
+        pha
+        xba
+        and #$00FF
+        tax
+        pla
+        and #$00FF
+        CALL_CORE Party_HasState
+        ply
+        rts
+.endproc
+
+.proc CondNoState
+        .a16
+        .i16
+        jsr CondHasState
+        jmp Invert
+.endproc
+
+; actor8, skill8: the actor knows the skill.
+.proc CondKnowsSkill
+        .a16
+        .i16
+        lda [CTX_PC], y                 ; actor (low), skill (high)
+        iny
+        iny
+        phy
+        pha
+        xba
+        and #$00FF
+        tax
+        pla
+        and #$00FF
+        CALL_CORE Party_KnowsSkill
+        ply
+        rts
+.endproc
+
+.proc CondNotSkill
+        .a16
+        .i16
+        jsr CondKnowsSkill
         jmp Invert
 .endproc
 

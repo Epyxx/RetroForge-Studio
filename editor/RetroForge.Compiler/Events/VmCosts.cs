@@ -29,13 +29,15 @@ public static class VmCosts
     public const int BudgetClocks = BudgetUnits * ClocksPerUnit;
 
     // Offsets of the extra charges in the engine table (after the opcodes, see assets.inc).
-    public const int ExtraMultiplyOffset = 0x46;
-    public const int ExtraDivideOffset = 0x48;
-    public const int ExtraRandomOffset = 0x4A;
-    public const int ExtraLevelOffset = 0x4C;
+    public const int ExtraMultiplyOffset = 0x4A;
+    public const int ExtraDivideOffset = 0x4C;
+    public const int ExtraRandomOffset = 0x4E;
+    public const int ExtraLevelOffset = 0x50;
     /// <summary>Extra for a command on the whole party: a word each for EXP, level, HP, MP and recovery.</summary>
-    public const int ExtraPartyOffset = 0x4E;
-    public const int TableBytes = 0x58;
+    public const int ExtraPartyOffset = 0x52;
+    /// <summary>Extra for a state change of the whole party.</summary>
+    public const int ExtraStatePartyOffset = 0x5C;
+    public const int TableBytes = 0x5E;
 
     /// <summary>Party size the model assumes for commands on the whole party (the largest).</summary>
     public const int ModelPartySize = 4;
@@ -57,7 +59,7 @@ public static class VmCosts
         [Op.Variable] = 1434,
         [Op.SelfSwitch] = 986,
         [Op.Teleport] = 1100,
-        [Op.Move] = 2226,
+        [Op.Move] = 2300,
         [Op.WaitMoves] = 414,
         [Op.EventPosition] = 996,
         [Op.Erase] = 1000,
@@ -82,7 +84,12 @@ public static class VmCosts
         [Op.GameOver] = 600,          // restarts the game
         [Op.ToTitle] = 600,
         [Op.PlayerSpeed] = 852,
+        [Op.State] = 1988,            // one actor, add
+        [Op.Skills] = 1934,           // learn a skill the actor does not know
     };
+
+    /// <summary>A state change of the whole party (<see cref="ModelPartySize"/> members) over one actor.</summary>
+    public const int StatePartyClocks = 3790;
 
     /// <summary>
     /// Extra cost of a command on the whole party (<see cref="ModelPartySize"/> members) over one
@@ -107,6 +114,8 @@ public static class VmCosts
         [Op.Level] = (-252, -762),
         [Op.Hp] = (-86, -258),
         [Op.Mp] = (-52, -292),
+        [Op.State] = (42, 160),
+        [Op.Skills] = (3794, 0),      // forget: the later skills move up
     };
 
     public const int NameClocksPerChar = 147;
@@ -150,6 +159,7 @@ public static class VmCosts
         {
             Put(ExtraPartyOffset + op - Op.Exp, clocks);
         }
+        Put(ExtraStatePartyOffset, StatePartyClocks);
         return table;
     }
 
@@ -188,6 +198,10 @@ public static class VmCosts
         {
             units += ChargedUnits(PartyClocks[op]);
         }
+        if (op == Op.State && blob[pc + 1] == Op.WholeParty)
+        {
+            units += ChargedUnits(StatePartyClocks);
+        }
         return units;
     }
 
@@ -198,7 +212,7 @@ public static class VmCosts
         [0, 40, 40, ExtraMultiplyClocks, ExtraDivideClocks, ExtraDivideClocks];
     private static readonly int[] OperandDelta =                            // OperandCode
         [0, 40, ExtraRandomClocks, -78, -78, -78, -78, 0, 70, -72, 176, 216];
-    private static readonly int[] ConditionDelta = [0, 174, 466, 0, 98, -346, -60, -66, -316, -182, 228, 362]; // Cond
+    private static readonly int[] ConditionDelta = [0, 174, 466, 0, 98, -346, -60, -66, -316, -182, 228, 362, 690, 824, 346, 480]; // Cond
 
     /// <summary>The difference of "remove" (operation byte not 0) against "add".</summary>
     private static int Remove(byte op, byte operation, bool party) =>
@@ -252,6 +266,15 @@ public static class VmCosts
             }
             case Op.Recover when blob[pc + 1] == Op.WholeParty:
                 clocks += PartyClocks[op];
+                break;
+            case Op.State:
+            {
+                var party = blob[pc + 1] == Op.WholeParty;
+                clocks += (party ? StatePartyClocks : 0) + Remove(op, blob[pc + 2], party);
+                break;
+            }
+            case Op.Skills:
+                clocks += Remove(op, blob[pc + 2], false);
                 break;
             case Op.Name:
                 for (var i = pc + 2; i < blob.Length && blob[i] != 0; i++)

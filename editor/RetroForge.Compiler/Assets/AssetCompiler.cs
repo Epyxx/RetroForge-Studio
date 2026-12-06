@@ -546,7 +546,7 @@ public static class AssetCompiler
         Line(".export AssetVmCost, AssetAudio, AssetAudioUploads, AssetSongs, AssetSongAddress, AssetSystemSounds");
         Line(".export AssetDatabase, AssetLevelTables, AssetMenu, AssetSave, AssetTitle, AssetBattle");
         Line(".export AssetBattleData: far");
-        Line(".import game_gold: far, game_party: far, game_party_size: far, game_flags: far, game_time: far");
+        Line(".import game_gold: far, game_party: far, game_party_size: far, game_flags: far, game_time: far, game_steps: far");
         Line(".import game_items: far, game_actors: far, game_switches: far, game_vars: far, game_self: far");
         foreach (var group in placements.GroupBy(p => p.Bank).OrderBy(g => g.Key))
         {
@@ -674,7 +674,7 @@ public static class AssetCompiler
         Line(Invariant($"        .addr MenuStrips, {menuAssets.Strips.Count}"));
         Line("        .faraddr Blob_menu_digits");
         Line("        .addr MenuPalettes, MenuTerms, MenuItemNames, MenuItemDescriptions, MenuLayouts, MenuMapNames, MenuNames, MenuCommands");
-        Line("        .addr MenuSkillNames, MenuSkillDescriptions");
+        Line("        .addr MenuSkillNames, MenuSkillDescriptions, MenuStateNames");
         Line("MenuStrips:                     ; far address, cells (+ $80: RFLZ-compressed)");
         for (var i = 0; i < menuAssets.Strips.Count; i++)
         {
@@ -696,6 +696,8 @@ public static class AssetCompiler
         Line(Words(menuAssets.SkillNameStrips));
         Line("MenuSkillDescriptions:");
         Line(Words(menuAssets.SkillDescriptionStrips));
+        Line("MenuStateNames:");
+        Line(Words(menuAssets.StateNameStrips));
         Line("MenuNames:                      ; count, then per name: address of the text ($00-terminated), strip");
         Line(Invariant($"        .word {menuAssets.NameStrips.Count}"));
         for (var i = 0; i < menuAssets.NameStrips.Count; i++)
@@ -711,7 +713,7 @@ public static class AssetCompiler
         Line("MenuCommands:                   ; count, then the main menu's commands (0 items, 1 equipment, 2 status, 3 save, 4 quit)");
         Line(Invariant($"        .word {menuAssets.Commands.Count}"));
         Line(Words(menuAssets.Commands.Select(c => (int)c)));
-        Line("MenuLayouts:                    ; main, items, equipment, status, shop, save (MenuLayouts.cs)");
+        Line("MenuLayouts:                    ; main, items, equipment, status, shop, save, title, quit, game over, skills (MenuLayouts.cs)");
         Line("        .addr " + string.Join(", ", Enumerable.Range(0, menuAssets.Layouts.Count).Select(i => Invariant($"MenuLayout{i}"))));
         for (var i = 0; i < menuAssets.Layouts.Count; i++)
         {

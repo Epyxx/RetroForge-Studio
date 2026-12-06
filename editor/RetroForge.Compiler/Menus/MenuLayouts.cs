@@ -29,6 +29,8 @@ public static class MenuLayouts
     public const int NameX = 13, NameCells = 10;
     public const int LevelTermX = 24, LevelTermCells = 4, LevelRight = 29, LevelDigits = 2;
     public const int GaugeTermX = 13, GaugeTermCells = 5, GaugeRight = 22, GaugeDigits = 4, SlashX = 23, GaugeMaxRight = 27;
+    /// <summary>A member's state with the highest priority stands in place of its level.</summary>
+    public const int StateX = LevelTermX, StateCells = 7;
 
     // --- items ---
     public static readonly CellRect Description = new(0, 0, 32, 4);
@@ -54,6 +56,14 @@ public static class MenuLayouts
     public const int StatusExpY = 9, StatusNextY = 11, StatusExpRight = 16, StatusExpDigits = 7, StatusTermCells = 7;
     public const int StatusParameterY = 14, StatusParameterRight = 13;
     public const int StatusSlotX = 16, StatusSlotY = 14, StatusSlotItemX = 22;
+    /// <summary>The member's states (id order), one per two rows.</summary>
+    public const int StatusStateX = 19, StatusStateY = 4, StatusStateRows = 4;
+
+    // --- skills (the description, the member with its MP, the skills it knows) ---
+    public static readonly CellRect SkillActor = new(0, 4, 32, 4);
+    public const int SkillNameX = 1, SkillNameY = 5, SkillMpTermX = 17, SkillMpRight = 25, SkillSlashX = 26, SkillMpMaxRight = 30;
+    public static readonly CellRect SkillList = new(0, 8, 32, 20);
+    public const int SkillX = 2, SkillY = 9, SkillRows = 9, SkillHighlightW = 29, SkillCostRight = 28, SkillCostDigits = 3;
 
     // --- shop ---
     public static readonly CellRect ShopHelp = new(0, 0, 32, 4);
@@ -116,6 +126,7 @@ public static class MenuLayouts
         MainMenuCommand.Equipment => t.Equip,
         MainMenuCommand.Status => t.Status,
         MainMenuCommand.Save => t.Save,
+        MainMenuCommand.Skills => t.SkillCommand,
         _ => t.Quit,
     };
 
@@ -157,6 +168,16 @@ public static class MenuLayouts
         var s = new ScriptBuilder(menu);
         s.Window(Description);
         s.Window(ItemList);
+        return s.End();
+    }
+
+    public static byte[] SkillsScript(CompiledMenu menu, Terms terms)
+    {
+        var s = new ScriptBuilder(menu);
+        s.Window(Description);
+        s.Window(SkillActor);
+        s.Strip(terms.Mp, SkillMpTermX, SkillNameY);
+        s.Window(SkillList);
         return s.End();
     }
 
@@ -279,7 +300,8 @@ public static class MenuLayouts
             errors.Add(FormattableString.Invariant($"Game settings, title screen: window position {(int)folder.Project.TitleScreen.CommandPosition} does not exist."));
         }
         var t = db.Terms;
-        foreach (var (label, text) in new[] { ("Items command", t.Items), ("Equipment command", t.Equip), ("Status command", t.Status), ("Save command", t.Save), ("Quit command", t.Quit) })
+        foreach (var (label, text) in new[] { ("Items command", t.Items), ("Skill command", t.SkillCommand), ("Equipment command", t.Equip),
+                     ("Status command", t.Status), ("Save command", t.Save), ("Quit command", t.Quit) })
         {
             Fit(text, CommandCells, $"Database, terms: \"{label}\"");
         }
@@ -344,6 +366,10 @@ public static class MenuLayouts
         for (var i = 0; i < db.Skills.Count; i++)
         {
             Fit(db.Skills[i].Name, BattleSkillCells, FormattableString.Invariant($"Database, skill {i + 1}"));
+        }
+        for (var i = 0; i < db.States.Count; i++)
+        {
+            Fit(db.States[i].Name, StateCells, FormattableString.Invariant($"Database, state {i + 1}"));
         }
     }
 

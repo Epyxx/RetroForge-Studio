@@ -270,6 +270,8 @@ public sealed class CommandDescriber(SystemData system, IReadOnlyDictionary<stri
         ChangeEquipment equip => $"Change equipment: {Actor(equip.Actor)}, {_db.Terms[equip.Slot]} = " +
                                  (equip.Item == 0 ? "(nothing)" : Item(equip.Item)),
         ChangeName name => $"Change name: {Actor(name.Actor)} → \"{name.Name}\"",
+        ChangeState state => $"Change state: {PartyMember(state.Actor)} {(state.Operation == ChangeOperation.Add ? "gets" : "loses")} {State(state.State)}",
+        ChangeSkills skills => $"Change skills: {Actor(skills.Actor)} {(skills.Operation == ChangeOperation.Add ? "learns" : "forgets")} {Skill(skills.Skill)}",
         MenuAccess access => access.Allowed ? "Allow the main menu" : "Forbid the main menu",
         Shop shop => Shop(shop),
         Inn inn => Invariant($"Inn: {inn.Price:N0} {_db.Terms.Currency}"),
@@ -319,6 +321,16 @@ public sealed class CommandDescriber(SystemData system, IReadOnlyDictionary<stri
         ? Invariant($"{id:D3}: {item.Name}")
         : id < 0 ? "(removed item)" : Invariant($"item {id:D3} (missing)");
 
+    /// <summary>"002: Poison", or a note if the state is missing.</summary>
+    public string State(int id) => _db.State(id) is { } state
+        ? Invariant($"{id:D3}: {state.Name}")
+        : id < 0 ? "(removed state)" : Invariant($"state {id:D3} (missing)");
+
+    /// <summary>"001: Fire", or a note if the skill is missing.</summary>
+    public string Skill(int id) => _db.Skill(id) is { } skill
+        ? Invariant($"{id:D3}: {skill.Name}")
+        : id < 0 ? "(removed skill)" : Invariant($"skill {id:D3} (missing)");
+
     public string Condition(EventCondition condition) => condition switch
     {
         SwitchCondition s => $"switch [{Switch(s.Id)}] is {(s.On ? "ON" : "OFF")}",
@@ -328,6 +340,8 @@ public sealed class CommandDescriber(SystemData system, IReadOnlyDictionary<stri
         GoldCondition g => Invariant($"gold {(g.AtLeast ? "≥" : "≤")} {g.Amount:N0}"),
         ItemCondition i => $"{Item(i.Item)} is {(i.Held ? "" : "not ")}carried",
         ActorCondition a => $"{Actor(a.Actor)} is {(a.InParty ? "" : "not ")}in the party",
+        StateCondition st => $"{Actor(st.Actor)} {(st.Has ? "has" : "does not have")} {State(st.State)}",
+        SkillCondition sk => $"{Actor(sk.Actor)} {(sk.Knows ? "knows" : "does not know")} {Skill(sk.Skill)}",
         _ => condition.GetType().Name,
     };
 

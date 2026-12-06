@@ -977,6 +977,8 @@ public sealed partial class EngineBuildTests
             Path.Combine(root, "Costs", "Costs.rfproj"), "Costs"));
         folder.Project.TitleScreen.Skip = true;              // tests start on the map
         var map = folder.Maps["map001"];
+        folder.Database.States.Add(new State { Name = "Poison" });
+        folder.Database.Skills.Add(new Skill { Name = "Heal", Kind = SkillKind.Recovery, Target = SkillTarget.Ally, Use = SkillUse.Both });
         folder.Songs["quiet"] = "#1 r1";
         folder.SoundEffects["blip"] = "#1 r8";
         Operand Const(int value) => new() { Value = value };
@@ -1075,6 +1077,16 @@ public sealed partial class EngineBuildTests
                                     Var(4, VariableOperation.Set, new Operand { Kind = OperandKind.PartySize }),
                                     Var(4, VariableOperation.Set, new Operand { Kind = OperandKind.ActorLevel, Value = 1 }),
                                     Var(4, VariableOperation.Set, new Operand { Kind = OperandKind.ActorHp, Value = 1 }),
+                                    new ChangeState { Actor = 1, State = 1 },
+                                    new ChangeState { Actor = 1, State = 1, Operation = ChangeOperation.Remove },
+                                    new ChangeState { State = 1 },
+                                    new ChangeState { State = 1, Operation = ChangeOperation.Remove },
+                                    new ChangeSkills { Actor = 1, Skill = 1 },
+                                    new ChangeSkills { Actor = 1, Skill = 1, Operation = ChangeOperation.Remove },
+                                    If(new StateCondition { Actor = 1, State = 1 }),
+                                    If(new StateCondition { Actor = 1, State = 1, Has = false }),
+                                    If(new SkillCondition { Actor = 1, Skill = 1 }),
+                                    If(new SkillCondition { Actor = 1, Skill = 1, Knows = false }),
                                 ],
                             },
                         ],

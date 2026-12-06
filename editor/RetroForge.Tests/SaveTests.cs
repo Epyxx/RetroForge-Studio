@@ -89,7 +89,7 @@ public sealed partial class SaveTests
         var ranges = layout.Ranges.Select(r => (r.Symbol, r.Offset, r.Length)).ToList();
         Assert.Equal(
         [
-            ("game_gold", 0, 4), ("game_party", 0, 4), ("game_party_size", 0, 2), ("game_flags", 0, 2), ("game_time", 0, 4),
+            ("game_gold", 0, 4), ("game_party", 0, 4), ("game_party_size", 0, 2), ("game_flags", 0, 2), ("game_time", 0, 4), ("game_steps", 0, 2),
             ("game_items", 1, 18), ("game_actors", 0, 4 * 64),
             ("game_switches", 0, 2), ("game_switches", 37, 1),      // switches 5 and 12 (bytes 0, 1), 300 (byte 37)
             ("game_vars", 14, 6), ("game_vars", 60, 2),             // variables 7-9, 30

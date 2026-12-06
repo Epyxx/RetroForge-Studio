@@ -62,6 +62,15 @@ public static partial class DatabaseEditing
             }
             enemy.Actions.RemoveAll(a => a.Kind == EnemyActionKind.Skill && a.Skill == 0);
         }
+        int Event(int id) => id <= 0 ? id : map(id) is var n && n != 0 ? n : Removed;
+        foreach (var command in AudioEditing.Commands(folder))
+        {
+            switch (command)
+            {
+                case ChangeSkills c: c.Skill = Event(c.Skill); break;
+                case IfCommand { Condition: SkillCondition c }: c.Skill = Event(c.Skill); break;
+            }
+        }
     }
 
     // --- states ------------------------------------------------------------------------------
@@ -92,6 +101,15 @@ public static partial class DatabaseEditing
         {
             skill.AddStates = Mapped(skill.AddStates, map);
             skill.RemoveStates = Mapped(skill.RemoveStates, map);
+        }
+        int Event(int id) => id <= 0 ? id : map(id) is var n && n != 0 ? n : Removed;
+        foreach (var command in AudioEditing.Commands(folder))
+        {
+            switch (command)
+            {
+                case ChangeState c: c.State = Event(c.State); break;
+                case IfCommand { Condition: StateCondition c }: c.State = Event(c.State); break;
+            }
         }
     }
 

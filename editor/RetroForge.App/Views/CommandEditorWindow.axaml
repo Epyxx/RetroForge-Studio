@@ -79,7 +79,7 @@
     <!-- Conditional branch -->
     <DataTemplate DataType="vm:IfEditorViewModel">
       <StackPanel Spacing="12">
-        <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
+        <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
           <RadioButton Grid.Row="0" GroupName="condition" Content="Switch" IsChecked="{Binding IsSwitch}" />
           <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="8" IsEnabled="{Binding IsSwitch}">
             <ComboBox ItemsSource="{Binding Switches}" SelectedItem="{Binding Switch}" Width="270" />
@@ -117,6 +117,18 @@
           <StackPanel Grid.Row="6" Grid.Column="1" Orientation="Horizontal" Spacing="8" IsEnabled="{Binding IsActor}">
             <ComboBox ItemsSource="{Binding Actors}" SelectedItem="{Binding Actor}" Width="200" />
             <ComboBox ItemsSource="{Binding InPartyList}" SelectedItem="{Binding InParty}" Width="180" />
+          </StackPanel>
+          <RadioButton Grid.Row="7" GroupName="condition" Content="State" IsChecked="{Binding IsState}" />
+          <StackPanel Grid.Row="7" Grid.Column="1" Orientation="Horizontal" Spacing="8" IsEnabled="{Binding IsState}">
+            <ComboBox ItemsSource="{Binding StateActors}" SelectedItem="{Binding StateActor}" Width="150" />
+            <ComboBox ItemsSource="{Binding HasList}" SelectedItem="{Binding HasState}" Width="120" />
+            <ComboBox ItemsSource="{Binding States}" SelectedItem="{Binding State}" Width="150" />
+          </StackPanel>
+          <RadioButton Grid.Row="8" GroupName="condition" Content="Skill" IsChecked="{Binding IsSkill}" />
+          <StackPanel Grid.Row="8" Grid.Column="1" Orientation="Horizontal" Spacing="8" IsEnabled="{Binding IsSkill}">
+            <ComboBox ItemsSource="{Binding SkillActors}" SelectedItem="{Binding SkillActor}" Width="150" />
+            <ComboBox ItemsSource="{Binding KnowsList}" SelectedItem="{Binding Knows}" Width="120" />
+            <ComboBox ItemsSource="{Binding Skills}" SelectedItem="{Binding Skill}" Width="150" />
           </StackPanel>
         </Grid>
         <CheckBox Content="Else branch (commands for when the condition does not hold)" IsChecked="{Binding HasElse}" />
@@ -341,7 +353,33 @@
       <Grid ColumnDefinitions="90,*" RowDefinitions="Auto,Auto" RowSpacing="8">
         <TextBlock Classes="label" Text="Actor" />
         <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Targets}" SelectedItem="{Binding Target}" />
-        <TextBlock Classes="hint" Grid.Row="1" Grid.ColumnSpan="2" Text="HP and MP go back to their maximum." />
+        <TextBlock Classes="hint" Grid.Row="1" Grid.ColumnSpan="2" Text="HP and MP go back to their maximum; every state ends." />
+      </Grid>
+    </DataTemplate>
+
+    <!-- Change state -->
+    <DataTemplate DataType="vm:StateEditorViewModel">
+      <Grid ColumnDefinitions="90,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
+        <TextBlock Classes="label" Text="Actor" />
+        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Targets}" SelectedItem="{Binding Target}" />
+        <TextBlock Classes="label" Grid.Row="1" Text="" />
+        <ComboBox Grid.Row="1" Grid.Column="1" Width="220" ItemsSource="{Binding Operations}" SelectedItem="{Binding Operation}" />
+        <TextBlock Classes="label" Grid.Row="2" Text="State" />
+        <ComboBox Grid.Row="2" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding States}" SelectedItem="{Binding State}" />
+        <TextBlock Classes="hint" Grid.Row="3" Grid.ColumnSpan="2" Text="Full recovery and the inn remove every state." />
+      </Grid>
+    </DataTemplate>
+
+    <!-- Change skills -->
+    <DataTemplate DataType="vm:SkillsEditorViewModel">
+      <Grid ColumnDefinitions="90,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
+        <TextBlock Classes="label" Text="Actor" />
+        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Actors}" SelectedItem="{Binding Actor}" />
+        <TextBlock Classes="label" Grid.Row="1" Text="" />
+        <ComboBox Grid.Row="1" Grid.Column="1" Width="220" ItemsSource="{Binding Operations}" SelectedItem="{Binding Operation}" />
+        <TextBlock Classes="label" Grid.Row="2" Text="Skill" />
+        <ComboBox Grid.Row="2" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Skills}" SelectedItem="{Binding Skill}" />
+        <TextBlock Classes="hint" Grid.Row="3" Grid.ColumnSpan="2" Text="{Binding Hint}" />
       </Grid>
     </DataTemplate>
 

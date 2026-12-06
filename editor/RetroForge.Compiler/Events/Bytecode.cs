@@ -81,6 +81,10 @@ public static class Op
     public const byte ToTitle = 0x42;
     /// <summary>speed8 (<see cref="Core.Project.MoveSpeed"/>): the player's own speed.</summary>
     public const byte PlayerSpeed = 0x44;
+    /// <summary>actor8 (0 = whole party), operation8 (0 add, 1 remove), state8.</summary>
+    public const byte State = 0x46;
+    /// <summary>actor8, operation8 (0 learn, 1 forget), skill8.</summary>
+    public const byte Skills = 0x48;
 
     public const byte TargetPlayer = 0xFF;
     public const byte TargetThis = 0xFE;
@@ -128,6 +132,12 @@ public static class Cond
     /// <summary>actor8.</summary>
     public const byte InParty = 10;
     public const byte NotInParty = 11;
+    /// <summary>actor8, state8.</summary>
+    public const byte HasState = 12;
+    public const byte NotState = 13;
+    /// <summary>actor8, skill8.</summary>
+    public const byte KnowsSkill = 14;
+    public const byte NotSkill = 15;
 }
 
 /// <summary>Operand kinds: kind8, then value16 (constant), id16 (variable), min16 max16 (random) or nothing.</summary>
@@ -391,6 +401,20 @@ public static class EventDisassembler
             case Op.MenuAccess:
                 text = blob[pc++] != 0 ? "menu allowed" : "menu forbidden";
                 break;
+            case Op.State:
+            {
+                var actor = Actor(blob[pc++]);
+                var operation = blob[pc++] == 0 ? "add" : "remove";
+                text = Inv($"state {actor} {operation} {blob[pc++]}");
+                break;
+            }
+            case Op.Skills:
+            {
+                var actor = blob[pc++];
+                var operation = blob[pc++] == 0 ? "learn" : "forget";
+                text = Inv($"skills {actor} {operation} {blob[pc++]}");
+                break;
+            }
             case Op.SaveMenu:
                 text = "save screen";
                 break;
@@ -491,6 +515,18 @@ public static class EventDisassembler
                 return Inv($"actor {blob[pc++]} in party");
             case Cond.NotInParty:
                 return Inv($"actor {blob[pc++]} not in party");
+            case Cond.HasState:
+            case Cond.NotState:
+            {
+                var actor = blob[pc++];
+                return Inv($"actor {actor} {(type == Cond.HasState ? "has" : "has no")} state {blob[pc++]}");
+            }
+            case Cond.KnowsSkill:
+            case Cond.NotSkill:
+            {
+                var actor = blob[pc++];
+                return Inv($"actor {actor} {(type == Cond.KnowsSkill ? "knows" : "does not know")} skill {blob[pc++]}");
+            }
             default:
                 throw new InvalidDataException($"Unknown condition {type}.");
         }

@@ -761,6 +761,7 @@ public sealed class MenuCommandEntry : ViewModelBase
     public string Label => Command switch
     {
         MainMenuCommand.Items => "Items",
+        MainMenuCommand.Skills => "Skills",
         MainMenuCommand.Equipment => "Equipment",
         MainMenuCommand.Status => "Status",
         MainMenuCommand.Save => "Save",

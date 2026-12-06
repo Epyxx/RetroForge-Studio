@@ -34,6 +34,9 @@ public sealed class GameState(DatabaseData db)
     public int[] Items { get; } = new int[256];
     public List<ActorState> Actors { get; } = [];
 
+    /// <summary>The player's steps (engine game_steps, 16 bits): the map effects of states.</summary>
+    public int Steps { get; set; }
+
     /// <summary>A new game: start gold, every actor from its record, the start party (name strips from the menu, if given).</summary>
     public static GameState NewGame(DatabaseData db, CompiledMenu? menu = null)
     {
@@ -202,6 +205,131 @@ public sealed class GameState(DatabaseData db)
             }
         }
         return learned;
+    }
+
+    /// <summary>States the engine knows (a battler's states are a 32-bit mask).</summary>
+    private bool IsState(int id) => id >= 1 && id <= Math.Min(db.States.Count, Battle.BattleData.MaxStates);
+
+    /// <summary>An actor (0 = every member) gets or loses a state; the states stay in id order.</summary>
+    public void ChangeState(int actorId, int stateId, bool add)
+    {
+        foreach (var id in actorId == 0 ? Party.ToList() : [actorId])
+        {
+            var states = Actor(id).States;
+            if (add && IsState(stateId) && !states.Contains(stateId))
+            {
+                var at = states.FindIndex(s => s > stateId);
+                states.Insert(at < 0 ? states.Count : at, stateId);
+            }
+            else if (!add)
+            {
+                states.Remove(stateId);
+            }
+        }
+    }
+
+    /// <summary>An actor learns a skill (if it does not know it and knows fewer than 24) or forgets it.</summary>
+    public void ChangeSkills(int actorId, int skillId, bool learn)
+    {
+        var known = Actor(actorId).Skills;
+        if (!learn)
+        {
+            known.Remove(skillId);
+        }
+        else if (db.Skill(skillId) is not null && !known.Contains(skillId) && known.Count < MaxKnownSkills)
+        {
+            known.Add(skillId);
+        }
+    }
+
+    /// <summary>All HP and MP back and no states (actor 0 = every member).</summary>
+    public void Recover(int actorId)
+    {
+        foreach (var id in actorId == 0 ? Party.ToList() : [actorId])
+        {
+            var a = Actor(id);
+            (a.Hp, a.Mp) = (MaxHp(id), MaxMp(id));
+            a.States.Clear();
+        }
+    }
+
+    /// <summary>The state the menus show: the highest priority, the lower id on ties; 0 for none.</summary>
+    public int TopState(int actorId) => Actor(actorId).States.Where(IsState)
+        .OrderByDescending(s => db.State(s)!.Priority).ThenBy(s => s).FirstOrDefault();
+
+    /// <summary>Can the skill be used in the menu by the actor (its kind, use, target and MP)?</summary>
+    public bool CanUseInMenu(int actorId, int skillId) => db.Skill(skillId) is { } skill && skill.Use != SkillUse.Battle &&
+        Actor(actorId).Mp >= skill.MpCost &&
+        (skill.Kind == SkillKind.Switch || (skill.Kind != SkillKind.Damage && skill.Target is SkillTarget.Ally or SkillTarget.AllAllies or SkillTarget.User));
+
+    /// <summary>
+    /// A skill used in the menu on an actor (0 = every member): a recovery skill restores power +
+    /// Attack × AI / 20 + Mind × MI / 40 HP or MP (parameters with equipment, no variance, at most
+    /// 9999), then the skill's states are added and removed (id order). The user pays the MP only
+    /// if something changed. Returns whether it did.
+    /// </summary>
+    public bool UseSkill(int userId, int skillId, int target)
+    {
+        var skill = db.Skill(skillId)!;
+        var amount = skill.Kind == SkillKind.Recovery
+            ? Math.Min(Battle.BattleModel.MaxDamage, skill.Power + Parameter(userId, Core.Project.Parameter.Attack) * skill.AttackInfluence / 20 +
+                Parameter(userId, Core.Project.Parameter.Mind) * skill.MindInfluence / 40)
+            : 0;
+        var used = false;
+        foreach (var id in target == 0 ? Party.ToList() : [target])
+        {
+            var a = Actor(id);
+            if (skill.Kind == SkillKind.Recovery)
+            {
+                var (hp, mp) = (a.Hp, a.Mp);
+                if (skill.Stat == SkillStat.Hp)
+                {
+                    ChangeHp(id, amount);
+                }
+                else
+                {
+                    ChangeMp(id, amount);
+                }
+                used |= a.Hp != hp || a.Mp != mp;
+            }
+            foreach (var state in (skill.AddStates ?? []).Where(IsState).Distinct().Order().Where(s => !a.States.Contains(s)))
+            {
+                ChangeState(id, state, add: true);
+                used = true;
+            }
+            foreach (var state in (skill.RemoveStates ?? []).Where(IsState).Distinct().Order().Where(a.States.Contains))
+            {
+                a.States.Remove(state);
+                used = true;
+            }
+        }
+        if (used)
+        {
+            Actor(userId).Mp = Math.Max(0, Actor(userId).Mp - skill.MpCost);
+        }
+        return used;
+    }
+
+    /// <summary>
+    /// One step of the player: for every member (party order) and each of its states (id order)
+    /// with an HP change on the map, every so many steps that change in percent of Max HP (at least
+    /// 1; damage leaves at least 1 HP).
+    /// </summary>
+    public void Step()
+    {
+        Steps = (Steps + 1) & 0xFFFF;
+        foreach (var id in Party)
+        {
+            foreach (var stateId in Actor(id).States.Where(IsState).ToList())
+            {
+                var state = db.State(stateId)!;
+                if (state.HpOnMap != 0 && state.Steps > 0 && Steps % state.Steps == 0)
+                {
+                    var amount = Math.Max(1, MaxHp(id) * Math.Abs(state.HpOnMap) / 100);
+                    ChangeHp(id, state.HpOnMap < 0 ? -amount : amount);
+                }
+            }
+        }
     }
 
     /// <summary>EXP still needed for the next level (0 at the maximum level).</summary>

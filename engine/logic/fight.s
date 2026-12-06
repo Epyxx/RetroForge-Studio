@@ -657,11 +657,12 @@ fm_x:           .res 4
 
 ; --- states ------------------------------------------------------------------------
 
-; A = state id -> X = offset of its record in AssetBattleData.
+; A = state id -> X = offset of its record in AssetBattleData (STS_SIZE = 32).
 .proc StateRecord
         .a16
         .i16
         dec a
+        asl a
         asl a
         asl a
         asl a

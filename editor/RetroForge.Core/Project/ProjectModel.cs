@@ -205,6 +205,7 @@ public enum MainMenuCommand
     Status,
     Save,
     Quit,
+    Skills,
 }
 
 /// <summary>The main menu and the save files.</summary>
@@ -214,7 +215,7 @@ public sealed class MenuSettings
 
     /// <summary>The main menu's commands in their order (at least one, each at most once).</summary>
     public List<MainMenuCommand> Commands { get; set; } =
-        [MainMenuCommand.Items, MainMenuCommand.Equipment, MainMenuCommand.Status, MainMenuCommand.Save, MainMenuCommand.Quit];
+        [MainMenuCommand.Items, MainMenuCommand.Skills, MainMenuCommand.Equipment, MainMenuCommand.Status, MainMenuCommand.Save, MainMenuCommand.Quit];
 
     /// <summary>Save files (1-8); each is kept twice in SRAM.</summary>
     public int SaveFiles { get; set; } = DefaultSaveFiles;

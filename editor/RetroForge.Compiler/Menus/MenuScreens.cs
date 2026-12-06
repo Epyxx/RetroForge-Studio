@@ -98,8 +98,15 @@ public sealed class MenuScreens
     {
         var a = _state.Actor(actorId);
         Strip(a.NameStrip, L.NameX, y);
-        Term(1, L.LevelTermX, y);
-        Canvas.Number(a.Level, L.LevelRight, y, L.LevelDigits);
+        if (_state.TopState(actorId) is var top && top != 0)
+        {
+            Strip(_menu.StateNameStrips[top - 1], L.StateX, y);         // the state in place of the level
+        }
+        else
+        {
+            Term(1, L.LevelTermX, y);
+            Canvas.Number(a.Level, L.LevelRight, y, L.LevelDigits);
+        }
         Gauge(2, a.Hp, _state.MaxHp(actorId), y + 2);
         Gauge(3, a.Mp, _state.MaxMp(actorId), y + 4);
     }
@@ -258,6 +265,115 @@ public sealed class MenuScreens
     /// <summary>B on the item list.</summary>
     public void LeaveItems() => ReturnMain();
 
+    // --- skills ---
+
+    /// <summary>A on a member after "Skill": its skills.</summary>
+    public void Skills()
+    {
+        _actor = ChosenMember();
+        _ids = [.. _state.Actor(_actor).Skills];
+        (_itemCursor, _itemTop) = (0, 0);
+        DrawSkills();
+    }
+
+    private void DrawSkills()
+    {
+        Canvas.Reset();
+        Canvas.Run(_menu.Layouts[9]);
+        var a = _state.Actor(_actor);
+        Strip(a.NameStrip, L.SkillNameX, L.SkillNameY);
+        Canvas.Number(a.Mp, L.SkillMpRight, L.SkillNameY, L.GaugeDigits);
+        Canvas.Digit('/', L.SkillSlashX, L.SkillNameY);
+        Canvas.Number(_state.MaxMp(_actor), L.SkillMpMaxRight, L.SkillNameY, L.GaugeDigits);
+        if (_ids.Count == 0)
+        {
+            _itemCursor = 0;
+        }
+        _list = new MenuList(Canvas, L.SkillX, L.SkillY, L.SkillHighlightW, L.SkillRows, _ids.Count, SkillRow, 2, SkillPalette) { Cursor = _itemCursor };
+        _list.SetTop(_itemTop);
+        _list.Draw();
+        SkillDescription();
+    }
+
+    private void SkillRow(int index, int x, int y)
+    {
+        Strip(_menu.SkillNameStrips[_ids[index] - 1], x, y);
+        Canvas.Number(_db.Skill(_ids[index])!.MpCost, L.SkillCostRight, y, L.SkillCostDigits);
+    }
+
+    private int SkillPalette(int index) => _state.CanUseInMenu(_actor, _ids[index]) ? Window : Disabled;
+
+    private void SkillDescription()
+    {
+        Canvas.Clear(L.DescriptionX, L.DescriptionY, 30, 2);
+        if (_list!.Count > 0)
+        {
+            Strip(_menu.SkillDescriptionStrips[_ids[_list.Cursor] - 1], L.DescriptionX, L.DescriptionY);
+        }
+    }
+
+    public void SkillDown()
+    {
+        _list!.Down();
+        SkillDescription();
+    }
+
+    public void SkillUp()
+    {
+        _list!.Up();
+        SkillDescription();
+    }
+
+    /// <summary>
+    /// A on a skill: one usable on the user works at once (the screen is drawn again), one for a
+    /// member or the party opens the party window; others cannot be used.
+    /// </summary>
+    public void UseSkill()
+    {
+        if (_list!.Count == 0 || !_state.CanUseInMenu(_actor, _ids[_list.Cursor]))
+        {
+            return;
+        }
+        (_itemCursor, _itemTop) = (_list.Cursor, _list.Top);
+        var skill = _db.Skill(_ids[_itemCursor])!;
+        if (skill.Target == SkillTarget.User && skill.Kind != SkillKind.Switch)
+        {
+            if (_state.UseSkill(_actor, _ids[_itemCursor], _actor))
+            {
+                DrawSkills();
+            }
+            return;
+        }
+        Canvas.Window(L.Party.X, L.Party.Y, L.Party.W, L.Party.H);
+        DrawParty();
+        _members = skill.Target == SkillTarget.AllAllies
+            ? new MenuList(Canvas, L.MemberHighlightX + 1, L.MemberY, L.MemberHighlightW, 1, 1, (_, _, _) => { }, L.MemberRows * _state.Party.Count)
+            : MemberList();
+        _members.ShowCursor();
+    }
+
+    /// <summary>A on a member (or the party): the skill works; back to the skills when the MP run out.</summary>
+    public void UseSkillOnTarget()
+    {
+        var id = _ids[_itemCursor];
+        var all = _db.Skill(id)!.Target == SkillTarget.AllAllies;
+        if (_state.UseSkill(_actor, id, all ? 0 : _state.Party[_members!.Cursor]))
+        {
+            DrawParty();
+            _members!.ShowCursor();
+            if (_state.Actor(_actor).Mp < _db.Skill(id)!.MpCost)
+            {
+                BackToSkills();
+            }
+        }
+    }
+
+    /// <summary>B while choosing a skill's target.</summary>
+    public void BackToSkills() => DrawSkills();
+
+    /// <summary>B on the skill list.</summary>
+    public void LeaveSkills() => ReturnMain();
+
     // --- equipment ---
 
     /// <summary>A on a member after "Equip".</summary>
@@ -377,6 +493,11 @@ public sealed class MenuScreens
             {
                 ItemName(a.Equipment[s], L.StatusSlotItemX, L.StatusSlotY + 2 * s);
             }
+        }
+        var states = a.States.Where(id => id >= 1 && id <= Math.Min(_db.States.Count, Battle.BattleData.MaxStates)).Take(L.StatusStateRows).ToList();
+        for (var i = 0; i < states.Count; i++)
+        {
+            Strip(_menu.StateNameStrips[states[i] - 1], L.StatusStateX, L.StatusStateY + 2 * i);
         }
     }
 

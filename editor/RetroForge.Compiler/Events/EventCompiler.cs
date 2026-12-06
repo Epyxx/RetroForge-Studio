@@ -243,6 +243,31 @@ public static class EventCompiler
             return (byte)id;
         }
 
+        /// <summary>A state id (states beyond the 32 a battler can have do not exist for the engine).</summary>
+        public byte StateId(int id, string what)
+        {
+            if (Db.State(id) is null || id > Battle.BattleData.MaxStates)
+            {
+                Error(id < 0
+                    ? $"{what}: the state was removed from the database"
+                    : FormattableString.Invariant($"{what}: state {id} does not exist (the database has {Math.Min(Db.States.Count, Battle.BattleData.MaxStates)})"));
+                return 1;
+            }
+            return (byte)id;
+        }
+
+        public byte SkillId(int id, string what)
+        {
+            if (Db.Skill(id) is null)
+            {
+                Error(id < 0
+                    ? $"{what}: the skill was removed from the database"
+                    : FormattableString.Invariant($"{what}: skill {id} does not exist (the database has {Db.Skills.Count})"));
+                return 1;
+            }
+            return (byte)id;
+        }
+
         public void Error(string message) => Errors.Add($"{Where}: {message}.");
 
         public Context At(string path) => this with { Where = $"{Where}, {path}" };
@@ -584,6 +609,18 @@ public static class EventCompiler
                 case ChangeEquipment equip:
                     Equipment(equip, context);
                     break;
+                case ChangeState state:
+                    Byte(Op.State);
+                    Byte(context.ActorId(state.Actor, "change state", allowParty: true));
+                    Byte((int)state.Operation);
+                    Byte(context.StateId(state.State, "change state"));
+                    break;
+                case ChangeSkills skills:
+                    Byte(Op.Skills);
+                    Byte(context.ActorId(skills.Actor, "change skills"));
+                    Byte((int)skills.Operation);
+                    Byte(context.SkillId(skills.Skill, "change skills"));
+                    break;
                 case MenuAccess access:
                     Byte(Op.MenuAccess);
                     Byte(access.Allowed ? 1 : 0);
@@ -900,6 +937,16 @@ public static class EventCompiler
                 case ActorCondition actor:
                     Byte(actor.InParty ? Cond.InParty : Cond.NotInParty);
                     Byte(context.ActorId(actor.Actor, "condition"));
+                    break;
+                case StateCondition state:
+                    Byte(state.Has ? Cond.HasState : Cond.NotState);
+                    Byte(context.ActorId(state.Actor, "condition"));
+                    Byte(context.StateId(state.State, "condition"));
+                    break;
+                case SkillCondition skill:
+                    Byte(skill.Knows ? Cond.KnowsSkill : Cond.NotSkill);
+                    Byte(context.ActorId(skill.Actor, "condition"));
+                    Byte(context.SkillId(skill.Skill, "condition"));
                     break;
                 default:
                     context.Error($"unknown condition {condition.GetType().Name}");

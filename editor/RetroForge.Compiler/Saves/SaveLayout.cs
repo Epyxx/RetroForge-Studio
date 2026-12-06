@@ -56,6 +56,7 @@ public sealed partial class SaveLayout
             new("game_party_size", 0, 2),
             new("game_flags", 0, 2),
             new("game_time", 0, 4),
+            new("game_steps", 0, 2),
         };
         if (db.Items.Count > 0)
         {

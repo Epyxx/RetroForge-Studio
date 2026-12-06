@@ -67,6 +67,8 @@ public static class CommandEditors
         ActorAmountCommand c => new ActorAmountEditorViewModel(context, c),
         RecoverAll c => new RecoverEditorViewModel(context, c),
         ChangeEquipment c => new EquipmentEditorViewModel(context, c),
+        ChangeState c => new StateEditorViewModel(context, c),
+        ChangeSkills c => new SkillsEditorViewModel(context, c),
         ChangeName c => new NameEditorViewModel(context, c),
         MenuAccess c => new MenuAccessEditorViewModel(context, c),
         Shop c => new ShopEditorViewModel(context, c),
@@ -466,6 +468,8 @@ public enum ConditionKind
     Gold,
     Item,
     Actor,
+    State,
+    Skill,
 }
 
 public sealed class IfEditorViewModel : CommandEditorViewModel
@@ -485,6 +489,12 @@ public sealed class IfEditorViewModel : CommandEditorViewModel
     private bool _held = true;
     private int _actor = 1;
     private bool _inParty = true;
+    private int _stateActor = 1;
+    private int _state = 1;
+    private bool _hasState = true;
+    private int _skillActor = 1;
+    private int _skill = 1;
+    private bool _knows = true;
     private bool _hasElse;
 
     public IfEditorViewModel(EventEditorContext context, IfCommand command) : base(context, "Conditional branch")
@@ -514,14 +524,43 @@ public sealed class IfEditorViewModel : CommandEditorViewModel
             case ActorCondition a:
                 (_kind, _actor, _inParty) = (ConditionKind.Actor, a.Actor, a.InParty);
                 break;
+            case StateCondition st:
+                (_kind, _stateActor, _state, _hasState) = (ConditionKind.State, st.Actor, st.State, st.Has);
+                break;
+            case SkillCondition sk:
+                (_kind, _skillActor, _skill, _knows) = (ConditionKind.Skill, sk.Actor, sk.Skill, sk.Knows);
+                break;
         }
         _hasElse = command.Else is not null;
         Switches = context.Switches(_switch);
         Variables = context.Variables(_variable);
         Items = context.Items(_item);
         Actors = context.Actors(_actor, wholeParty: false);
+        StateActors = context.Actors(_stateActor, wholeParty: false);
+        SkillActors = context.Actors(_skillActor, wholeParty: false);
+        States = context.States(_state);
+        Skills = context.Skills(_skill);
         Operand = new OperandEditor(context, operand, Validate);
     }
+
+    public IReadOnlyList<Choice<int>> StateActors { get; }
+    public IReadOnlyList<Choice<int>> SkillActors { get; }
+    public IReadOnlyList<Choice<int>> States { get; }
+    public IReadOnlyList<Choice<int>> Skills { get; }
+
+    public static IReadOnlyList<Choice<bool>> HasChoices { get; } = [new(true, "has"), new(false, "does not have")];
+    public static IReadOnlyList<Choice<bool>> KnowsChoices { get; } = [new(true, "knows"), new(false, "does not know")];
+    public IReadOnlyList<Choice<bool>> HasList => HasChoices;
+    public IReadOnlyList<Choice<bool>> KnowsList => KnowsChoices;
+
+    public bool IsState { get => _kind == ConditionKind.State; set => SetKind(ConditionKind.State, value); }
+    public bool IsSkill { get => _kind == ConditionKind.Skill; set => SetKind(ConditionKind.Skill, value); }
+    public Choice<int>? StateActor { get => Find(StateActors, _stateActor); set => Set(ref _stateActor, value); }
+    public Choice<int>? State { get => Find(States, _state); set => Set(ref _state, value); }
+    public Choice<bool>? HasState { get => Find(HasChoices, _hasState); set => Set(ref _hasState, value); }
+    public Choice<int>? SkillActor { get => Find(SkillActors, _skillActor); set => Set(ref _skillActor, value); }
+    public Choice<int>? Skill { get => Find(Skills, _skill); set => Set(ref _skill, value); }
+    public Choice<bool>? Knows { get => Find(KnowsChoices, _knows); set => Set(ref _knows, value); }
 
     public IReadOnlyList<Choice<int>> Items { get; }
     public IReadOnlyList<Choice<int>> Actors { get; }
@@ -587,6 +626,8 @@ public sealed class IfEditorViewModel : CommandEditorViewModel
         ConditionKind.Variable => Operand.Problem,
         ConditionKind.Item when Items.Count == 0 => "The database has no items.",
         ConditionKind.Actor when Actors.Count == 0 => "The database has no actors.",
+        ConditionKind.State when StateActors.Count == 0 || States.Count == 0 => "The database has no actors or no states.",
+        ConditionKind.Skill when SkillActors.Count == 0 || Skills.Count == 0 => "The database has no actors or no skills.",
         _ => null,
     };
 
@@ -604,6 +645,8 @@ public sealed class IfEditorViewModel : CommandEditorViewModel
             ConditionKind.Gold => new GoldCondition { AtLeast = _goldAtLeast, Amount = (int)_gold },
             ConditionKind.Item => new ItemCondition { Item = _item, Held = _held },
             ConditionKind.Actor => new ActorCondition { Actor = _actor, InParty = _inParty },
+            ConditionKind.State => new StateCondition { Actor = _stateActor, State = _state, Has = _hasState },
+            ConditionKind.Skill => new SkillCondition { Actor = _skillActor, Skill = _skill, Knows = _knows },
             _ => new FacingCondition { Facing = _facing },
         },
         Then = _original.Then,
@@ -622,6 +665,8 @@ public sealed class IfEditorViewModel : CommandEditorViewModel
             OnPropertyChanged(nameof(IsGold));
             OnPropertyChanged(nameof(IsItem));
             OnPropertyChanged(nameof(IsActor));
+            OnPropertyChanged(nameof(IsState));
+            OnPropertyChanged(nameof(IsSkill));
             Validate();
         }
     }
@@ -1238,6 +1283,68 @@ public sealed class RecoverEditorViewModel : CommandEditorViewModel
     public Choice<int>? Target { get => Find(Targets, _actor); set => _actor = value?.Value ?? _actor; }
 
     public override EventCommand Build() => new RecoverAll { Actor = _actor };
+}
+
+/// <summary>Change state: an actor or the whole party gets or loses a state.</summary>
+public sealed class StateEditorViewModel : CommandEditorViewModel
+{
+    private int _actor;
+    private int _state;
+    private ChangeOperation _operation;
+
+    public StateEditorViewModel(EventEditorContext context, ChangeState command) : base(context, "Change state")
+    {
+        (_actor, _state, _operation) = (command.Actor, command.State, command.Operation);
+        Targets = context.Actors(_actor, wholeParty: true);
+        States = context.States(_state);
+    }
+
+    public IReadOnlyList<Choice<int>> Targets { get; }
+    public Choice<int>? Target { get => Find(Targets, _actor); set => _actor = value?.Value ?? _actor; }
+    public IReadOnlyList<Choice<int>> States { get; }
+    public Choice<int>? State { get => Find(States, _state); set => _state = value?.Value ?? _state; }
+
+    public static IReadOnlyList<Choice<ChangeOperation>> GetsLoses { get; } =
+        [new(ChangeOperation.Add, "gets the state"), new(ChangeOperation.Remove, "loses the state")];
+
+    public IReadOnlyList<Choice<ChangeOperation>> Operations => GetsLoses;
+    public Choice<ChangeOperation>? Operation { get => Find(GetsLoses, _operation); set => _operation = value?.Value ?? _operation; }
+
+    public override string? Problem => States.Count == 0 ? "The database has no states (Database tab)." : null;
+
+    public override EventCommand Build() => new ChangeState { Actor = _actor, State = _state, Operation = _operation };
+}
+
+/// <summary>Change skills: an actor learns or forgets a skill.</summary>
+public sealed class SkillsEditorViewModel : CommandEditorViewModel
+{
+    private int _actor;
+    private int _skill;
+    private ChangeOperation _operation;
+
+    public SkillsEditorViewModel(EventEditorContext context, ChangeSkills command) : base(context, "Change skills")
+    {
+        (_actor, _skill, _operation) = (command.Actor, command.Skill, command.Operation);
+        Actors = context.Actors(_actor, wholeParty: false);
+        Skills = context.Skills(_skill);
+    }
+
+    public IReadOnlyList<Choice<int>> Actors { get; }
+    public Choice<int>? Actor { get => Find(Actors, _actor); set => _actor = value?.Value ?? _actor; }
+    public IReadOnlyList<Choice<int>> Skills { get; }
+    public Choice<int>? Skill { get => Find(Skills, _skill); set => _skill = value?.Value ?? _skill; }
+
+    public static IReadOnlyList<Choice<ChangeOperation>> LearnsForgets { get; } =
+        [new(ChangeOperation.Add, "learns the skill"), new(ChangeOperation.Remove, "forgets the skill")];
+
+    public IReadOnlyList<Choice<ChangeOperation>> Operations => LearnsForgets;
+    public Choice<ChangeOperation>? Operation { get => Find(LearnsForgets, _operation); set => _operation = value?.Value ?? _operation; }
+    public string Hint => Invariant($"An actor knows at most {Compiler.Menus.GameState.MaxKnownSkills} skills; more are not learned.");
+
+    public override string? Problem => Actors.Count == 0 ? "The database has no actors (Database tab)."
+        : Skills.Count == 0 ? "The database has no skills (Database tab)." : null;
+
+    public override EventCommand Build() => new ChangeSkills { Actor = _actor, Skill = _skill, Operation = _operation };
 }
 
 public sealed class EquipmentEditorViewModel : CommandEditorViewModel

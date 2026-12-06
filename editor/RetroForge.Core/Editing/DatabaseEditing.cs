@@ -204,7 +204,11 @@ public static partial class DatabaseEditing
                 case RecoverAll c: c.Actor = Event(c.Actor); break;
                 case ChangeEquipment c: c.Actor = Event(c.Actor); break;
                 case ChangeName c: c.Actor = Event(c.Actor); break;
+                case ChangeState c: c.Actor = Event(c.Actor); break;
+                case ChangeSkills c: c.Actor = Event(c.Actor); break;
                 case IfCommand { Condition: ActorCondition c }: c.Actor = Event(c.Actor); break;
+                case IfCommand { Condition: StateCondition c }: c.Actor = Event(c.Actor); break;
+                case IfCommand { Condition: SkillCondition c }: c.Actor = Event(c.Actor); break;
                 case ShowText text: text.Text = NameCodes().Replace(text.Text, m => NameCode(m, map)); break;
             }
             foreach (var operand in Operands(command).Where(o => o.Kind is OperandKind.ActorLevel or OperandKind.ActorHp))

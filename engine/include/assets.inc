@@ -34,11 +34,12 @@ SOUND_NONE          = $FF
 
 ; AssetVmCost (bank $80): event VM costs in units of 16 master clocks (VmCosts.cs).
 ; Words indexed by opcode, then the extra charges of expensive variants.
-VMCOST_MULTIPLY     = $46
-VMCOST_DIVIDE       = $48
-VMCOST_RANDOM       = $4A
-VMCOST_LEVEL        = $4C     ; per level an actor gains or loses by an EXP change
-VMCOST_PARTY        = $4E     ; extra for the whole party: words for EXP, level, HP, MP, recovery
+VMCOST_MULTIPLY     = $4A
+VMCOST_DIVIDE       = $4C
+VMCOST_RANDOM       = $4E
+VMCOST_LEVEL        = $50     ; per level an actor gains or loses by an EXP change
+VMCOST_PARTY        = $52     ; extra for the whole party: words for EXP, level, HP, MP, recovery
+VMCOST_STATE_PARTY  = $5C     ; extra for a state change of the whole party
 OP_EXP              = $2A     ; the first of those opcodes
 
 ; AssetDatabase (bank $80): the game database (DatabaseCompiler.cs)
@@ -94,6 +95,7 @@ MENU_NAMES          = 19    ; word address: count, then per actor name: text add
 MENU_COMMANDS       = 21    ; word address: count, then the main menu's commands (words: 0 items, 1 equipment, 2 status, 3 save, 4 quit)
 MENU_SKILL_NAMES    = 23    ; word address: strip of each skill's name (id - 1)
 MENU_SKILL_DESCS    = 25    ; word address: strip of each skill's description, NO_STRIP if empty
+MENU_STATE_NAMES    = 27    ; word address: strip of each state's name (id - 1), NO_STRIP if empty
 
 ; AssetTitle (bank $80): the title screen (TitleCompiler.cs)
 TITLE_PICTURE       = 0     ; word: 1 = a picture on BG1, 0 = black, 2 = no title (a new game at once)
@@ -172,7 +174,7 @@ TARGET_ALLIES       = 3
 TARGET_USER         = 4
 USE_MENU            = 1
 ; state record
-STS_SIZE            = 16
+STS_SIZE            = 32
 STS_RESTRICT        = 0     ; byte: 1 = cannot act
 STS_AFTER           = 1     ; byte: 1 = ends after the battle
 STS_PERCENT         = 2     ; 4 bytes: Attack, Defense, Mind, Agility in percent (0-200)
@@ -183,6 +185,9 @@ STS_HIT             = 9     ; byte: chance to end when hit
 STS_ACTOR_MSG       = 10    ; word: offset of the message when an actor gets it
 STS_ENEMY_MSG       = 12    ; word: ... when an enemy gets it
 STS_RECOVER_MSG     = 14    ; word: ... when it ends
+STS_PRIORITY        = 16    ; byte: the menus show the state with the highest priority
+STS_HP_MAP          = 17    ; byte, signed: HP change on the map in percent of Max HP
+STS_STEPS           = 18    ; word: ... every so many steps (0 = never)
 ; enemy record
 EN_HP               = 0     ; words: Max HP, Max MP, Attack, Defense, Mind, Agility
 EN_MP               = 2

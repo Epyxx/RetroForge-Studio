@@ -38,7 +38,7 @@ public enum BattleMessage
 
 /// <summary>
 /// The data the engine's battles run on, as one blob (AssetBattleData, layout in assets.inc BD_*,
-/// SK_*, STS_*, EN_*): skills, states, enemies with their actions, the skills each actor learns
+/// SK_*, STS_*, EN_*): skills, states (priority and map effect too), enemies with their actions, the skills each actor learns
 /// and its critical hit chance, item names and the battle messages. Texts are $00-terminated
 /// Latin-1; a message holds codes for what the engine fills in at run time (<see cref="User"/> …
 /// <see cref="ItemName"/>); the terms that never change (MP, EXP, currency, level) are put in
@@ -48,7 +48,7 @@ public static class BattleData
 {
     public const int HeaderSize = 20;
     public const int SkillSize = 28;
-    public const int StateSize = 16;
+    public const int StateSize = 32;
     public const int EnemyHeaderSize = 24;
     public const int ActionSize = 8;
 
@@ -116,6 +116,9 @@ public static class BattleData
             Text(data, StateMessage(state.ActorMessage));
             Text(data, StateMessage(state.EnemyMessage));
             Text(data, StateMessage(state.RecoveredMessage));
+            data.AddRange([(byte)Math.Clamp(state.Priority, 0, 255), (byte)(sbyte)Math.Clamp(state.HpOnMap, -100, 100)]);
+            Word(data, state.HpOnMap == 0 ? 0 : Math.Clamp(state.Steps, 0, 0xFFFF));
+            data.AddRange(new byte[StateSize - 20]);
         }
 
         Header(8, data.Count);                                         // enemies: a table of record offsets, then the records

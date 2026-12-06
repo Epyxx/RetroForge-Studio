@@ -111,6 +111,28 @@ public sealed class EventEditorContext(ProjectFolder folder, string mapKey, Game
         return [.. ids.Select(id => new Choice<int>(id, describer.Item(id)))];
     }
 
+    public List<Choice<int>> States(int include)
+    {
+        var describer = Describer;
+        var ids = Enumerable.Range(1, folder.Database.States.Count).ToList();
+        if (include > 0 && !ids.Contains(include) && ids.Count > 0)
+        {
+            ids.Add(include);
+        }
+        return [.. ids.Select(id => new Choice<int>(id, describer.State(id)))];
+    }
+
+    public List<Choice<int>> Skills(int include)
+    {
+        var describer = Describer;
+        var ids = Enumerable.Range(1, folder.Database.Skills.Count).ToList();
+        if (include > 0 && !ids.Contains(include) && ids.Count > 0)
+        {
+            ids.Add(include);
+        }
+        return [.. ids.Select(id => new Choice<int>(id, describer.Skill(id)))];
+    }
+
     /// <summary>The database's actors, optionally "The whole party" first.</summary>
     public List<Choice<int>> Actors(int include, bool wholeParty)
     {
@@ -298,6 +320,8 @@ public enum CommandKind
     GameOver,
     ToTitle,
     PlayerSpeed,
+    State,
+    Skills,
 }
 
 public sealed record CommandEntry(CommandKind Kind, string Label, string Description);
@@ -366,7 +390,9 @@ public static partial class CommandCatalog
             new(CommandKind.Level, "Change level", "EXP follow the level"),
             new(CommandKind.Hp, "Change HP", "Restore or take HP"),
             new(CommandKind.Mp, "Change MP", "Restore or take MP"),
-            new(CommandKind.Recover, "Full recovery", "All HP and MP back"),
+            new(CommandKind.Recover, "Full recovery", "All HP and MP back, no states"),
+            new(CommandKind.State, "Change state", "Give or take away a state"),
+            new(CommandKind.Skills, "Change skills", "An actor learns or forgets a skill"),
         ]),
     ];
 
@@ -416,6 +442,8 @@ public static partial class CommandCatalog
             CommandKind.GameOver => new GameOver(),
             CommandKind.ToTitle => new ReturnToTitle(),
             CommandKind.PlayerSpeed => new ChangePlayerSpeed { Speed = MoveSpeed.Fast },
+            CommandKind.State => new ChangeState(),
+            CommandKind.Skills => new ChangeSkills(),
             CommandKind.Name => new ChangeName { Name = context.Folder.Database.Actor(1)?.Name ?? string.Empty },
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };

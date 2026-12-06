@@ -1,8 +1,10 @@
 ; SPDX-FileCopyrightText: 2026 Epyx
 ; SPDX-License-Identifier: Zlib
 ;
-; The main menu, opened with X on the map: commands (items, equipment, status,
-; save, quit), gold and the party (charset, name, level, HP, MP); the items
+; The main menu, opened with X on the map: commands (items, skills, equipment,
+; status, save, quit), gold and the party (charset, name, level or the state
+; with the highest priority, HP, MP); the skills screen (description, the
+; member's MP, its skills; used on itself, a member or the party); the items
 ; screen (description, list, use on one member or the whole party), the
 ; equipment screen (parameters with a preview, slots, fitting items) and the
 ; status screen; the save screen (save.s); quit to the title (title.s).
@@ -35,6 +37,7 @@
 .import ls_x, ls_y, ls_w, ls_rows, ls_count, ls_top, ls_cursor, ls_draw, ls_step, ls_pal
 .import Main_FadeIn, Chars_LoadPalettes, Chars_Draw, Events_SwitchOn
 .import Party_Parameter, Party_UseItem, Party_ItemRecord, Party_Equip, Party_ActorOffset, Party_ExpToNext
+.import Party_TopState, Party_HasState, Party_UseSkill, Party_SkillRecord
 .import Save_Available, SaveScreen_Draw, SaveScreen_Loop, Title_Restart
 .importzp pt_rec
 .import oam_buffer
@@ -45,6 +48,7 @@ LAYOUT_ITEMS    = 1
 LAYOUT_EQUIP    = 2
 LAYOUT_STATUS   = 3
 LAYOUT_QUIT     = 7
+LAYOUT_SKILLS   = 9
 
 ; terms (Terms.Catalog order)
 TERM_LEVEL      = 1
@@ -62,6 +66,7 @@ CMD_EQUIP       = 1
 CMD_STATUS      = 2
 CMD_SAVE        = 3
 CMD_QUIT        = 4
+CMD_SKILLS      = 5
 GOLD_RIGHT      = 7
 GOLD_Y          = 25
 GOLD_DIGITS     = 7
@@ -83,6 +88,20 @@ GAUGE_DIGITS    = 4
 SLASH_X         = 23
 GAUGE_MAX_RIGHT = 27
 SPRITE_X        = 80                    ; pixels (cell 10)
+STATE_X         = 24                    ; the state with the highest priority, in place of the level
+
+; skills
+SKILL_NAME_X    = 1
+SKILL_NAME_Y    = 5
+SKILL_MP_RIGHT  = 25
+SKILL_SLASH_X   = 26
+SKILL_MP_MAX_RIGHT = 30
+SKILL_X         = 2
+SKILL_Y         = 9
+SKILL_ROWS      = 9
+SKILL_W         = 29
+SKILL_COST_RIGHT = 28
+SKILL_COST_DIGITS = 3
 
 ; items
 DESC_X          = 1
@@ -135,6 +154,9 @@ STATUS_PARAM_Y  = 14
 STATUS_PARAM_RIGHT = 13
 STATUS_SLOT_Y   = 14
 STATUS_SLOT_ITEM_X = 22
+STATUS_STATE_X  = 19
+STATUS_STATE_Y  = 4
+STATUS_STATE_ROWS = 4
 
 PAL_WINDOW      = 1
 PAL_DISABLED    = 3
@@ -164,9 +186,10 @@ mm_all:         .res 2                  ; non-zero: the medicine is for the whol
 
 .segment "BSS7E" : far
 mm_ids:         .res 256                ; item list of the screen
+mm_user:        .res 2                  ; who uses a skill (drawing the party changes mm_actor)
 
 .segment "RODATA"
-Actions:        .addr ItemsCommand, EquipCommand, StatusCommand, SaveCommand, QuitCommand
+Actions:        .addr ItemsCommand, EquipCommand, StatusCommand, SaveCommand, QuitCommand, SkillsCommand
 .segment "CODE"
 
 ; Run the main menu until it is closed. Called from the map loop.
@@ -574,6 +597,20 @@ Actions:        .addr ItemsCommand, EquipCommand, StatusCommand, SaveCommand, Qu
         ldx #NAME_X
         ldy mm_y
         jsr StripAt
+        lda mm_actor                    ; a state stands in place of the level
+        jsr Party_TopState
+        beq @level
+        dec a
+        asl a
+        clc
+        adc AssetMenu + MENU_STATE_NAMES
+        tax
+        lda a:0, x
+        ldx #STATE_X
+        ldy mm_y
+        jsr StripAt
+        bra @gauges
+@level:
         lda #TERM_LEVEL
         ldx #LEVEL_TERM_X
         ldy mm_y
@@ -585,6 +622,7 @@ Actions:        .addr ItemsCommand, EquipCommand, StatusCommand, SaveCommand, Qu
         ldx #LEVEL_RIGHT
         ldy mm_y
         jsr Value
+@gauges:
         lda mm_y
         inc a
         inc a
@@ -1254,6 +1292,381 @@ Actions:        .addr ItemsCommand, EquipCommand, StatusCommand, SaveCommand, Qu
         jmp Menu_Swap
 .endproc
 
+; --- skills -------------------------------------------------------------------------------
+
+; A member's skills: the description, its MP, the list (name and MP cost); skills
+; that can be used here (recovery and state skills for members, switch skills,
+; with the MP) in the window palette.
+.proc SkillsCommand
+        .a16
+        .i16
+        jsr SelectMember
+        bne :+
+        rts
+:       sta mm_actor
+        sta f:mm_user
+        jsr Menu_ListPush
+        stz ls_cursor
+        jsr SkillsScreen
+        jsr DrawSkills
+        jsr Menu_Swap
+@frame:
+        jsr Menu_Frame
+        jsr Menu_ListInput
+        cmp #LIST_MOVED
+        bne :+
+        jsr SkillDescription
+        bra @frame
+:       cmp #LIST_CANCEL
+        beq @back
+        cmp #LIST_CONFIRM
+        bne @frame
+        jsr UseSkill
+        lda mm_close
+        bne @close
+        bra @frame
+@back:
+        jsr Menu_ListPop
+        jmp ReturnMain
+@close:
+        jmp Menu_ListPop
+.endproc
+
+; The skill list of mm_actor (state only; DrawSkills draws it).
+.proc SkillsScreen
+        .a16
+        .i16
+        stz mm_count                    ; mm_ids = the skills it knows
+        jsr ActorX
+@skill:
+        lda mm_count
+        cmp #MAX_SKILLS
+        bcs @list
+        lda f:game_actors + ACT_SKILLS, x
+        and #$00FF
+        beq @list
+        phx
+        ldx mm_count
+        A8
+        sta f:mm_ids, x
+        A16
+        plx
+        inc mm_count
+        inx
+        bra @skill
+@list:
+        lda #SKILL_X
+        sta ls_x
+        lda #SKILL_Y
+        sta ls_y
+        lda #SKILL_W
+        sta ls_w
+        lda #SKILL_ROWS
+        sta ls_rows
+        lda mm_count
+        sta ls_count
+        lda #2
+        sta ls_step
+        stz ls_top
+        lda #.loword(SkillRow)
+        sta ls_draw
+        lda #.loword(SkillPalette)
+        sta ls_pal
+        rts
+.endproc
+
+; The whole skills screen (cursor and top kept).
+.proc DrawSkills
+        .a16
+        .i16
+        jsr HideSprites
+        jsr Menu_ClearCanvas
+        lda #LAYOUT_SKILLS
+        jsr DrawLayout
+        jsr ActorX                      ; the member and its MP
+        lda f:game_actors + ACT_NAME_STRIP, x
+        ldx #SKILL_NAME_X
+        ldy #SKILL_NAME_Y
+        jsr StripAt
+        jsr ActorX
+        lda f:game_actors + ACT_MP, x
+        ldx #GAUGE_DIGITS
+        stx mm_tmp
+        ldx #SKILL_MP_RIGHT
+        ldy #SKILL_NAME_Y
+        jsr Value
+        lda #SKILL_SLASH_X
+        sta mn_x
+        lda #SKILL_NAME_Y
+        sta mn_y
+        lda #DIGIT_SLASH
+        jsr Menu_Char
+        lda mm_actor
+        ldx #1                          ; Max MP
+        jsr Party_Parameter
+        ldx #GAUGE_DIGITS
+        stx mm_tmp
+        ldx #SKILL_MP_MAX_RIGHT
+        ldy #SKILL_NAME_Y
+        jsr Value
+        lda ls_count
+        bne :+
+        stz ls_cursor
+:       jsr Menu_ListDraw
+        ; fall through
+.endproc
+
+; The description of the skill under the cursor.
+.proc SkillDescription
+        .a16
+        .i16
+        lda #DESC_X
+        sta mn_x
+        lda #DESC_Y
+        sta mn_y
+        lda #DESC_W
+        sta mn_w
+        lda #2
+        sta mn_h
+        jsr Menu_Clear
+        lda ls_count
+        beq @done
+        ldx ls_cursor
+        lda f:mm_ids, x
+        and #$00FF
+        dec a
+        asl a
+        clc
+        adc AssetMenu + MENU_SKILL_DESCS
+        tax
+        lda a:0, x
+        ldx #DESC_X
+        ldy #DESC_Y
+        jmp StripAt
+@done:
+        rts
+.endproc
+
+; Name and MP cost of list skill A at (mn_x, mn_y).
+.proc SkillRow
+        .a16
+        .i16
+        tax
+        lda f:mm_ids, x
+        and #$00FF
+        sta mm_item
+        lda mn_y
+        sta mm_y
+        lda mm_item
+        dec a
+        asl a
+        clc
+        adc AssetMenu + MENU_SKILL_NAMES
+        tax
+        lda a:0, x
+        ldx mn_x
+        ldy mm_y
+        jsr StripAt
+        lda mm_item
+        jsr Party_SkillRecord
+        lda f:AssetBattleData + SK_MP, x
+        ldx #SKILL_COST_DIGITS
+        stx mm_tmp
+        ldx #SKILL_COST_RIGHT
+        ldy mm_y
+        jmp Value
+.endproc
+
+; Palette of list skill A.
+.proc SkillPalette
+        .a16
+        .i16
+        tax
+        lda f:mm_ids, x
+        and #$00FF
+        jsr SkillUsable
+        lda #PAL_WINDOW
+        bcs :+
+        lda #PAL_DISABLED
+:       rts
+.endproc
+
+; Carry set if mm_actor can use skill A here: not a battle skill, enough MP, and a
+; switch skill or a recovery or state skill for a member, the party or itself.
+.proc SkillUsable
+        .a16
+        .i16
+        jsr Party_SkillRecord
+        lda f:AssetBattleData + SK_USE, x
+        and #$00FF
+        beq @no                         ; battle only
+        lda f:AssetBattleData + SK_MP, x
+        sta mm_tmp + 2
+        phx
+        jsr ActorX
+        lda f:game_actors + ACT_MP, x
+        plx
+        cmp mm_tmp + 2
+        bcc @no
+        lda f:AssetBattleData + SK_KIND, x
+        and #$00FF
+        cmp #SKILL_SWITCH
+        beq @yes
+        cmp #SKILL_DAMAGE
+        beq @no
+        lda f:AssetBattleData + SK_TARGET, x
+        and #$00FF
+        cmp #TARGET_ALLY
+        bcc @no
+@yes:   sec
+        rts
+@no:    clc
+        rts
+.endproc
+
+; Use the skill under the cursor: a switch skill turns its switch on and closes
+; the menu; a skill on the user works at once; others need a member (or the party).
+.proc UseSkill
+        .a16
+        .i16
+        lda ls_count
+        beq @no
+        ldx ls_cursor
+        lda f:mm_ids, x
+        and #$00FF
+        sta mm_item
+        jsr SkillUsable
+        bcs :+
+@no:    jmp Buzzer
+:       lda mm_item
+        jsr Party_SkillRecord
+        lda f:AssetBattleData + SK_KIND, x
+        and #$00FF
+        cmp #SKILL_SWITCH
+        bne @target
+        jsr Confirm
+        jsr PayMp
+        lda mm_item
+        jsr Party_SkillRecord
+        lda f:AssetBattleData + SK_SWITCH, x
+        jsr Events_SwitchOn
+        lda #1
+        sta mm_close
+        rts
+@target:
+        lda f:AssetBattleData + SK_TARGET, x
+        and #$00FF
+        cmp #TARGET_USER
+        bne SkillTarget
+        ldy mm_actor
+        ldx mm_item
+        lda mm_actor
+        jsr Party_UseSkill
+        bcs :+
+        jmp Buzzer
+:       jsr Confirm
+        jsr DrawSkills
+        jmp Menu_Swap
+.endproc
+
+; mm_actor pays the MP of skill mm_item.
+.proc PayMp
+        .a16
+        .i16
+        lda mm_item
+        jsr Party_SkillRecord
+        lda f:AssetBattleData + SK_MP, x
+        sta mm_tmp + 2
+        jsr ActorX
+        lda f:game_actors + ACT_MP, x
+        sec
+        sbc mm_tmp + 2
+        bcs :+
+        lda #0
+:       sta f:game_actors + ACT_MP, x
+        rts
+.endproc
+
+; Choose who gets skill mm_item (everybody at once for skills on all members);
+; back to the skills when B is pressed or the MP no longer suffice.
+.proc SkillTarget
+        .a16
+        .i16
+        jsr Confirm
+        jsr Menu_ListPush
+        lda #PARTY_X
+        sta mn_x
+        lda #PARTY_Y
+        sta mn_y
+        lda #PARTY_W
+        sta mn_w
+        lda #PARTY_H
+        sta mn_h
+        jsr Menu_Window                 ; the window, then one member block per frame
+        stz mm_i
+:       jsr Menu_Frame
+        jsr DrawBlock
+        inc mm_i
+        lda mm_i
+        cmp #MAX_PARTY
+        bne :-
+        lda f:mm_user                   ; (DrawBlock sets mm_actor)
+        sta mm_actor
+        jsr ShowSprites
+        jsr MemberList
+        stz mm_all
+        lda mm_item
+        jsr Party_SkillRecord
+        lda f:AssetBattleData + SK_TARGET, x
+        and #$00FF
+        cmp #TARGET_ALLIES
+        bne :+
+        lda #1                          ; all members: one row over all of them
+        sta mm_all
+        sta ls_count
+        sta ls_rows
+        lda f:game_party_size
+        asl a
+        clc
+        adc f:game_party_size
+        asl a
+        sta ls_step
+:       jsr Menu_ListCursor
+@frame:
+        jsr Menu_Frame
+        jsr Menu_ListInput
+        cmp #LIST_CANCEL
+        beq @back
+        cmp #LIST_CONFIRM
+        bne @frame
+        ldy #0                          ; all members: target 0
+        lda mm_all
+        bne @use
+        ldx ls_cursor
+        lda f:game_party, x
+        and #$00FF
+        tay
+@use:
+        ldx mm_item
+        lda mm_actor
+        jsr Party_UseSkill
+        bcs :+
+        jsr Buzzer
+        bra @frame
+:       jsr Confirm
+        jsr DrawParty                   ; values and states may have changed
+        lda f:mm_user
+        sta mm_actor
+        jsr Menu_ListCursor
+        lda mm_item
+        jsr SkillUsable                 ; enough MP for another one?
+        bcs @frame
+@back:
+        jsr Menu_ListPop
+        jsr DrawSkills
+        jmp Menu_Swap
+.endproc
+
 ; --- equipment ----------------------------------------------------------------------------
 
 .proc EquipCommand
@@ -1692,7 +2105,41 @@ Actions:        .addr ItemsCommand, EquipCommand, StatusCommand, SaveCommand, Qu
         lda mm_i
         cmp #5
         bne @slot
-        rts
+        stz mm_i                        ; states (id order), as many as fit
+        lda #1
+        sta mm_slot
+@state:
+        lda mm_slot
+        cmp f:AssetBattleData + BD_STATE_COUNT
+        beq :+
+        bcs @done
+:       lda mm_i
+        cmp #STATUS_STATE_ROWS
+        bcs @done
+        ldx mm_slot
+        lda mm_actor
+        jsr Party_HasState
+        bcc @next
+        lda mm_slot
+        dec a
+        asl a
+        clc
+        adc AssetMenu + MENU_STATE_NAMES
+        tax
+        lda a:0, x
+        pha
+        lda mm_i
+        asl a
+        clc
+        adc #STATUS_STATE_Y
+        tay
+        pla
+        ldx #STATUS_STATE_X
+        jsr StripAt
+        inc mm_i
+@next:  inc mm_slot
+        bra @state
+@done:  rts
 .endproc
 
 ; Row A: value at state offset X "/" maximum (parameter Y) in the status columns.
