@@ -49,6 +49,7 @@ public static partial class DatabaseValidator
             (db.Actors.Count, DatabaseData.MaxActors, "actors"), (db.Skills.Count, DatabaseData.MaxSkills, "skills"),
             (db.Items.Count, DatabaseData.MaxItems, "items"), (db.States.Count, DatabaseData.MaxStates, "states"),
             (db.Enemies.Count, DatabaseData.MaxEnemies, "enemies"), (db.Troops.Count, DatabaseData.MaxTroops, "troops"),
+            (db.Animations.Count, DatabaseData.MaxAnimations, "animations"),
         })
         {
             if (count > max)
@@ -79,6 +80,10 @@ public static partial class DatabaseValidator
         for (var i = 0; i < db.Troops.Count; i++)
         {
             BattleValidator.CheckTroop(db, i + 1, db.Troops[i], imageSize, problems);
+        }
+        for (var i = 0; i < db.Animations.Count; i++)
+        {
+            BattleValidator.CheckAnimation(i + 1, db.Animations[i], imageSize, problems);
         }
 
         if (db.StartParty.Count > DatabaseData.MaxPartySize)
@@ -209,6 +214,10 @@ public static partial class DatabaseValidator
     {
         var where = Invariant($"Database, item {id} ({item.Name})");
         void Error(string message) => problems.Add(new DatabaseProblem($"{where}: {message}."));
+        if (item.Animation != 0 && db.Animation(item.Animation) is null)
+        {
+            Error(Invariant($"animation {item.Animation} does not exist"));
+        }
         void Warning(string message) => problems.Add(new DatabaseProblem($"{where}: {message}.", IsWarning: true));
 
         CheckName(item.Name, Error);

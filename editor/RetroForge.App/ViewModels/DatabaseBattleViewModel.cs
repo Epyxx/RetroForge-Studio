@@ -52,6 +52,7 @@ public sealed partial class DatabaseViewModel
         AddActionCommand = new RelayCommand(AddAction, () => CurrentEnemy is { } e && e.Actions.Count < Enemy.MaxActions);
         AddMemberCommand = new RelayCommand(AddMember, () => CurrentTroop is { } t && t.Members.Count < Troop.MaxMembers && Db.Enemies.Count > 0);
         ArrangeCommand = new RelayCommand(Arrange, () => CurrentTroop is { Members.Count: > 0 });
+        InitAnimationPage();
     }
 
     private void RefreshBattlePages()
@@ -61,6 +62,7 @@ public sealed partial class DatabaseViewModel
         EnemyList.Clamp();
         TroopList.Clamp();
         _pictures.Clear();
+        RefreshAnimationPage();
         List<Choice<string?>> battlers = [new Choice<string?>(null, "(none)"),
             .. BattlerPaths().Select(p => new Choice<string?>(p, p))];
         if (!battlers.SequenceEqual(_battlerChoices))
@@ -77,6 +79,7 @@ public sealed partial class DatabaseViewModel
         ShowEnemy();
         ShowTroop();
         ShowActorSkills();
+        ShowAnimation();
     }
 
     private void UpdateBattleLabels()
@@ -91,6 +94,7 @@ public sealed partial class DatabaseViewModel
         {
             list.Raise();
         }
+        UpdateAnimationLabels();
     }
 
     private void RaiseBattleCommands()
@@ -359,7 +363,7 @@ public sealed partial class DatabaseViewModel
             nameof(SkillTargetChoice), nameof(SkillUseChoice), nameof(SkillStats), nameof(SkillStatChoice), nameof(SkillMpCost),
             nameof(SkillPower), nameof(SkillAttackInfluence), nameof(SkillMindInfluence), nameof(SkillVariance), nameof(SkillHitRate),
             nameof(IsAmountSkill), nameof(IsSwitchSkill), nameof(HasSkillStates), nameof(SkillSwitches), nameof(SkillSwitchChoice),
-            nameof(SkillStateRows), nameof(HasStatesToChange));
+            nameof(SkillStateRows), nameof(HasStatesToChange), nameof(SkillAnimationChoice));
         SkillList.Raise();
     }
 

@@ -81,6 +81,12 @@
             <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding SkillSwitches}" SelectedItem="{Binding SkillSwitchChoice}" />
           </Grid>
         </StackPanel>
+
+        <TextBlock Classes="section" Text="Battle animation" />
+        <Grid ColumnDefinitions="130,*">
+          <TextBlock Classes="label" Text="Animation" />
+          <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding AnimationChoices}" SelectedItem="{Binding SkillAnimationChoice}" />
+        </Grid>
       </StackPanel>
     </ScrollViewer>
   </Grid>

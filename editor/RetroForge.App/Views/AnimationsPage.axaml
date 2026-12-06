@@ -1,0 +1,111 @@
+<!-- SPDX-FileCopyrightText: 2026 Epyx -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RetroForge.App.ViewModels"
+             x:Class="RetroForge.App.Views.AnimationsPage"
+             x:DataType="vm:DatabaseViewModel">
+  <Grid ColumnDefinitions="270,5,*">
+    <DockPanel Grid.Column="0" Margin="12,8,8,8">
+      <UniformGrid DockPanel.Dock="Bottom" Columns="5" Margin="0,6,0,0">
+        <Button Content="New" Command="{Binding AnimationList.AddCommand}" Classes="small" ToolTip.Tip="Add a new animation" />
+        <Button Content="Copy" Command="{Binding AnimationList.CopyCommand}" Classes="small" ToolTip.Tip="Insert a copy of the selected animation" />
+        <Button Content="Del" Command="{Binding AnimationList.RemoveCommand}" Classes="small" ToolTip.Tip="Remove the selected animation (skills and items lose it)" />
+        <Button Content="▲" Command="{Binding AnimationList.UpCommand}" Classes="small" ToolTip.Tip="Move up (ids are positions; references follow)" />
+        <Button Content="▼" Command="{Binding AnimationList.DownCommand}" Classes="small" ToolTip.Tip="Move down (ids are positions; references follow)" />
+      </UniformGrid>
+      <ListBox Classes="maps" ItemsSource="{Binding AnimationList.Labels}" SelectedIndex="{Binding AnimationList.Selected}" />
+    </DockPanel>
+    <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="#22FFFFFF" />
+    <ScrollViewer Grid.Column="2" Padding="12,0,16,12">
+      <StackPanel HorizontalAlignment="Left" IsVisible="{Binding HasAnimation}">
+        <TextBlock Classes="section" Text="Animation" />
+        <StackPanel Orientation="Horizontal" Spacing="24">
+          <Grid ColumnDefinitions="130,320" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="6" VerticalAlignment="Top">
+            <TextBlock Classes="label" Grid.Row="0" Text="Name" />
+            <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding AnimationName}" MaxLength="16" />
+            <TextBlock Classes="label" Grid.Row="1" Text="Sheet" />
+            <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding SheetChoices}" SelectedItem="{Binding SheetChoice}" />
+            <TextBlock Classes="hint" Grid.Row="2" Grid.Column="1" TextWrapping="Wrap" Text="{Binding SheetInfo}" />
+            <TextBlock Classes="label" Grid.Row="3" Text="Speed (frames)" />
+            <NumericUpDown Grid.Row="3" Grid.Column="1" Width="130" HorizontalAlignment="Left" Minimum="1" Maximum="30" Increment="1"
+                           FormatString="0" Value="{Binding AnimationSpeed}" />
+            <TextBlock Classes="label" Grid.Row="4" Text="Position" />
+            <ComboBox Grid.Row="4" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Positions}" SelectedItem="{Binding PositionChoice}" />
+          </Grid>
+          <StackPanel Spacing="6" VerticalAlignment="Top">
+            <Border Width="512" Height="288" Background="#16161C" CornerRadius="4">
+              <Image Source="{Binding Preview}" Width="512" Height="288" Stretch="Fill" RenderOptions.BitmapInterpolationMode="None" />
+            </Border>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Button Content="▶ Play" Command="{Binding PlayCommand}" ToolTip.Tip="Play the animation once at its speed" />
+              <TextBlock Classes="hint" VerticalAlignment="Center" Text="{Binding FrameInfo}" />
+            </StackPanel>
+          </StackPanel>
+        </StackPanel>
+
+        <TextBlock Classes="section" Text="Frames" />
+        <StackPanel Orientation="Horizontal" Spacing="16">
+          <DockPanel Width="220" Height="260">
+            <UniformGrid DockPanel.Dock="Bottom" Columns="3" Margin="0,6,0,0">
+              <Button Content="New" Command="{Binding AddFrameCommand}" Classes="small" ToolTip.Tip="An empty frame after the selected one" />
+              <Button Content="Copy" Command="{Binding CopyFrameCommand}" Classes="small" ToolTip.Tip="A copy of the selected frame after it" />
+              <Button Content="Del" Command="{Binding RemoveFrameCommand}" Classes="small" ToolTip.Tip="Remove the selected frame" />
+            </UniformGrid>
+            <ListBox Classes="maps" ItemsSource="{Binding FrameLabels}" SelectedIndex="{Binding SelectedFrame}" />
+          </DockPanel>
+          <StackPanel Spacing="6">
+            <TextBlock Classes="hint" TextWrapping="Wrap" MaxWidth="560"
+                       Text="Each cell of the sheet at an offset of its middle from the animation's middle (pixels); the first cell is in front." />
+            <ItemsControl ItemsSource="{Binding CellRows}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:AnimationCellRow">
+                  <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,6">
+                    <TextBlock Classes="label" Width="26" Text="{Binding Label}" />
+                    <TextBlock Classes="label" Text="cell" />
+                    <NumericUpDown Width="100" Minimum="0" Maximum="15" Increment="1" FormatString="0" Value="{Binding CellNumber}" />
+                    <TextBlock Classes="label" Text="x" />
+                    <NumericUpDown Width="110" Minimum="-112" Maximum="112" Increment="4" FormatString="0" Value="{Binding X}" />
+                    <TextBlock Classes="label" Text="y" />
+                    <NumericUpDown Width="110" Minimum="-112" Maximum="112" Increment="4" FormatString="0" Value="{Binding Y}" />
+                    <CheckBox Content="flip ↔" IsChecked="{Binding FlipX}" />
+                    <CheckBox Content="flip ↕" IsChecked="{Binding FlipY}" />
+                    <Button Content="✕" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove this cell" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Button Content="Add cell" Command="{Binding AddCellCommand}" HorizontalAlignment="Left" />
+          </StackPanel>
+        </StackPanel>
+
+        <TextBlock Classes="section" Text="Sound and flashes" />
+        <ItemsControl ItemsSource="{Binding TimingRows}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:AnimationTimingRow">
+              <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,6">
+                <TextBlock Classes="label" Text="frame" />
+                <NumericUpDown Width="100" Minimum="1" Maximum="{Binding MaxFrame}" Increment="1" FormatString="0" Value="{Binding Frame}" />
+                <ComboBox Width="150" ItemsSource="{Binding Sounds}" SelectedItem="{Binding SoundChoice}" />
+                <ComboBox Width="140" ItemsSource="{x:Static vm:AnimationTimingRow.Flashes}" SelectedItem="{Binding FlashChoice}" />
+                <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsScreen}">
+                  <TextBlock Classes="label" Text="R" />
+                  <NumericUpDown Width="90" Minimum="0" Maximum="31" Increment="1" FormatString="0" Value="{Binding Red}" />
+                  <TextBlock Classes="label" Text="G" />
+                  <NumericUpDown Width="90" Minimum="0" Maximum="31" Increment="1" FormatString="0" Value="{Binding Green}" />
+                  <TextBlock Classes="label" Text="B" />
+                  <NumericUpDown Width="90" Minimum="0" Maximum="31" Increment="1" FormatString="0" Value="{Binding Blue}" />
+                  <TextBlock Classes="label" Text="frames" />
+                  <NumericUpDown Width="100" Minimum="1" Maximum="60" Increment="1" FormatString="0" Value="{Binding Duration}" />
+                </StackPanel>
+                <Button Content="✕" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove this timing" />
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Button Content="Add timing" Command="{Binding AddTimingCommand}" HorizontalAlignment="Left"
+                ToolTip.Tip="A sound effect or a flash at the selected frame" />
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

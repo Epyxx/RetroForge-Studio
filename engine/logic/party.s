@@ -502,13 +502,9 @@ done:
         dec a
         asl a
         asl a
-        pha                             ; × 4
         asl a
         asl a
-        asl a                           ; × 32
-        sec
-        sbc 1, s                        ; × 28
-        plx
+        asl a                           ; × SKILL_SIZE (32)
         clc
         adc f:AssetBattleData + BD_SKILLS
         tax

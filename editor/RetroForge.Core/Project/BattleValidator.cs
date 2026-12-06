@@ -68,8 +68,93 @@ internal static class BattleValidator
         if (skill.Kind == SkillKind.Switch && skill.Switch is < 1 or > SystemData.MaxSwitches)
         {
             Error(Invariant($"a switch skill needs a switch (1-{SystemData.MaxSwitches})"));
+        }        if (skill.Animation != 0 && db.Animation(skill.Animation) is null)
+        {
+            Error(Invariant($"animation {skill.Animation} does not exist"));
         }
     }
+
+    /// <summary>
+    /// An animation: its sheet (a grid of 32 × 32 cells, at most 16), the speed, the frames (each
+    /// cell of the sheet, at most 8 crossing any line: the PPU shows 34 sprite tiles per line) and
+    /// the timings.
+    /// </summary>
+    /// <summary>How far a cell's middle may be from the animation's middle (the engine keeps offsets in signed bytes).</summary>
+    public const int MaxOffset = 112;
+
+    public static void CheckAnimation(int id, BattleAnimation animation, Func<string, (int Width, int Height)?>? imageSize,
+        List<DatabaseProblem> problems)
+    {
+        var where = Invariant($"Database, animation {id} ({animation.Name})");
+        void Error(string message) => problems.Add(new DatabaseProblem($"{where}: {message}."));
+
+        DatabaseValidator.CheckName(animation.Name, Error);
+        var cells = BattleAnimation.MaxCells;
+        if (animation.Sheet is not { Length: > 0 } sheet)
+        {
+            Error("it has no sheet of cells");
+        }
+        else if (imageSize?.Invoke(sheet) is { } size)
+        {
+            if (size.Width % BattleAnimation.CellSize != 0 || size.Height % BattleAnimation.CellSize != 0)
+            {
+                Error(Invariant($"the sheet {sheet} is {size.Width}×{size.Height} pixels; it must be a grid of {BattleAnimation.CellSize}×{BattleAnimation.CellSize} cells"));
+            }
+            cells = size.Width / BattleAnimation.CellSize * (size.Height / BattleAnimation.CellSize);
+            if (cells > BattleAnimation.MaxCells)
+            {
+                Error(Invariant($"the sheet {sheet} has {cells} cells; at most {BattleAnimation.MaxCells} fit into the sprite memory"));
+            }
+        }
+        if (animation.Speed is < 1 or > BattleAnimation.MaxSpeed)
+        {
+            Error(Invariant($"the speed {animation.Speed} is outside 1-{BattleAnimation.MaxSpeed} frames"));
+        }
+        if (animation.Frames.Count is < 1 or > BattleAnimation.MaxFrames)
+        {
+            Error(Invariant($"it has {animation.Frames.Count} frames; it needs 1-{BattleAnimation.MaxFrames}"));
+        }
+        for (var f = 0; f < animation.Frames.Count; f++)
+        {
+            var frame = animation.Frames[f];
+            if (frame.Cells.Count > BattleAnimation.MaxCellsPerFrame)
+            {
+                Error(Invariant($"frame {f + 1} shows {frame.Cells.Count} cells; at most {BattleAnimation.MaxCellsPerFrame}"));
+            }
+            foreach (var cell in frame.Cells.Where(c => c.Cell < 0 || c.Cell >= Math.Min(cells, BattleAnimation.MaxCells)))
+            {
+                Error(Invariant($"frame {f + 1} shows cell {cell.Cell}, which the sheet does not have"));
+            }
+            foreach (var cell in frame.Cells.Where(c => c.X is < -MaxOffset or > MaxOffset || c.Y is < -MaxOffset or > MaxOffset))
+            {
+                Error(Invariant($"frame {f + 1}: the cell at ({cell.X}, {cell.Y}) is farther than {MaxOffset} pixels from the middle"));
+            }
+            if (BattleAnimation.BusiestLine(frame) is var (line, count) && count > BattleAnimation.MaxCellsPerLine)
+            {
+                Error(Invariant($"frame {f + 1}: {count} cells cross the line {line} pixels from the middle; the PPU shows at most {BattleAnimation.MaxCellsPerLine} there (34 sprite tiles per line), the others would flicker or vanish"));
+            }
+        }
+        if (animation.Timings.Count > BattleAnimation.MaxTimings)
+        {
+            Error(Invariant($"it has {animation.Timings.Count} timings; at most {BattleAnimation.MaxTimings}"));
+        }
+        foreach (var timing in animation.Timings)
+        {
+            if (timing.Frame < 0 || timing.Frame >= animation.Frames.Count)
+            {
+                Error(Invariant($"a timing is at frame {timing.Frame + 1}, which does not exist"));
+            }
+            if (timing.Red is < 0 or > 31 || timing.Green is < 0 or > 31 || timing.Blue is < 0 or > 31)
+            {
+                Error(Invariant($"the flash color ({timing.Red}, {timing.Green}, {timing.Blue}) must be within 0-31 each"));
+            }
+            if (timing.Duration is < 1 or > AnimationTiming.MaxFlashFrames)
+            {
+                Error(Invariant($"a flash takes {timing.Duration} frames; it needs 1-{AnimationTiming.MaxFlashFrames}"));
+            }
+        }
+    }
+
 
     public static void CheckState(DatabaseData db, int id, State state, List<DatabaseProblem> problems)
     {

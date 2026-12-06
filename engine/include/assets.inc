@@ -12,7 +12,8 @@ RF_ASSETS_INC = 1
 .global AssetMapCount, AssetMapTable, AssetTilesetTable, AssetCharsetTable, AssetPlayerInfo, AssetStart, AssetText
 .global AssetVmCost, AssetDatabase, AssetLevelTables, AssetMenu, AssetSave, AssetTitle, AssetBattle
 .global AssetAudio, AssetAudioUploads, AssetSongs, AssetSongAddress, AssetSystemSounds
-.global AssetBattleData: far
+.global AssetBattleData: far, AssetAnimations
+; AssetAnimations (bank $80): per animation (id - 1) the far address of its cell blocks, 0 = not built
 
 ; AssetAudio: far address of the sound driver in IPL ROM data blocks (length, address, data).
 ; AssetAudioUploads (bank $80): word count, then per block:
@@ -77,6 +78,7 @@ ITEM_MP_PERCENT     = 11    ; byte
 ITEM_SWITCH         = 12    ; word
 ITEM_BONUSES        = 14    ; 4 signed words: attack, defense, mind, agility
 ITEM_EQUIPPABLE     = 22    ; dword: bit n = actor n + 1 can equip it
+ITEM_ANIM           = 26    ; byte: battle animation of a medicine or weapon, 0 = none
 ITEMKIND_MEDICINE   = 1
 ITEMKIND_SWITCH     = 3
 ITEMKIND_WEAPON     = 4     ; weapon .. accessory = 4 .. 8 (slot = kind - 4)
@@ -145,8 +147,10 @@ BD_LEARN            = 12    ; word: offset of a word table: per actor (id - 1) t
 BD_CRITICAL         = 14    ; word: offset of the actors' critical hit chances (a byte per actor)
 BD_ITEM_NAMES       = 16    ; word: offset of a word table: per item (id - 1) the offset of its name
 BD_MESSAGES         = 18    ; word: offset of a word table: per message (MSG_*) the offset of its text
+BD_ANIMS            = 20    ; word: offset of a word table: per animation (id - 1) the offset of its record, 0 = not built
+BD_ANIM_COUNT       = 22    ; word
 ; skill record
-SKILL_SIZE          = 28
+SKILL_SIZE          = 32
 SK_KIND             = 0     ; byte: SKILL_DAMAGE, SKILL_RECOVERY, SKILL_STATES, SKILL_SWITCH
 SK_TARGET           = 1     ; byte: TARGET_*
 SK_USE              = 2     ; byte: 0 battle, 1 menu, 2 both
@@ -163,6 +167,7 @@ SK_REMOVE           = 18    ; dword: states removed
 SK_NAME             = 22    ; word: offset of the name
 SK_STRIP            = 24    ; word: menu strip of the name
 SK_DESC             = 26    ; word: menu strip of the description, NO_STRIP
+SK_ANIM             = 28    ; byte: battle animation, 0 = none
 SKILL_DAMAGE        = 0
 SKILL_RECOVERY      = 1
 SKILL_STATES        = 2
@@ -215,6 +220,24 @@ COND_ALWAYS         = 0
 COND_TURNS          = 1
 COND_HP             = 2
 COND_SWITCH         = 3
+; animation record (AnimationCompiler.cs)
+ANR_FRAMES          = 0     ; byte
+ANR_SPEED           = 1     ; byte: video frames per animation frame
+ANR_TIMINGS         = 2     ; byte
+ANR_BLOCKS          = 3     ; byte: blocks of 4 cells (2 KB each) for OBJ tiles 128 + 64 × block
+ANR_POSITION        = 4     ; byte: 0 on the target, 1 the enemies' middle
+ANR_PALETTE         = 5     ; 32 bytes: OBJ palette 1
+ANR_DATA            = 37    ; per frame: count, per cell: tile low byte, OAM attributes, x, y (signed, top left from the middle);
+                            ; then per timing ANT_SIZE bytes:
+ANT_FRAME           = 0
+ANT_SOUND           = 1     ; $FF = none
+ANT_FLASH           = 2     ; 0 none, 1 the target blinks, 2 the screen
+ANT_RED             = 3     ; 0-31
+ANT_GREEN           = 4
+ANT_BLUE            = 5
+ANT_DURATION        = 6     ; frames
+ANT_SIZE            = 7
+ANIM_FIRST_TILE     = 128   ; the cells use OBJ tiles 128-383 (the map's event frames)
 ; message codes and messages
 MSGCODE_USER        = 1     ; the acting battler's name
 MSGCODE_TARGET      = 2     ; the target's name

@@ -38,7 +38,7 @@ public enum BattleMessage
 
 /// <summary>
 /// The data the engine's battles run on, as one blob (AssetBattleData, layout in assets.inc BD_*,
-/// SK_*, STS_*, EN_*): skills, states (priority and map effect too), enemies with their actions, the skills each actor learns
+/// SK_*, STS_*, EN_*, ANR_*): skills, states (priority and map effect too), enemies, the animations' frames with their actions, the skills each actor learns
 /// and its critical hit chance, item names and the battle messages. Texts are $00-terminated
 /// Latin-1; a message holds codes for what the engine fills in at run time (<see cref="User"/> …
 /// <see cref="ItemName"/>); the terms that never change (MP, EXP, currency, level) are put in
@@ -46,8 +46,8 @@ public enum BattleMessage
 /// </summary>
 public static class BattleData
 {
-    public const int HeaderSize = 20;
-    public const int SkillSize = 28;
+    public const int HeaderSize = 24;
+    public const int SkillSize = 32;
     public const int StateSize = 32;
     public const int EnemyHeaderSize = 24;
     public const int ActionSize = 8;
@@ -58,7 +58,7 @@ public static class BattleData
     /// <summary>Message codes: the acting battler's name, the target's name, the number, the skill's and the item's name.</summary>
     public const byte User = 1, Target = 2, Value = 3, SkillName = 4, ItemName = 5;
 
-    public static byte[] Compile(DatabaseData db, CompiledMenu menu)
+    public static byte[] Compile(DatabaseData db, CompiledMenu menu, IReadOnlyList<CompiledAnimation>? animations = null)
     {
         var data = new List<byte>(new byte[HeaderSize]);
         var texts = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -102,6 +102,7 @@ public static class BattleData
             Text(data, skill.Name);
             Word(data, i < menu.SkillNameStrips.Count ? menu.SkillNameStrips[i] : CompiledMenu.NoStrip);
             Word(data, i < menu.SkillDescriptionStrips.Count ? menu.SkillDescriptionStrips[i] : CompiledMenu.NoStrip);
+            data.AddRange([(byte)(db.Animation(skill.Animation) is null ? 0 : skill.Animation), 0, 0, 0]);
         }
 
         var states = Math.Min(db.States.Count, MaxStates);
@@ -178,6 +179,17 @@ public static class BattleData
         foreach (var text in Messages(db.Terms))
         {
             Text(data, text);
+        }
+
+        Header(20, data.Count);                                        // animations: record offsets (0 = not built), then the records
+        Header(22, db.Animations.Count);
+        table = data.Count;
+        data.AddRange(new byte[db.Animations.Count * 2]);
+        foreach (var animation in animations ?? [])
+        {
+            data[table + (animation.Id - 1) * 2] = (byte)data.Count;
+            data[table + (animation.Id - 1) * 2 + 1] = (byte)(data.Count >> 8);
+            data.AddRange(animation.Record);
         }
 
         foreach (var (at, text) in fixups)                             // the texts, each once

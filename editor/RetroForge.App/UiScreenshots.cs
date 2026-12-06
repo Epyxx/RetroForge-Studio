@@ -160,14 +160,19 @@ internal static class UiScreenshots
             await Task.Delay(500);
             Save(main, folder, "database_enemy");
             database.SelectedPage = 5;
+            database.AnimationList.Selected = 0;
+            database.SelectedFrame = 2;
+            await Task.Delay(500);
+            Save(main, folder, "database_animation");
+            database.SelectedPage = 6;
             database.TroopList.Selected = 0;
             await Task.Delay(500);
             Save(main, folder, "database_troop");
             main.Height = height;
-            database.SelectedPage = 6;
+            database.SelectedPage = 7;
             await Task.Delay(400);
             Save(main, folder, "database_new_game");
-            database.SelectedPage = 7;
+            database.SelectedPage = 8;
             await Task.Delay(400);
             Save(main, folder, "database_terms");
         }
@@ -252,11 +257,48 @@ internal static class UiScreenshots
                 new EnemyAction { Kind = EnemyActionKind.Defend, Condition = EnemyActionCondition.HpBelow, ConditionA = 30, Rating = 3 },
             ],
         });
+        const string sheet = "assets/battlers/sample_sparks.png";
+        Png.Save(SampleSheet(), folder.Resolve(sheet));
+        var slash = DatabaseEditing.AddAnimation(folder, new BattleAnimation
+        {
+            Name = "Sparks", Sheet = sheet, Speed = 3,
+            Frames =
+            [
+                new AnimationFrame { Cells = [new AnimationCell { Cell = 0 }] },
+                new AnimationFrame { Cells = [new AnimationCell { Cell = 1, X = -12, Y = -8 }, new AnimationCell { Cell = 1, X = 12, Y = 8, FlipX = true }] },
+                new AnimationFrame { Cells = [new AnimationCell { Cell = 2, X = -20 }, new AnimationCell { Cell = 2, X = 20, FlipX = true }, new AnimationCell { Cell = 3, Y = -24 }] },
+                new AnimationFrame { Cells = [new AnimationCell { Cell = 3 }] },
+            ],
+            Timings = [new AnimationTiming { Frame = 1, Sound = folder.SoundEffects.Keys.FirstOrDefault() }, new AnimationTiming { Frame = 2, Flash = AnimationFlash.Screen, Red = 31, Green = 24, Blue = 8, Duration = 10 }],
+        });
+        db.Skills[fire - 1].Animation = slash;
         DatabaseEditing.AddTroop(folder, new Troop
         {
             Name = "Three slimes",
             Members = [new TroopMember { Enemy = slime, X = 6, Y = 12 }, new TroopMember { Enemy = slime, X = 14, Y = 13 }, new TroopMember { Enemy = slime, X = 22, Y = 12 }],
         });
+    }
+
+    /// <summary>Four 32 × 32 cells of growing sparks (yellow, orange, white).</summary>
+    private static RgbaImage SampleSheet()
+    {
+        const int size = 32;
+        var pixels = new uint[4 * size * size];
+        for (var cell = 0; cell < 4; cell++)
+        {
+            var radius = 5 + cell * 4;
+            for (var y = 0; y < size; y++)
+            {
+                for (var x = 0; x < size; x++)
+                {
+                    var (dx, dy) = (x - 15.5, y - 15.5);
+                    var d = Math.Sqrt(dx * dx + dy * dy);
+                    var ray = Math.Abs(dx) < 1.5 || Math.Abs(dy) < 1.5 || Math.Abs(Math.Abs(dx) - Math.Abs(dy)) < 1.5;
+                    pixels[y * 4 * size + cell * size + x] = d < radius * 0.5 ? 0xFFFFFFF0u : d < radius ? 0xFFFFD040u : ray && d < radius + 6 ? 0xFFF08020u : 0u;
+                }
+            }
+        }
+        return new RgbaImage(4 * size, size, pixels);
     }
 
     /// <summary>A 32×24 green blob with eyes.</summary>

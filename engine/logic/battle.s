@@ -41,14 +41,14 @@
 .import mn_x, mn_y, mn_w, mn_h, mn_pal, mn_value, mn_attr
 .import Main_FadeOut, Main_FadeIn, Main_RestoreMapScreen
 .import Sound_Update, Sound_PlaySong, snd_song
-.import Text_Canvas, Chars_Draw, Party_ActorOffset, Party_Parameter
+.import Text_Canvas, Chars_Draw, Chars_Invalidate, Chars_LoadPalettes, Party_ActorOffset, Party_Parameter
 .import unpack_buf: far, oam_buffer
 
 .export Battle_Open, Battle_Close, Battle_Frame, Battle_Status, Battle_Messages, Battle_Line
-.export Battle_Cursor, Battle_Number, Battle_Flash, Battle_Erase
+.export Battle_Cursor, Battle_Number, Battle_Flash, Battle_Erase, Battle_Center
 .export Battle_Test: far
 .export req_battle, bt_script_buf, bt_paused, bt_map, bt_rec, bt_foes
-.import Battle_Fight, GameOver_Run
+.import Battle_Fight, GameOver_Run, Battle_Animate, fa_hold: far
 
 VRAM_BG_CHR     = $0000
 VRAM_ENEMY_CHR  = $4000
@@ -96,6 +96,8 @@ NUM_RISE        = 4
 FLASH_FRAMES    = 16
 ERASE_STEPS     = 16
 ACTOR_NUM_Y     = 128                   ; actors' numbers stand above the status window
+ACTOR_ANIM_Y    = 112                   ; and their animations
+OBJSEL_BATTLE   = 1 << 5 | $6000 >> 13  ; OBJ sizes 8 × 8 / 32 × 32, name base $6000
 SOUND_LINES     = 120                   ; Battle_Frame: lines a sound command may take (driver answer)
 FRAME_LINES     = 60                    ;   lines for the animations, OAM and the canvas and enemy rows
 
@@ -113,6 +115,7 @@ OP_WAIT         = $09
 OP_PAUSE        = $0A
 OP_CLOSE        = $0B
 OP_FIGHT        = $0C                   ; the battle itself (fight.s); a defeat ends in game over
+OP_ANIM         = $0D                   ; animation8, battler8 ($FF = the enemies' middle), hold8 (frame + 1 to pause at, 0 = none)
 
 .segment "BSS7E" : far
 req_battle:     .res 2                  ; test hook: troop id, 0 = none
@@ -220,6 +223,8 @@ Bits:           .repeat 16, i
         CALL80 Main_RestoreMapScreen
         lda f:bt_song
         CALL80 Sound_PlaySong
+        CALL80 Chars_Invalidate         ; animations used the event frames' OBJ tiles
+        CALL80 Chars_LoadPalettes       ; and OBJ palette 1
         CALL80 Chars_Draw
         CALL80 Main_FadeIn
         stz core_lag_frames
@@ -240,6 +245,12 @@ Bits:           .repeat 16, i
         lda #(VRAM_BG_CHR >> 12) | (VRAM_ENEMY_CHR >> 12) << 4
         sta BG12NBA
         stz MOSAIC
+        lda #OBJSEL_BATTLE              ; large sprites 32 × 32 (animation cells)
+        sta OBJSEL
+        stz CGWSEL                      ; color math off (screen flashes use it)
+        stz CGADSUB
+        lda #$E0
+        sta COLDATA
         lda #$17                        ; BG1, BG2, BG3, OBJ
         sta shadow_tm
         A16
@@ -793,6 +804,53 @@ ZeroByte:       .byte 0
         sta f:bt_num_x, x
         lda #1
         sta f:bt_num_t, x
+        rts
+.endproc
+
+; The middle of battler A in pixels: X = x, Y = y (an enemy's cells; a member
+; above the status window, like its numbers).
+.proc Battle_Center
+        .a16
+        .i16
+        cmp #FIRST_ENEMY
+        bcs @enemy
+        asl a                           ; 48 + 64 × slot
+        asl a
+        asl a
+        asl a
+        asl a
+        asl a
+        clc
+        adc #48
+        tax
+        ldy #ACTOR_ANIM_Y
+        rts
+@enemy:
+        sec
+        sbc #FIRST_ENEMY
+        jsr FoeRect
+        lda f:bt_fw                     ; x = fx × 8 + fw × 4
+        asl a
+        asl a
+        sta f:bt_tmp
+        lda f:bt_fx
+        asl a
+        asl a
+        asl a
+        clc
+        adc f:bt_tmp
+        tax
+        lda f:bt_fh                     ; y = fy × 8 + fh × 4
+        asl a
+        asl a
+        sta f:bt_tmp
+        lda f:bt_fy
+        asl a
+        asl a
+        asl a
+        clc
+        adc f:bt_tmp
+        tay
         rts
 .endproc
 
@@ -1394,7 +1452,7 @@ ZeroByte:       .byte 0
 .endproc
 
 Ops:    .addr TestEnd, TestOpen, TestStatus, TestMessages, TestLine, TestCursor, TestNumber
-        .addr TestFlash, TestErase, TestWait, TestPause, TestClose, TestFight
+        .addr TestFlash, TestErase, TestWait, TestPause, TestClose, TestFight, TestAnim
 
 ; A = next script byte.
 .proc ScriptByte
@@ -1523,4 +1581,19 @@ Ops:    .addr TestEnd, TestOpen, TestStatus, TestMessages, TestLine, TestCursor,
         bne :+
         CALL80 GameOver_Run             ; (does not return)
 :       jmp TestNext
+.endproc
+
+.proc TestAnim
+        jsr ScriptByte                  ; animation, battler, hold
+        pha
+        jsr ScriptByte
+        pha
+        jsr ScriptByte
+        sta f:fa_hold
+        ply                             ; battler
+        pla                             ; animation
+        jsr Battle_Animate
+        lda #0
+        sta f:fa_hold
+        jmp TestNext
 .endproc

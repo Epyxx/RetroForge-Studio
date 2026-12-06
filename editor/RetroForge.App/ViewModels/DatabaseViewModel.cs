@@ -457,6 +457,7 @@ public sealed partial class DatabaseViewModel : ViewModelBase, IDisposable
         {
             nameof(SelectedItem), nameof(HasItem), nameof(ItemName), nameof(Description), nameof(DescriptionInfo), nameof(KindChoice),
             nameof(IsMedicine), nameof(IsSwitchItem), nameof(IsUsable), nameof(IsEquipment), nameof(HasPrice), nameof(Price), nameof(PriceInfo),
+            nameof(ItemAnimationChoice), nameof(HasItemAnimation),
             nameof(Hp), nameof(HpPercent), nameof(Mp), nameof(MpPercent), nameof(TargetChoice), nameof(Reusable), nameof(Switches),
             nameof(SwitchChoice), nameof(Attack), nameof(Defense), nameof(Mind), nameof(Agility), nameof(AttackLabel),
             nameof(DefenseLabel), nameof(MindLabel), nameof(AgilityLabel), nameof(Equippable),

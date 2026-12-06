@@ -105,6 +105,10 @@ public sealed class Skill
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int Switch { get; set; }
 
+    /// <summary>Battle animation shown on the targets (0 = none).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Animation { get; set; }
+
     /// <summary>Clears the fields that do not belong to <see cref="Kind"/> (after a change of kind).</summary>
     public void Normalize()
     {

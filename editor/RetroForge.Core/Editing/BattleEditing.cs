@@ -145,6 +145,39 @@ public static partial class DatabaseEditing
         }
     }
 
+    // --- animations --------------------------------------------------------------------------
+
+    public static int AddAnimation(ProjectFolder folder, BattleAnimation? animation = null)
+    {
+        var db = folder.Database;
+        db.Animations.Add(animation ?? new BattleAnimation { Name = $"Animation {db.Animations.Count + 1}" });
+        return db.Animations.Count;
+    }
+
+    public static int CopyAnimation(ProjectFolder folder, int id)
+    {
+        var copy = ProjectJson.Clone(folder.Database.Animation(id) ?? throw new ArgumentOutOfRangeException(nameof(id)));
+        copy.Name = CopyName(copy.Name);
+        return Insert(folder.Database.Animations, id, copy, map => RemapAnimations(folder, map));
+    }
+
+    public static void RemoveAnimation(ProjectFolder folder, int id) => Remove(folder.Database.Animations, id, map => RemapAnimations(folder, map));
+
+    public static void MoveAnimation(ProjectFolder folder, int from, int to) => Move(folder.Database.Animations, from, to, map => RemapAnimations(folder, map));
+
+    /// <summary>Skills, medicine and weapons follow a new numbering; a removed animation becomes none.</summary>
+    private static void RemapAnimations(ProjectFolder folder, Func<int, int> map)
+    {
+        foreach (var skill in folder.Database.Skills.Where(s => s.Animation != 0))
+        {
+            skill.Animation = map(skill.Animation);
+        }
+        foreach (var item in folder.Database.Items.Where(i => i.Animation != 0))
+        {
+            item.Animation = map(item.Animation);
+        }
+    }
+
     // --- troops ------------------------------------------------------------------------------
 
     public static int AddTroop(ProjectFolder folder, Troop? troop = null)

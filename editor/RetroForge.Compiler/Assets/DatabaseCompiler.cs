@@ -34,6 +34,7 @@ public static class DatabaseLayout
     public const int ItemSwitch = 12;           // word
     public const int ItemBonuses = 14;          // 4 signed words: attack, defense, mind, agility
     public const int ItemEquippable = 22;       // dword: bit n = actor n + 1 can equip it
+    public const int ItemAnimation = 26;        // byte: battle animation of a medicine or weapon, 0 = none
 
     public const byte FlagAll = 1;
     public const byte FlagReusable = 2;
@@ -48,6 +49,9 @@ public sealed class CompiledDatabase
     public required IReadOnlyList<byte[]> Levels { get; init; }
     public required IReadOnlyList<int> StartParty { get; init; }
     public required int StartGold { get; init; }
+
+    /// <summary>Battle animations in the database (AssetAnimations has an entry for each).</summary>
+    public int AnimationCount { get; init; }
 
     public int ActorCount => Actors.Length / DatabaseLayout.ActorSize;
 
@@ -147,6 +151,7 @@ public static class DatabaseCompiler
             }
             Put16(items, record + DatabaseLayout.ItemEquippable, (int)(mask & 0xFFFF));
             Put16(items, record + DatabaseLayout.ItemEquippable + 2, (int)(mask >> 16));
+            items[record + DatabaseLayout.ItemAnimation] = (byte)(db.Animation(item.Animation) is null ? 0 : item.Animation);
         }
 
         if (errors.Count > errorCount)
@@ -160,6 +165,7 @@ public static class DatabaseCompiler
             Levels = levels,
             StartParty = [.. db.StartParty],
             StartGold = db.StartGold,
+            AnimationCount = db.Animations.Count,
         };
     }
 

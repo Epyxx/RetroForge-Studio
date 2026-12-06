@@ -31,7 +31,7 @@
 .include "assets.inc"
 
 .export Chars_Load, Chars_Update, Chars_Draw, Chars_PageChanged, Chars_SetRoute
-.export Chars_RouteActive, Chars_AnyRoute, Chars_FacePlayer, Chars_LoadPalettes, Chars_SpeedQuarters
+.export Chars_RouteActive, Chars_AnyRoute, Chars_FacePlayer, Chars_LoadPalettes, Chars_SpeedQuarters, Chars_Invalidate
 .export ch_rspeed
 .exportzp ch_player_route, ch_route_bank
 .export ch_px, ch_py, ch_facing, ch_frame, ch_slot, ch_shown, ch_charset
@@ -1185,6 +1185,20 @@ Bit32:          .word 1, 2, 4, 8, $10, $20, $40, $80, $100, $200, $400, $800, $1
         sta oam_buffer + OAM_HIGH, x
         A16
         inc ch_obj
+        rts
+.endproc
+
+; Forget the frames the slots hold (a battle used OBJ tiles 128-383): the next
+; Chars_Draw uploads every event's frame again. AXY16.
+.proc Chars_Invalidate
+        .a16
+        .i16
+        lda #$FFFF
+        ldx #ENTRIES * 2 - 2
+:       sta f:ch_shown, x
+        dex
+        dex
+        bpl :-
         rts
 .endproc
 

@@ -19,6 +19,7 @@ public sealed class DatabaseData
     public const int MaxStates = 32;
     public const int MaxEnemies = 255;
     public const int MaxTroops = 255;
+    public const int MaxAnimations = 255;
     public const int MaxPartySize = 4;
     public const int MaxGold = 999_999;
 
@@ -33,6 +34,8 @@ public sealed class DatabaseData
     public List<Enemy> Enemies { get; set; } = [];
 
     public List<Troop> Troops { get; set; } = [];
+
+    public List<BattleAnimation> Animations { get; set; } = [];
 
     /// <summary>Actor ids of the party at the start of a new game (at most four).</summary>
     public List<int> StartParty { get; set; } = [];
@@ -55,6 +58,8 @@ public sealed class DatabaseData
     public Enemy? Enemy(int id) => id >= 1 && id <= Enemies.Count ? Enemies[id - 1] : null;
 
     public Troop? Troop(int id) => id >= 1 && id <= Troops.Count ? Troops[id - 1] : null;
+
+    public BattleAnimation? Animation(int id) => id >= 1 && id <= Animations.Count ? Animations[id - 1] : null;
 }
 
 public enum Parameter
@@ -329,6 +334,10 @@ public sealed class Item
     /// <summary>Actor ids that can equip the item; null for items that are not equipment.</summary>
     public List<int>? EquippableBy { get; set; }
 
+    /// <summary>Battle animation of a medicine's use or a weapon's attack (0 = none).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Animation { get; set; }
+
     /// <summary>The equipment slot of the item, or null.</summary>
     [JsonIgnore]
     public EquipSlot? Slot => SlotOf(Kind);
@@ -386,6 +395,10 @@ public sealed class Item
         if (Kind != ItemKind.Switch)
         {
             Switch = 0;
+        }
+        if (Kind is not (ItemKind.Medicine or ItemKind.Weapon))
+        {
+            Animation = 0;
         }
         if (IsEquipment)
         {

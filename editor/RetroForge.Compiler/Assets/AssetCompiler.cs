@@ -70,6 +70,9 @@ public sealed class CompiledAssets
     /// <summary>The battle screen's graphics and music.</summary>
     public Battle.CompiledBattle? Battle { get; init; }
 
+    /// <summary>The battle animations that were built (by id).</summary>
+    public IReadOnlyList<Battle.CompiledAnimation> Animations { get; init; } = [];
+
     public IReadOnlyList<AssetBlob> Blobs { get; init; } = [];
 
     /// <summary>Sound effect numbers for cursor, confirm and cancel (<see cref="AssetCompiler.NoSound"/> = silent).</summary>
@@ -322,10 +325,16 @@ public static class AssetCompiler
             Packed(Invariant($"troop{troop.Id}_map"), troop.MapBytes());
             blobs.Add(new AssetBlob(Invariant($"troop{troop.Id}_palettes"), troop.PaletteBytes()));
         }
-        blobs.Add(new AssetBlob("battle_data", Battle.BattleData.Compile(folder.Database, menu)));
+        var animations = Battle.AnimationCompiler.Compile(folder, errors);
+        foreach (var animation in animations)
+        {
+            blobs.Add(new AssetBlob(Invariant($"anim{animation.Id}_cells"), animation.Blocks));
+        }
+        blobs.Add(new AssetBlob("battle_data", Battle.BattleData.Compile(folder.Database, menu, animations)));
 
         return new CompiledAssets
         {
+            Animations = animations,
             Maps = maps,
             Tilesets = [.. tilesets.Values],
             Player = player,
@@ -545,7 +554,7 @@ public static class AssetCompiler
         Line(".export AssetMapCount, AssetMapTable, AssetTilesetTable, AssetCharsetTable, AssetPlayerInfo, AssetStart, AssetText");
         Line(".export AssetVmCost, AssetAudio, AssetAudioUploads, AssetSongs, AssetSongAddress, AssetSystemSounds");
         Line(".export AssetDatabase, AssetLevelTables, AssetMenu, AssetSave, AssetTitle, AssetBattle");
-        Line(".export AssetBattleData: far");
+        Line(".export AssetBattleData: far, AssetAnimations");
         Line(".import game_gold: far, game_party: far, game_party_size: far, game_flags: far, game_time: far, game_steps: far");
         Line(".import game_items: far, game_actors: far, game_switches: far, game_vars: far, game_self: far");
         foreach (var group in placements.GroupBy(p => p.Bank).OrderBy(g => g.Key))
@@ -746,7 +755,12 @@ public static class AssetCompiler
             Line("        .faraddr 0, 0");
         }
         Line(Invariant($"        .word {titleAssets.Song}, {menuAssets.TitleRow}"));
-        WriteBattle(assets.Battle, Line, Size);        Line("AssetVmCost:                    ; VmCosts.EngineTable (units of 16 master clocks)");
+        WriteBattle(assets.Battle, Line, Size);
+        Line("AssetAnimations:                ; far address of each animation's cell blocks (0 = not built)");
+        var built = assets.Animations.ToDictionary(a => a.Id);
+        var animationCount = assets.Database.AnimationCount;
+        Line(animationCount == 0 ? "        ; (none)" : "        .faraddr " + string.Join(", ",
+            Enumerable.Range(1, animationCount).Select(id => built.ContainsKey(id) ? Invariant($"Blob_anim{id}_cells") : "0")));        Line("AssetVmCost:                    ; VmCosts.EngineTable (units of 16 master clocks)");
         var costs = VmCosts.EngineTable();
         Line("        .word " + string.Join(", ", Enumerable.Range(0, costs.Length / 2)
             .Select(i => (costs[i * 2] | costs[i * 2 + 1] << 8).ToString(CultureInfo.InvariantCulture))));

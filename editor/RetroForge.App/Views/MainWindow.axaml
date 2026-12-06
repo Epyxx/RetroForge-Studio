@@ -791,6 +791,12 @@
                       <CheckBox Margin="130,8,0,0" Content="Reusable (not used up)" IsChecked="{Binding Database.Reusable}"
                                 IsVisible="{Binding Database.IsUsable, FallbackValue=False}" />
 
+                      <Grid ColumnDefinitions="130,*" Margin="0,8,0,0" IsVisible="{Binding Database.HasItemAnimation, FallbackValue=False}">
+                        <TextBlock Classes="label" Text="Battle animation" />
+                        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch"
+                                  ItemsSource="{Binding Database.AnimationChoices}" SelectedItem="{Binding Database.ItemAnimationChoice}" />
+                      </Grid>
+
                       <StackPanel IsVisible="{Binding Database.IsEquipment, FallbackValue=False}">
                         <TextBlock Classes="section" Text="Bonuses" />
                         <Grid ColumnDefinitions="130,130,16,100,130" RowDefinitions="Auto,Auto" RowSpacing="6">
@@ -828,6 +834,10 @@
 
               <TabItem Header="Enemies">
                 <views:EnemiesPage DataContext="{Binding Database}" />
+              </TabItem>
+
+              <TabItem Header="Animations">
+                <views:AnimationsPage DataContext="{Binding Database}" />
               </TabItem>
 
               <TabItem Header="Troops">

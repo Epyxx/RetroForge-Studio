@@ -43,20 +43,21 @@
 .include "party.inc"
 
 .import Battle_Open, Battle_Close, Battle_Frame, Battle_Status, Battle_Messages, Battle_Line
-.import Battle_Cursor, Battle_Number, Battle_Flash, Battle_Erase
+.import Battle_Cursor, Battle_Number, Battle_Flash, Battle_Erase, Battle_Center, bt_paused: far
 .import bt_foes: far, bt_rec: far
 .import Menu_Window, Menu_Clear, Menu_Strip, Menu_Number, Menu_Char, Menu_MarkRow
 .import Menu_ListDraw, Menu_ListInput, Menu_PlaySound, Menu_Yield
 .import mn_x, mn_y, mn_w, mn_h, mn_value
 .import ls_x, ls_y, ls_w, ls_rows, ls_count, ls_top, ls_cursor, ls_draw, ls_step, ls_pal
 .import Buzzer, Confirm, GameOver_Run
-.import Random, Events_SwitchOn, game_switches: far
+.import Random, Events_SwitchOn, game_switches: far, Sound_PlaySfx, oam_buffer
 .import Party_ActorOffset, Party_Parameter, Party_ChangeExp, Party_Gold, Party_Items, Party_ItemRecord, Party_Learn
 .importzp pt_rec
 .import unpack_buf: far
 
 .export Battle_Fight, Battle_Run: far, Battle_Snapshot, Battle_Finished, Battle_Said
 .export fb_input, fb_text, fb_hp, fb_mp, fb_states, fb_outcome, fb_party, fb_enemies
+.export Battle_Animate, fa_hold
 
 NB              = 12                    ; battlers
 FIRST_ENEMY     = 4
@@ -198,6 +199,7 @@ fi_hp:          .res 2                  ; the item being used
 fi_mp:          .res 2
 fi_hpp:         .res 2
 fi_mpp:         .res 2
+fi_anim:        .res 2
 fa_t:           .res 2                  ; Attack, Damage, Restore
 fa_crit:        .res 2
 fa_dmg:         .res 2
@@ -211,6 +213,20 @@ fn_v:           .res 4                  ; numbers as text
 fn_p:           .res 2
 fn_d:           .res 2
 fn_any:         .res 2
+fa_rec:         .res 2                  ; the animation's record (offset in AssetBattleData)
+fa_x:           .res 2                  ; its middle on the screen
+fa_y:           .res 2
+fa_frame:       .res 2
+fa_ptr:         .res 2                  ; the next frame's data
+fa_timings:     .res 2                  ; offset of its timings
+fa_count:       .res 2
+fa_i:           .res 2
+fa_wait:        .res 2
+fa_flash_t:     .res 2                  ; screen flash: frames left, of fa_flash_n
+fa_flash_n:     .res 2
+fa_rgb:         .res 6
+fa_hold:        .res 2                  ; test hook: frame + 1 at which the animation pauses
+fa_src:         .res 4
 fm_a:           .res 4                  ; arithmetic
 fm_b:           .res 2
 fm_r:           .res 2
@@ -1607,6 +1623,541 @@ Bits:           .repeat 16, i
                 .endrep
 Zero:           .byte 0
 
+; --- animations ------------------------------------------------------------------
+
+ANIM_OAM        = 65                    ; OAM entries 65-80 (after the cursor and the numbers)
+ANIM_CELLS      = 16
+ANIM_BLOCK      = 2048                  ; bytes of 4 cells (4 rows of the OBJ name table)
+VRAM_ANIM       = $6000 + ANIM_FIRST_TILE * 16
+SCREEN_X        = 128                   ; the enemies' middle
+ENEMIES_Y       = 72
+ACTORS_Y        = 112                   ; the members' middle (above the status window)
+CGRAM_ANIM      = 144                   ; OBJ palette 1
+FLASH_TARGET    = 1
+FLASH_SCREEN    = 2
+OAM_HIGH        = 512
+
+; Animation A (0 = none) on battler Y (NONE = the enemies' middle); test hook.
+.proc Battle_Animate
+        .a16
+        .i16
+        pha
+        lda #0
+        sta f:fs_n
+        tya
+        cmp #NONE
+        beq :+
+        jsr AddTarget
+:       pla
+        ; fall through
+.endproc
+
+; Animation A (0 = none) on the targets fs_list (fs_n of them): on the only one,
+; else in the middle of their side (the enemies' middle for screen animations).
+; The cells go to OBJ tiles 128+ (a 2 KB block per frame), the palette to OBJ
+; palette 1; then every frame stays ANR_SPEED frames with its sound effects and
+; flashes.
+.proc PlayOn
+        .a16
+        .i16
+        cmp #0
+        bne :+
+        rts
+:       dec a
+        pha
+        asl a
+        clc
+        adc f:AssetBattleData + BD_ANIMS
+        tax
+        lda f:AssetBattleData, x
+        bne :+
+        pla                             ; not built
+        rts
+:       sta f:fa_rec
+        jsr Place
+        pla                             ; the cells' far address
+        sta f:fa_i
+        asl a
+        clc
+        adc f:fa_i
+        tax
+        lda AssetAnimations, x
+        sta f:fa_src
+        lda AssetAnimations + 2, x
+        and #$00FF
+        sta f:fa_src + 2
+        lda #0
+        sta f:fa_i
+@block:
+        lda f:fa_rec
+        tax
+        lda f:AssetBattleData + ANR_BLOCKS, x
+        and #$00FF
+        cmp f:fa_i
+        beq @palette
+        bcc @palette
+@queue:
+        A8
+        lda f:fa_src + 2
+        sta core_arg_bank
+        A16
+        lda f:fa_i                      ; source + block × 2 KB, VRAM + block × $400 words
+        xba
+        asl a
+        asl a
+        asl a
+        pha
+        clc
+        adc f:fa_src
+        tax
+        pla
+        lsr a
+        clc
+        adc #VRAM_ANIM
+        tay
+        lda #ANIM_BLOCK
+        jsl Core_QueueVram
+        bcc :+
+        jsr Battle_Frame                ; the queue is full: again next frame
+        bra @queue
+:       jsr Battle_Frame
+        INCL fa_i
+        bra @block
+@palette:
+        A8
+        lda #^AssetBattleData
+        sta core_arg_bank
+        A16
+        lda f:fa_rec
+        clc
+        adc #.loword(AssetBattleData) + ANR_PALETTE
+        tax
+        ldy #CGRAM_ANIM
+        lda #32
+        jsl Core_QueueCgram
+        jsr Battle_Frame                ; everything is in VRAM now
+        lda f:fa_rec                    ; the timings follow the frames
+        clc
+        adc #ANR_DATA
+        sta f:fa_ptr
+        lda #0
+        sta f:fa_i
+@skip:
+        lda f:fa_rec
+        tax
+        lda f:AssetBattleData + ANR_FRAMES, x
+        and #$00FF
+        cmp f:fa_i
+        beq @skipped
+        bcc @skipped
+        lda f:fa_ptr
+        tax
+        lda f:AssetBattleData, x        ; 1 + cells × 4 bytes
+        and #$00FF
+        asl a
+        asl a
+        inc a
+        clc
+        adc f:fa_ptr
+        sta f:fa_ptr
+        INCL fa_i
+        bra @skip
+@skipped:
+        lda f:fa_ptr
+        sta f:fa_timings
+        lda f:fa_rec
+        clc
+        adc #ANR_DATA
+        sta f:fa_ptr
+        lda #0
+        sta f:fa_frame
+@frame:
+        lda f:fa_rec
+        tax
+        lda f:AssetBattleData + ANR_FRAMES, x
+        and #$00FF
+        cmp f:fa_frame
+        beq @done
+        bcc @done
+        jsr Timings
+        jsr WriteCells
+        lda f:fa_hold                   ; (test hook: pause at this frame)
+        dec a
+        cmp f:fa_frame
+        bne :+
+        jsr Hold
+:       lda f:fa_rec
+        tax
+        lda f:AssetBattleData + ANR_SPEED, x
+        and #$00FF
+        sta f:fa_wait
+:       jsr Battle_Frame
+        jsr FlashStep
+        lda f:fa_wait
+        dec a
+        sta f:fa_wait
+        bne :-
+        INCL fa_frame
+        bra @frame
+@done:
+        jsr HideCells
+@fade:  lda f:fa_flash_t                ; a screen flash may outlast the frames
+        bne :+
+        rts
+:       jsr Battle_Frame
+        jsr FlashStep
+        bra @fade
+.endproc
+
+; fa_x / fa_y = where animation fa_rec plays (see PlayOn).
+.proc Place
+        .a16
+        .i16
+        lda #SCREEN_X
+        sta f:fa_x
+        lda #ENEMIES_Y
+        sta f:fa_y
+        lda f:fa_rec
+        tax
+        lda f:AssetBattleData + ANR_POSITION, x
+        and #$00FF
+        bne @done                       ; the enemies' middle
+        lda f:fs_n
+        beq @done
+        cmp #1
+        beq @one
+        lda f:fs_list                   ; all members: their middle
+        and #$00FF
+        cmp #FIRST_ENEMY
+        bcs @done
+        lda #ACTORS_Y
+        sta f:fa_y
+@done:  rts
+@one:   lda f:fs_list
+        and #$00FF
+        jsr Battle_Center
+        txa
+        sta f:fa_x
+        tya
+        sta f:fa_y
+        rts
+.endproc
+
+; Test hook: the frame stays until the test clears bt_paused.
+.proc Hold
+        .a16
+        .i16
+        lda #1
+        sta f:bt_paused
+:       jsr Battle_Frame
+        lda f:bt_paused
+        bne :-
+        rts
+.endproc
+
+; The sound effects and flashes of frame fa_frame.
+.proc Timings
+        .a16
+        .i16
+        lda #0
+        sta f:fa_i
+@timing:
+        lda f:fa_rec
+        tax
+        lda f:AssetBattleData + ANR_TIMINGS, x
+        and #$00FF
+        cmp f:fa_i
+        bne @far2
+        jmp @done
+@far2:
+        bcs @far1
+        jmp @done
+@far1:
+        lda f:fa_i                      ; timing i: fa_timings + i × ANT_SIZE (7)
+        asl a
+        asl a
+        asl a
+        sec
+        sbc f:fa_i
+        clc
+        adc f:fa_timings
+        tax
+        lda f:AssetBattleData + ANT_FRAME, x
+        and #$00FF
+        cmp f:fa_frame
+        bne @next
+        lda f:AssetBattleData + ANT_SOUND, x
+        and #$00FF
+        cmp #$FF
+        beq :+
+        phx
+        CALL80 Sound_PlaySfx
+        plx
+:       lda f:AssetBattleData + ANT_FLASH, x
+        and #$00FF
+        cmp #FLASH_TARGET
+        bne :+
+        jsr BlinkTargets
+        bra @next
+:       cmp #FLASH_SCREEN
+        bne @next
+        lda f:AssetBattleData + ANT_RED, x
+        and #$00FF
+        sta f:fa_rgb
+        lda f:AssetBattleData + ANT_GREEN, x
+        and #$00FF
+        sta f:fa_rgb + 2
+        lda f:AssetBattleData + ANT_BLUE, x
+        and #$00FF
+        sta f:fa_rgb + 4
+        lda f:AssetBattleData + ANT_DURATION, x
+        and #$00FF
+        sta f:fa_flash_n
+        sta f:fa_flash_t
+@next:  INCL fa_i
+        jmp @timing
+@done:  rts
+.endproc
+
+; The enemies among the targets blink.
+.proc BlinkTargets
+        .a16
+        .i16
+        lda #0
+        sta f:fs_k
+@target:
+        lda f:fs_k
+        cmp f:fs_n
+        bcs @done
+        tax
+        lda f:fs_list, x
+        and #$00FF
+        cmp #FIRST_ENEMY
+        bcc :+
+        sec
+        sbc #FIRST_ENEMY
+        jsr Battle_Flash
+:       INCL fs_k
+        bra @target
+@done:  rts
+.endproc
+
+; One frame of a screen flash: the fixed color, added to the whole picture, fades
+; from the timing's color to black over its duration. Called right after a
+; Battle_Frame (the V-blank).
+.proc FlashStep
+        .a16
+        .i16
+        lda f:fa_flash_t
+        bne :+
+        rts
+:       A8
+        stz CGWSEL                      ; the fixed color, always
+        lda #$3F                        ; added to every layer and the backdrop
+        sta CGADSUB
+        A16
+        lda #$20                        ; COLDATA: red, then green, then blue
+        sta f:fa_i
+        ldx #0
+@channel:
+        phx
+        lda f:fa_flash_n
+        tay
+        lda f:fa_flash_t
+        pha
+        lda f:fa_rgb, x
+        plx
+        jsr MulDiv                      ; color × frames left / duration
+        ora f:fa_i
+        A8
+        sta COLDATA
+        A16
+        lda f:fa_i
+        asl a
+        sta f:fa_i
+        plx
+        inx
+        inx
+        cpx #6
+        bne @channel
+        lda f:fa_flash_t
+        dec a
+        sta f:fa_flash_t
+        bne :+
+        A8
+        stz CGADSUB
+        lda #$E0
+        sta COLDATA
+        A16
+:       rts
+.endproc
+
+; OAM entries ANIM_OAM.. for the cells of the frame at fa_ptr (fa_ptr moves past
+; it): large sprites, the unused entries hidden.
+.proc WriteCells
+        .a16
+        .i16
+        lda #0                          ; size and X bit 8 of entries 64-83
+        sta oam_buffer + OAM_HIGH + 16
+        sta oam_buffer + OAM_HIGH + 18
+        A8
+        sta oam_buffer + OAM_HIGH + 20
+        A16
+        lda f:fa_ptr
+        tax
+        lda f:AssetBattleData, x
+        and #$00FF
+        sta f:fa_count
+        inx
+        txa
+        sta f:fa_ptr
+        lda #0
+        sta f:fa_i
+@cell:
+        lda f:fa_i
+        cmp #ANIM_CELLS
+        bcc :+
+        rts
+:       cmp f:fa_count
+        bcc @cell_data
+        jsr HideEntry
+        jmp @next
+@cell_data:
+        lda f:fa_ptr
+        tax
+        lda f:AssetBattleData + 2, x    ; x from the middle (signed byte)
+        jsr Signed
+        clc
+        adc f:fa_x
+        sta f:fm_x
+        lda f:AssetBattleData + 3, x    ; y
+        jsr Signed
+        clc
+        adc f:fa_y
+        sta f:fm_x + 2
+        lda f:fm_x                      ; on the screen? -32 < x < 256, -32 < y < 224
+        clc
+        adc #32
+        beq @hide
+        cmp #288
+        bcs @hide
+        lda f:fm_x + 2
+        clc
+        adc #32
+        beq @hide
+        cmp #256
+        bcs @hide
+        lda f:fa_i
+        clc
+        adc #ANIM_OAM
+        asl a
+        asl a
+        tay
+        lda f:fm_x
+        A8
+        sta oam_buffer, y
+        A16
+        lda f:fm_x + 2
+        dec a                           ; (the PPU shows a sprite a line lower)
+        A8
+        sta oam_buffer + 1, y
+        A16
+        lda f:AssetBattleData, x        ; tile (low byte), attributes
+        sta oam_buffer + 2, y
+        lda f:fm_x + 1                  ; X bit 8 and the large size
+        and #$0001
+        ora #$0002
+        jsr HighBits
+        bra @advance
+@hide:  jsr HideEntry
+@advance:
+        lda f:fa_ptr
+        clc
+        adc #4
+        sta f:fa_ptr
+@next:  INCL fa_i
+        jmp @cell
+.endproc
+
+; A = a signed byte (low 8 bits) as a word.
+.proc Signed
+        .a16
+        .i16
+        and #$00FF
+        cmp #$0080
+        bcc :+
+        ora #$FF00
+:       rts
+.endproc
+
+; OAM entry ANIM_OAM + fa_i hidden (small size, below the picture).
+.proc HideEntry
+        .a16
+        .i16
+        lda f:fa_i
+        clc
+        adc #ANIM_OAM
+        asl a
+        asl a
+        tay
+        lda #$F000                      ; x = 0, y = 240, tile 0
+        sta oam_buffer, y
+        lda #0
+        sta oam_buffer + 2, y
+        rts
+.endproc
+
+; The high table's 2 bits A for OAM entry ANIM_OAM + fa_i.
+.proc HighBits
+        .a16
+        .i16
+        sta f:fm_b
+        lda f:fa_i
+        clc
+        adc #ANIM_OAM
+        pha
+        and #3
+        asl a
+        tax
+        lda f:fm_b
+:       cpx #0
+        beq :+
+        asl a
+        dex
+        bra :-
+:       sta f:fm_b
+        pla
+        lsr a
+        lsr a
+        tax
+        A8
+        lda f:fm_b
+        ora oam_buffer + OAM_HIGH, x
+        sta oam_buffer + OAM_HIGH, x
+        A16
+        rts
+.endproc
+
+; Every animation entry hidden.
+.proc HideCells
+        .a16
+        .i16
+        lda #0
+        sta f:fa_i
+:       jsr HideEntry
+        INCL fa_i
+        lda f:fa_i
+        cmp #ANIM_CELLS
+        bne :-
+        lda #0
+        sta oam_buffer + OAM_HIGH + 16
+        sta oam_buffer + OAM_HIGH + 18
+        A8
+        sta oam_buffer + OAM_HIGH + 20
+        A16
+        rts
+.endproc
+
 ; --- the party's choices ----------------------------------------------------------
 
 ; Every member that can act chooses its command; or the party tries to escape.
@@ -2217,13 +2768,9 @@ Commands:
         dec a
         asl a
         asl a
-        pha                             ; × 4
         asl a
         asl a
-        asl a                           ; × 32
-        sec
-        sbc 1, s                        ; × 28
-        plx
+        asl a                           ; × SKILL_SIZE (32)
         clc
         adc f:AssetBattleData + BD_SKILLS
         tax
@@ -3072,8 +3619,37 @@ Plans:  .addr DoAttack, DoSkill, DoDefend, DoItem, DoRun
         cmp #NONE
         beq @done
         sta f:fb_tgt
-        jmp Attack
+        lda #0                          ; a member's weapon may have an animation
+        sta f:fs_n
+        lda f:fb_tgt
+        jsr AddTarget
+        lda f:fb_cur
+        cmp #FIRST_ENEMY
+        bcs :+
+        jsr WeaponAnimation
+        jsr PlayOn
+:       jmp Attack
 @done:  rts
+.endproc
+
+; A = the animation of the weapon member fb_cur holds (0 = none).
+.proc WeaponAnimation
+        .a16
+        .i16
+        lda f:fb_cur
+        asl a
+        tax
+        lda f:fb_id, x
+        CALL80 Party_ActorOffset
+        tax
+        lda f:game_actors + ACT_EQUIP, x
+        and #$00FF
+        beq :+
+        CALL80 Party_ItemRecord
+        ldy #ITEM_ANIM
+        lda [pt_rec], y
+        and #$00FF
+:       rts
 .endproc
 
 ; The target of a single-target action of fb_cur on the side fb_base / fb_span:
@@ -3354,6 +3930,11 @@ Plans:  .addr DoAttack, DoSkill, DoDefend, DoItem, DoRun
         asl a
         tax
         jsr (Targets, x)
+        lda f:fs_rec                    ; its animation on the targets
+        tax
+        lda f:AssetBattleData + SK_ANIM, x
+        and #$00FF
+        jsr PlayOn
         lda #0
         sta f:fs_k
 @target:
@@ -3765,6 +4346,10 @@ Targets:
         lda [pt_rec], y
         and #$00FF
         sta f:fi_mpp
+        ldy #ITEM_ANIM
+        lda [pt_rec], y
+        and #$00FF
+        sta f:fi_anim
         ldy #ITEM_FLAGS
         lda [pt_rec], y
         and #ITEMFLAG_ALL
@@ -3789,6 +4374,8 @@ Targets:
         beq @use
         jsr AddTarget
 @use:
+        lda f:fi_anim                   ; its animation on the targets
+        jsr PlayOn
         lda #0
         sta f:fs_k
 @target:
