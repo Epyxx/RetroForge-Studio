@@ -39,11 +39,17 @@
   "menu": {
     "commands": [
       "items",
+      "skills",
       "equipment",
       "status",
       "save",
       "quit"
     ],
     "saveFiles": 3
+  },
+  "battle": {
+    "background": "assets/battlers/field_battle.png",
+    "music": "battle",
+    "victoryMusic": "victory"
   }
 }

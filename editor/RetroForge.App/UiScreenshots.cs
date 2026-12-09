@@ -166,7 +166,7 @@ internal static class UiScreenshots
             await Task.Delay(500);
             Save(main, folder, "database_animation");
             database.SelectedPage = 6;
-            database.TroopList.Selected = 0;
+            database.TroopList.Selected = Math.Max(0, dialog.Context.Folder.Database.Troops.FindIndex(t => t.Pages is { Count: > 1 }));
             await Task.Delay(500);
             Save(main, folder, "database_troop");
             if (database.BattleTest() is { } test)
@@ -177,11 +177,11 @@ internal static class UiScreenshots
             {
                 var troopWindow = new TroopEventsWindow { DataContext = events };
                 troopWindow.Show(main);
-                events.SelectedPageIndex = 1;
+                events.SelectedPageIndex = Math.Min(1, events.PageLabels.Count - 1);
                 await Task.Delay(400);
                 Save(troopWindow, folder, "troop_events");
                 await Show(new CommandPickerWindow(CommandCatalog.BattleGroups), troopWindow, folder, "troop_command_picker");
-                foreach (var command in events.Page!.List.Rows.Select(r => r.Row.Command).OfType<EventCommand>()
+                foreach (var command in (events.Page?.List.Rows ?? []).Select(r => r.Row.Command).OfType<EventCommand>()
                              .Where(c => c is ChangeBattlerHp or ChangeBattlerState))
                 {
                     await Show(new CommandEditorWindow { DataContext = CommandEditors.For(command, events.Context)! }, troopWindow, folder,

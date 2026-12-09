@@ -21,6 +21,8 @@ public sealed class MenuTests
             Path.Combine(TestPaths.NewWorkDirectory(workName), "Menu", "Menu.rfproj"), "Menu"));
         folder.Project.TitleScreen.Skip = true;              // tests start on the map
         PartyTests.AddDatabase(folder);
+        folder.Project.Menu.Commands =                      // the key sequences of these tests (no skills)
+            [MainMenuCommand.Items, MainMenuCommand.Equipment, MainMenuCommand.Status, MainMenuCommand.Save, MainMenuCommand.Quit];
         folder.Database.Items[0].Description = "Restores 50 HP to one member.";
         for (var i = 1; i <= 12; i++)
         {

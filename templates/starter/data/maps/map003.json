@@ -341,10 +341,68 @@
           "commands": []
         }
       ]
+    },
+    {
+      "id": 7,
+      "name": "Stone golem",
+      "x": 10,
+      "y": 6,
+      "pages": [
+        {
+          "conditions": {
+            "variableAtLeast": 0
+          },
+          "facing": "down",
+          "trigger": "touch",
+          "priority": "below",
+          "movement": "fixed",
+          "speed": "normal",
+          "frequency": 3,
+          "commands": [
+            {
+              "op": "text",
+              "text": "The ground shakes. A stone golem rises\nbetween you and the crystal!",
+              "position": "bottom"
+            },
+            {
+              "op": "battle",
+              "troop": 4,
+              "canEscape": false
+            },
+            {
+              "op": "selfSwitch",
+              "name": "A",
+              "on": true
+            }
+          ]
+        },
+        {
+          "conditions": {
+            "variableAtLeast": 0,
+            "selfSwitch": "A"
+          },
+          "facing": "down",
+          "trigger": "action",
+          "priority": "below",
+          "movement": "fixed",
+          "speed": "normal",
+          "frequency": 3,
+          "commands": []
+        }
+      ]
     }
   ],
   "music": {
     "mode": "play",
     "song": "cave"
+  },
+  "battle": {
+    "encounterSteps": 12,
+    "troops": [
+      1,
+      2,
+      3
+    ],
+    "background": "assets/battlers/cave_battle.png"
   }
 }

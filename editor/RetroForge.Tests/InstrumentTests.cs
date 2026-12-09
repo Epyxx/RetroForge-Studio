@@ -54,6 +54,7 @@ public sealed class InstrumentTests
         folder.Songs.Clear();
         folder.SoundEffects.Clear();
         folder.Project.TitleScreen.Music = null;
+        (folder.Project.Battle.Music, folder.Project.Battle.VictoryMusic) = (null, null);
         foreach (var map in folder.Maps.Values)
         {
             map.Music = new MapMusic();

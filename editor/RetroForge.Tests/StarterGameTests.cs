@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using RetroForge.Compiler.Assets;
+using RetroForge.Compiler.Battle;
 using RetroForge.Compiler.Build;
 using RetroForge.Compiler.Menus;
 using RetroForge.Core.Project;
@@ -53,11 +54,44 @@ public sealed class StarterGameTests
         list.SelectMany(c => new[] { c }.Concat(CommandBlocks.Of(c).SelectMany(Walk)));
 
     /// <summary>
+    /// Takes the starter's battles out of a copy for tests with their own: no skills, states,
+    /// enemies, troops or battle settings, no encounters and no Start battle commands.
+    /// </summary>
+    internal static ProjectFolder WithoutBattles(ProjectFolder folder)
+    {
+        var db = folder.Database;
+        (db.Skills, db.States, db.Enemies, db.Troops) = ([], [], [], []);
+        foreach (var actor in db.Actors)
+        {
+            actor.Skills = null;
+        }
+        folder.Project.Battle = new BattleSettings();
+        static void Strip(List<EventCommand> list)
+        {
+            list.RemoveAll(c => c is StartBattle);
+            foreach (var block in list.SelectMany(CommandBlocks.Of))
+            {
+                Strip(block);
+            }
+        }
+        foreach (var map in folder.Maps.Values)
+        {
+            map.Battle = new MapBattle();
+            foreach (var page in map.Events.SelectMany(e => e.Pages))
+            {
+                Strip(page.Commands);
+            }
+        }
+        return folder;
+    }
+
+    /// <summary>
     /// Takes the starter's game out of a copy for tests with their own database: an empty
     /// database, and the events lose the commands that name its items and actors.
     /// </summary>
     internal static ProjectFolder WithoutGame(ProjectFolder folder)
     {
+        WithoutBattles(folder);
         folder.Database = new DatabaseData();
         static void Strip(List<EventCommand> list)
         {
@@ -125,6 +159,34 @@ public sealed class StarterGameTests
         state.Party.Add(Mia);                                           // Mia joins
         state.ChangeHp(Aren, -20);                                      // the falling rocks
         state.ChangeHp(Mia, -20);
+        // the golem and the random encounters, each replayed from the random state it started with:
+        // every member attacks the first enemy still standing (A on every prompt)
+        var starts = lines.Where(p => p[0] == "BATTLE").ToList();
+        var ends = lines.Where(p => p[0] == "BATTLED").ToList();
+        Assert.Equal(starts.Count, ends.Count);
+        Assert.True(starts.Count >= 2, $"{starts.Count} battles: the golem and at least one encounter");
+        Assert.Equal("4", starts[0][1]);                                // the golem first
+        Assert.All(starts.Skip(1), p => Assert.Contains(p[1], new[] { "1", "2", "3" }));
+        for (var i = 0; i < starts.Count; i++)
+        {
+            var random = new EngineRandom(Convert.ToUInt16(starts[i][2], 16));
+            var battle = new BattleModel(state, int.Parse(starts[i][1], CultureInfo.InvariantCulture), random);
+            battle.Start();
+            while (battle.Outcome == BattleOutcome.None)
+            {
+                battle.StartTurn();
+                if (battle.Outcome != BattleOutcome.None)
+                {
+                    break;
+                }
+                var target = battle.Enemies.First(e => e.Present).Index;
+                battle.PlayTurn([.. battle.Actors.Select(_ => (ActorCommand?)ActorCommand.Attack(target))]);
+            }
+            battle.Finish();
+            Assert.Equal(BattleOutcome.Victory, battle.Outcome);
+            Assert.True(ends[i][1] == random.State.ToString("X4", CultureInfo.InvariantCulture) && ends[i][2] == "1",
+                $"battle {i + 1} (troop {starts[i][1]}): engine ends with random state {ends[i][1]} and outcome {ends[i][2]}, the model with {random.State:X4}");
+        }
         state.ChangeItems(Crystal, 1);
         state.ChangeItems(Broadsword, 1);
         state.ChangeItems(Crystal, -1);                                 // Bram's reward
@@ -136,7 +198,7 @@ public sealed class StarterGameTests
         state.Buy(OakStaff, 1);
         state.Buy(LeatherCap, 1);
         AssertState(state, states["shopped"], "after shopping");
-        Assert.True(state.UseItem(Potion, Aren));
+        state.UseItem(Potion, Aren);                                    // (no effect if the battles left Aren at full HP)
         state.Equip(Aren, EquipSlot.Weapon, Broadsword);
         state.Equip(Mia, EquipSlot.Weapon, OakStaff);
         state.Equip(Mia, EquipSlot.Helmet, LeatherCap);
@@ -156,8 +218,8 @@ public sealed class StarterGameTests
 
         var played = lines.Where(p => p[0] == "SONG").ToList();
         Assert.DoesNotContain(played, p => p.Length > 3);                            // "(differs from the build)"
-        Assert.Equal(["meadow", "house", "meadow", "cave", "meadow", "house", "meadow", "house", "meadow", "house", "meadow"],
-            played.Select(p => p[1]).Where(n => n != "-"));
+        Assert.Equal(["meadow", "house", "meadow", "cave", .. starts.SelectMany(_ => new[] { "battle", "victory", "cave" }),
+            "meadow", "house", "meadow", "house", "meadow", "house", "meadow"], played.Select(p => p[1]).Where(n => n != "-"));
     }
 
     /// <summary>Compares a STATE line (map x y gold party items actors switches) with the reference.</summary>

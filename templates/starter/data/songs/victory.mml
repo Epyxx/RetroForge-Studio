@@ -1,0 +1,19 @@
+#title Victory
+#tempo 132
+#echo delay=3 feedback=40 volume=28
+
+; fanfare
+#1 @Flute v74 p60 q7 E1 l8
+   o5 c c c c4 < g+4 a+4 > c4. < a+ > c2.   r4 < g4 a b > c4 d e4 c4 g2. r4
+
+; harmony
+#2 @Strings v40 p40 l4
+   o4 e e e e   c d e2   e e e2   d e d g   e1
+
+; bass
+#3 @Bass v66 p64 q7 l8
+   o2 c c c c4 < g+4 a+4 > c4. < a+ > c2.   r4 < g4 g g > c4 g4 c4 < g4 > c2. r4
+
+; drums
+#4 v40 p64 q8 l8
+   @Snare o4 c c c c4 c4 c4 c4. c c2.   r4 @Kick c4 c c c4 c4 c4 c4 @Snare c2. r4

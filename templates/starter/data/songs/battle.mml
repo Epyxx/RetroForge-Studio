@@ -1,0 +1,51 @@
+#title Battle
+#tempo 150
+#echo delay=2 feedback=30 volume=24
+
+; melody
+#1 @Flute v72 p60 q7 E1 l8
+   /
+   o5 e4 e d e4 g4   a4. g e4 d4   c4 c d e4 c4   d2 r4 < b4
+   > e4 e d e4 g4   a4. b > c4 < b4   a g e c d4 e4   a2. r4
+   > c4 < b a g4 a4   b4 a g e4 g4   a4 g f e4 f4   g2 e4 d4
+   c4 d e g4 e4   f4 e d c4 d4   e4 d c < b4 > d4   e2. r4
+
+; harmony
+#2 @Strings v38 p36 l2
+   /
+   o4 c e   c < a   a > c   < b g+
+   > c e   c e   c < a   > c < a
+   > e d   d < b   > c c   d < b
+   a > c   c < a   g+ b   b g+
+
+; bass
+#3 @Bass v68 p64 q6 l8
+   /
+   o2 a a > a < a a a > a < a   f f > f < f f f > f < f   a a > a < a a a > a < a   e e > e < e e e > e < e
+   a a > a < a a a > a < a   f f > f < f g g > g < g   a a > a < a f f > f < f   e e > e < e e e > e < e
+   f f > f < f f f > f < f   g g > g < g g g > g < g   a a > a < a f f > f < f   g g > g < g e e > e < e
+   a a > a < a f f > f < f   d d > d < d f f > f < f   e e > e < e e e > e < e   e e > e < e e e g+ b
+
+; arpeggios
+#4 @Harp v38 p88 q6 E1 l16
+   /
+   o4 a > c e a e c < a > c   o4 a > c e a e c < a > c   o4 f a > c f c < a f a   o4 f a > c f c < a f a   o4 a > c e a e c < a > c   o4 a > c e a e c < a > c   o4 e g+ b > e < b g+ e g+   o4 e g+ b > e < b g+ e g+
+   o4 a > c e a e c < a > c   o4 a > c e a e c < a > c   o4 f a > c f c < a f a   o4 g b > d g d < b g b   o4 a > c e a e c < a > c   o4 f a > c f c < a f a   o4 e g+ b > e < b g+ e g+   o4 e g+ b > e < b g+ e g+
+   o4 f a > c f c < a f a   o4 f a > c f c < a f a   o4 g b > d g d < b g b   o4 g b > d g d < b g b   o4 a > c e a e c < a > c   o4 f a > c f c < a f a   o4 g b > d g d < b g b   o4 e g+ b > e < b g+ e g+
+   o4 a > c e a e c < a > c   o4 f a > c f c < a f a   o4 d f a > d < a f d f   o4 f a > c f c < a f a   o4 e g+ b > e < b g+ e g+   o4 e g+ b > e < b g+ e g+   o4 e g+ b > e < b g+ e g+   o4 e g+ b > e < b g+ e g+
+
+; drums
+#5 v42 p64 q8 l8
+   /
+   @Kick o4 c c @Snare c @Kick c c c @Snare c c   @Kick c c @Snare c @Kick c c c @Snare c c   @Kick c c @Snare c @Kick c c c @Snare c c   @Kick c c @Snare c @Kick c c c @Snare c c
+   @Kick c c @Snare c @Kick c c c @Snare c c   @Kick c c @Snare c @Kick c c c @Snare c c   @Kick c c @Snare c @Kick c c c @Snare c c   @Kick c c @Snare c @Kick c c c @Snare c c
+   @Kick c c @Snare c @Kick c c c @Snare c c   @Kick c c @Snare c @Kick c c c @Snare c c   @Kick c c @Snare c @Kick c c c @Snare c c   @Kick c c @Snare c @Kick c c c @Snare c c
+   @Kick c c @Snare c @Kick c c c @Snare c c   @Kick c c @Snare c @Kick c c c @Snare c c   @Kick c c @Snare c @Kick c c c @Snare c c   @Kick c c @Snare c c c c c
+
+; hi-hat
+#6 @Hat v36 p76 l16
+   /
+   o4 c c c c c c c c c c c c c c c c   c c c c c c c c c c c c c c c c   c c c c c c c c c c c c c c c c   c c c c c c c c c c c c c c c c
+   c c c c c c c c c c c c c c c c   c c c c c c c c c c c c c c c c   c c c c c c c c c c c c c c c c   c c c c c c c c c c c c c c c c
+   c c c c c c c c c c c c c c c c   c c c c c c c c c c c c c c c c   c c c c c c c c c c c c c c c c   c c c c c c c c c c c c c c c c
+   c c c c c c c c c c c c c c c c   c c c c c c c c c c c c c c c c   c c c c c c c c c c c c c c c c   c c c c c c c c c c c c c c c c

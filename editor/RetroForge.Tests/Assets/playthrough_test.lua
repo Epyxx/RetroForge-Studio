@@ -6,6 +6,9 @@
 -- joining the party, the cave (falling rocks, the crystal, the sword chest), Bram's reward, the
 -- village inn (buying in the shop, the main menu: a potion and new equipment, a night at the
 -- inn), saving at the inn's crystal, a console reset and continuing from the title screen.
+-- In the cave the party meets random encounters and the stone golem: while a battle runs the
+-- script presses A whenever it waits for the pad (fight, attack, the first enemy) and prints
+-- "BATTLE <troop> <random state>" when it starts and "BATTLED <random state> <outcome>" when it ends.
 -- Checks switches, variables, teleports, the game state at every stage and that no frame
 -- lagged. Prints "STATE <name> ..." (map x y gold party items actors, see State below) for the
 -- C# test, "SCREENSHOT<n> <hex>" at a few points, "SONG <name> <frame>" whenever the song in
@@ -20,12 +23,13 @@ local SYM = {
   switches = {{game_switches}}, vars = {{game_vars}}, lag = {{core_lag_frames}},
   ev_x = {{ev_x}}, nmi_ready = {{core_nmi_ready}}, choice = {{text_choice}},
   gold = {{game_gold}}, party = {{game_party}}, party_size = {{game_party_size}}, items = {{game_items}},
-  actors = {{game_actors}},
+  actors = {{game_actors}}, battle = {{req_flags}}, fight = {{Battle_Fight}}, finished = {{Battle_Finished}},
+  input = {{fb_input}}, rng = {{rng_state}}, troop = {{fb_troop}}, outcome = {{fb_outcome}},
 }
 local CTX_STATE = 6
 local STATE_CHOICE = 10                  -- text.s: 2 typing, 4 page end, 6 message end, 8 release
 local ACTOR_SIZE, ACT_HP = 64, 6
-local TIMEOUT = 30000
+local TIMEOUT = 20000
 local PRESS_GAP = 12
 local KEYS = { a = "a", b = "b", x = "x", u = "up", d = "down", l = "left", r = "right" }
 
@@ -63,6 +67,8 @@ local function state(name)
   print(string.format("STATE %s %d %d %d %d %s %s %s %s", name, rw(SYM.map), rw(SYM.pl_x), rw(SYM.pl_y), gold(),
     hex(SYM.party, 4), hex(SYM.items, 32), table.concat(actors, ","), hex(SYM.switches, 2)))
 end
+
+local marked = {}                        -- gold and Hi-Potions at the last "mark" step
 
 -- map indices: map001 = 0 (meadow), map002 = 1 (Bram's house), map003 = 2 (cave), map004 = 3 (inn)
 local plan = {
@@ -103,6 +109,8 @@ local plan = {
   { "wait", 20 }, { "shot", 3 },
   { "walk", 10, 10 }, { "read" },
   { "check", function() return hp(1) == EXPECTED.maxHp[1] - 20 and hp(2) == EXPECTED.maxHp[2] - 20 end, "the rocks hurt both" },
+  { "walk", 10, 6 }, { "read" },                            -- the stone golem
+  { "check", function() return idle() and rw(SYM.pl_y) == 6 end, "the golem is beaten" },
   { "walk", 10, 4 },
   { "talk", "up" }, { "read" },
   { "check", function() return switch(3) and items(I.crystal) == 1 end, "the crystal turned switch 3 on" },
@@ -112,15 +120,16 @@ local plan = {
   { "check", function() return items(I.broadsword) == 1 end, "the sword chest gave a broadsword" },
   { "walk", 11, 14 }, { "walk", 10, 14 }, { "walk", 10, 15 },
   { "map", 0, 30, 14 },
-  -- Bram's reward
+  -- Bram's reward (the battles brought gold and a Hi-Potion)
   { "walk", 33, 14 }, { "walk", 33, 26 }, { "walk", 30, 26 }, { "walk", 30, 25 },
   { "map", 1, 7, 12 },
-  { "walk", 7, 5 },
+  { "walk", 7, 5 }, { "mark" },
   { "talk", "up" }, { "read" },
-  { "check", function() return gold() == EXPECTED.startGold + 250 and items(I.crystal) == 0 and items(I.caveKey) == 0
-      and items(I.hiPotion) == 1 end, "Bram took the crystal and the key and gave 200 G and a Hi-Potion" },
+  { "check", function() return gold() == marked.gold + 200 and items(I.crystal) == 0 and items(I.caveKey) == 0
+      and items(I.hiPotion) == marked.hiPotion + 1 end, "Bram took the crystal and the key and gave 200 G and a Hi-Potion" },
+  { "mark" },
   { "talk", "up" }, { "read" },
-  { "check", function() return gold() == EXPECTED.startGold + 250 end, "the reward is given once" },
+  { "check", function() return gold() == marked.gold end, "the reward is given once" },
   { "state", "rewarded" },
   { "walk", 7, 12 }, { "walk", 7, 13 },
   { "map", 0, 30, 26 },
@@ -141,7 +150,7 @@ local plan = {
   { "keys", "x", 40 },                                      -- the main menu
   { "shot", 7 },
   { "keys", "aaabb", 30 },                                  -- a potion for Aren
-  { "keys", "daaada", 30 },                                 -- Aren: the broadsword
+  { "keys", "ddaaada", 30 },                                -- Aren: the broadsword (below Skills)
   { "shot", 8 },
   { "keys", "b", 30 },
   { "keys", "adaadaddada", 30 },                            -- Mia: the oak staff and the leather cap
@@ -151,7 +160,6 @@ local plan = {
   { "state", "equipped" },
   { "walk", 12, 5 },
   { "talk", "up" }, { "read" }, { "choose", 0 }, { "read" },
-  { "check", function() return hp(1) == EXPECTED.maxHp[1] and hp(2) == EXPECTED.maxHp[2] end, "a night at the inn healed both" },
   { "state", "rested" },
   -- save at the crystal, reset, continue
   { "walk", 7, 4 },
@@ -208,6 +216,14 @@ local finished = false                   -- emu.stop can let one more frame end:
 
 emu.addEventCallback(function() emu.setInput(buttons, 0) end, emu.eventType.inputPolled)
 
+emu.addMemoryCallback(function()
+  print(string.format("BATTLE %d %04X", rw(SYM.troop), rw(SYM.rng)))
+end, emu.callbackType.exec, SYM.fight, SYM.fight)
+emu.addMemoryCallback(function()
+  print(string.format("BATTLED %04X %d", rw(SYM.rng), rw(SYM.outcome)))
+end, emu.callbackType.exec, SYM.finished, SYM.finished)
+local battleWait = 0
+
 local function nextStep() step, stepFrames, stuck, lastPos, ss = step + 1, 0, 0, nil, {}; buttons = {} end
 
 local function walk(x, y)
@@ -239,10 +255,26 @@ emu.addEventCallback(function()
   local lag = rw(SYM.lag)
   if rw(SYM.req_map) == 0xFFFF and lag > lastLag and not emu.getState()["ppu.forcedBlank"] then
     lagFrames = lagFrames + (lag - lastLag)
-    print(string.format("LAG %d at frame %d, step %d (%s)", lag - lastLag, frames, step, plan[step] and plan[step][1] or "end"))
+    print(string.format("LAG %d at frame %d, step %d (%s, frame %d of the step)", lag - lastLag, frames, step, plan[step] and plan[step][1] or "end", stepFrames))
   end
   lastLag = lag
   watchSong()
+
+  -- a battle: A whenever it waits for the pad; the step waits meanwhile
+  if rw(SYM.battle) ~= 0 then
+    buttons = {}
+    if rw(SYM.input) ~= 0 then
+      battleWait = battleWait + 1
+      if battleWait >= 4 then buttons, battleWait = { a = true }, 0 end
+    else
+      battleWait = 0
+    end
+    stuck, lastPos = 0, nil
+    if frames > TIMEOUT then
+      print("FAIL timeout in a battle"); print("RESULT FAILED"); finished = true; emu.stop(1)
+    end
+    return
+  end
 
   local s = plan[step]
   if s == nil then
@@ -314,6 +346,9 @@ emu.addEventCallback(function()
     end
   elseif kind == "check" then
     check(s[2](), s[3])
+    nextStep()
+  elseif kind == "mark" then
+    marked = { gold = gold(), hiPotion = items(I.hiPotion) }
     nextStep()
   elseif kind == "state" then
     state(s[2])

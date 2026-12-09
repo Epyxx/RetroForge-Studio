@@ -81,6 +81,7 @@ SKIN_BR         = 10
 
 TILE_RUN        = 7                             ; cell rows per upload (3.5 KB)
 YIELD_LINE      = 176                           ; drawing past this line waits for the next frame
+SOUND_LINES     = 120                           ; Menu_Frame: lines a sound command may take (driver answer)
 VBLANK_LINE     = 225
 PACKED_LINES    = 5                             ; lines to unpack and copy one cell of a packed strip
 PACKED_MARGIN   = 16
@@ -327,6 +328,8 @@ POWERS          = 8
         .a16
         .i16
         jsr Menu_Update
+        lda #SOUND_LINES                ; a sound command may wait for the driver's answer
+        jsr Menu_YieldFor
         jsr Sound_Update
         jsl Core_WaitFrame
         rts

@@ -47,7 +47,14 @@
         "helmet": 0,
         "armor": 11,
         "accessory": 0
-      }
+      },
+      "criticalRate": 4,
+      "skills": [
+        {
+          "level": 1,
+          "skill": 1
+        }
+      ]
     },
     {
       "name": "Mia",
@@ -96,7 +103,97 @@
         "helmet": 0,
         "armor": 12,
         "accessory": 0
-      }
+      },
+      "criticalRate": 2,
+      "skills": [
+        {
+          "level": 1,
+          "skill": 2
+        },
+        {
+          "level": 1,
+          "skill": 3
+        },
+        {
+          "level": 3,
+          "skill": 4
+        }
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "name": "Power Slash",
+      "description": "A heavy blow on one enemy.",
+      "kind": "damage",
+      "target": "enemy",
+      "use": "battle",
+      "mpCost": 3,
+      "power": 6,
+      "attackInfluence": 10,
+      "variance": 2,
+      "hitRate": 95
+    },
+    {
+      "name": "Heal",
+      "description": "Restores HP of one member.",
+      "kind": "recovery",
+      "target": "ally",
+      "use": "both",
+      "mpCost": 3,
+      "power": 18,
+      "mindInfluence": 5,
+      "variance": 1,
+      "hitRate": 100
+    },
+    {
+      "name": "Spark",
+      "description": "A crackling spark hits one enemy.",
+      "kind": "damage",
+      "target": "enemy",
+      "use": "battle",
+      "mpCost": 4,
+      "power": 12,
+      "mindInfluence": 6,
+      "variance": 2,
+      "hitRate": 100
+    },
+    {
+      "name": "Cure",
+      "description": "Ends the poison of one member.",
+      "kind": "states",
+      "target": "ally",
+      "use": "both",
+      "mpCost": 2,
+      "hitRate": 100,
+      "removeStates": [
+        1
+      ]
+    },
+    {
+      "name": "Toxic Ooze",
+      "description": "",
+      "kind": "damage",
+      "target": "enemy",
+      "use": "battle",
+      "mpCost": 2,
+      "power": 4,
+      "hitRate": 70,
+      "addStates": [
+        1
+      ]
+    },
+    {
+      "name": "Rock Throw",
+      "description": "",
+      "kind": "damage",
+      "target": "enemy",
+      "use": "battle",
+      "mpCost": 5,
+      "power": 7,
+      "attackInfluence": 2,
+      "variance": 2,
+      "hitRate": 90
     }
   ],
   "items": [
@@ -249,6 +346,198 @@
       "price": 0
     }
   ],
+  "states": [
+    {
+      "name": "Poison",
+      "priority": 60,
+      "restriction": "none",
+      "attackPercent": 100,
+      "defensePercent": 100,
+      "mindPercent": 100,
+      "agilityPercent": 100,
+      "hpPerTurn": -10,
+      "recoveryTurns": 4,
+      "recoveryChance": 30,
+      "actorMessage": "{name} is poisoned!",
+      "enemyMessage": "{name} is poisoned!",
+      "recoveredMessage": "{name} is well again."
+    }
+  ],
+  "enemies": [
+    {
+      "name": "Cave Bat",
+      "battler": "assets/battlers/cave_bat.png",
+      "hp": 16,
+      "mp": 0,
+      "attack": 9,
+      "defense": 4,
+      "mind": 2,
+      "agility": 14,
+      "criticalRate": 5,
+      "exp": 5,
+      "gold": 4,
+      "dropItem": 1,
+      "dropChance": 10,
+      "actions": [
+        {
+          "kind": "attack",
+          "rating": 5
+        }
+      ]
+    },
+    {
+      "name": "Moss Slime",
+      "battler": "assets/battlers/moss_slime.png",
+      "hp": 24,
+      "mp": 8,
+      "attack": 8,
+      "defense": 6,
+      "mind": 4,
+      "agility": 6,
+      "exp": 7,
+      "gold": 6,
+      "dropItem": 1,
+      "dropChance": 20,
+      "actions": [
+        {
+          "kind": "attack",
+          "rating": 6
+        },
+        {
+          "kind": "skill",
+          "skill": 5,
+          "rating": 3
+        }
+      ]
+    },
+    {
+      "name": "Stone Golem",
+      "battler": "assets/battlers/stone_golem.png",
+      "hp": 80,
+      "mp": 30,
+      "attack": 12,
+      "defense": 8,
+      "mind": 6,
+      "agility": 5,
+      "exp": 40,
+      "gold": 60,
+      "dropItem": 2,
+      "dropChance": 100,
+      "actions": [
+        {
+          "kind": "attack",
+          "rating": 6
+        },
+        {
+          "kind": "skill",
+          "skill": 6,
+          "condition": "turns",
+          "conditionA": 2,
+          "conditionB": 3,
+          "rating": 8
+        },
+        {
+          "kind": "defend",
+          "condition": "hpBelow",
+          "conditionA": 25,
+          "rating": 2
+        }
+      ]
+    }
+  ],
+  "troops": [
+    {
+      "name": "Two bats",
+      "members": [
+        {
+          "enemy": 1,
+          "x": 7,
+          "y": 8
+        },
+        {
+          "enemy": 1,
+          "x": 19,
+          "y": 7
+        }
+      ]
+    },
+    {
+      "name": "Slime and bat",
+      "members": [
+        {
+          "enemy": 2,
+          "x": 9,
+          "y": 12
+        },
+        {
+          "enemy": 1,
+          "x": 18,
+          "y": 7
+        }
+      ]
+    },
+    {
+      "name": "Two slimes",
+      "members": [
+        {
+          "enemy": 2,
+          "x": 8,
+          "y": 12
+        },
+        {
+          "enemy": 2,
+          "x": 20,
+          "y": 12
+        }
+      ]
+    },
+    {
+      "name": "Stone Golem",
+      "members": [
+        {
+          "enemy": 3,
+          "x": 12,
+          "y": 6
+        }
+      ],
+      "pages": [
+        {
+          "turnA": 1,
+          "commands": [
+            {
+              "op": "text",
+              "text": "The golem\u0027s eyes flash!",
+              "position": "bottom"
+            },
+            {
+              "op": "switch",
+              "id": 10,
+              "value": "on"
+            }
+          ]
+        },
+        {
+          "turnA": 0,
+          "enemySlot": 1,
+          "enemyHpPercent": 50,
+          "switch": 10,
+          "commands": [
+            {
+              "op": "text",
+              "text": "Cracks spread across the golem!",
+              "position": "bottom"
+            },
+            {
+              "op": "switch",
+              "id": 10,
+              "value": "off"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "animations": [],
   "startParty": [
     1
   ],
@@ -298,6 +587,34 @@
     "innPrompt": "A night\u0027s rest costs {price}. Will you stay?",
     "innStay": "Stay",
     "innLeave": "Leave",
-    "innNoMoney": "You don\u0027t have enough money."
+    "innNoMoney": "You don\u0027t have enough money.",
+    "fight": "Fight",
+    "escape": "Escape",
+    "attackCommand": "Attack",
+    "skillCommand": "Skill",
+    "defendCommand": "Defend",
+    "battleEncounter": "{enemy} appears!",
+    "battleAttack": "{user} attacks!",
+    "battleDefend": "{user} defends.",
+    "battleSkill": "{user} uses {skill}!",
+    "battleItem": "{user} uses {item}!",
+    "battleDamage": "{target} takes {value} damage!",
+    "battleMpDamage": "{target} loses {value} {mp}!",
+    "battleRecover": "{target} recovers {value} {stat}!",
+    "battleMiss": "{target} dodges!",
+    "battleNoEffect": "Nothing happens.",
+    "battleCritical": "A critical hit!",
+    "battleActorDown": "{target} falls!",
+    "battleEnemyDown": "{target} is defeated!",
+    "battleEscaped": "The party escapes!",
+    "battleEscapeFailed": "The party cannot escape!",
+    "battleEnemyEscape": "{user} runs away!",
+    "battleVictory": "Victory!",
+    "battleExp": "Gained {value} {exp}.",
+    "battleGold": "Found {value} {currency}.",
+    "battleDrop": "Found {item}.",
+    "battleLevelUp": "{actor} is now {level} {value}!",
+    "battleLearn": "{actor} learns {skill}!",
+    "battleDefeat": "The party has fallen..."
   }
 }

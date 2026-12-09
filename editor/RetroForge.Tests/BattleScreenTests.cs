@@ -27,6 +27,7 @@ public sealed partial class BattleScreenTests
         var folder = ProjectTemplate.Create(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"),
             Path.Combine(TestPaths.NewWorkDirectory(workName), "Battle", "Battle.rfproj"), "Battle");
         folder.Project.TitleScreen.Skip = true;
+        StarterGameTests.WithoutBattles(folder);
         Directory.CreateDirectory(Path.GetDirectoryName(folder.Resolve(Slime))!);
         Png.Save(Blob(32, 24, 0xFF40A850u, 0xFF78D878u), folder.Resolve(Slime));
         Png.Save(Blob(48, 24, 0xFF6040A0u, 0xFFA080D8u), folder.Resolve(Bat));
