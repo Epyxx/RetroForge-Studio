@@ -449,7 +449,7 @@ internal static class UiScreenshots
         new SetSwitch { Id = 2, Value = SwitchValue.Toggle },
         new SetVariable { Id = 1, Operation = VariableOperation.Add, Operand = new Operand { Kind = OperandKind.Random, Value = 1, Max = 6 } },
         new SetSelfSwitch { Name = "B" },
-        new Teleport { Map = context.MapKey, X = 10, Y = 8, Facing = Facing.Up },
+        new Teleport { Map = context.MapKey, X = 10, Y = 8, Facing = Facing.Up, Transition = new TeleportTransition { Shape = TransitionShape.WipeLeft } },
         new MoveRoute { Target = EventTarget.Player, Steps = [MoveStep.Up, MoveStep.Up, MoveStep.TurnLeft], Skippable = true, Speed = MoveSpeed.Fast },
         new ChangePlayerSpeed { Speed = MoveSpeed.Fast },
         new SetEventPosition { X = 4, Y = 6 },
@@ -472,6 +472,7 @@ internal static class UiScreenshots
         new FlashScreen { Red = 31, Green = 24, Blue = 8, Frames = 20 },
         new ShakeScreen { Strength = 5, Speed = 6, Frames = 45, Wait = true },
         new SetMosaic { Size = 8, Frames = 30 },
+        new ScreenTransition { Shape = TransitionShape.Iris, Frames = 40 },
         new SaveAccess { Allowed = false },
         new Comment { Text = "A note for the developer." },
     ];

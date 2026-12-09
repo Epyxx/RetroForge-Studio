@@ -81,6 +81,21 @@ JOYPAD_START_DELAY = 24
         sta TM
         lda shadow_mosaic
         sta MOSAIC
+        lda shadow_wobjsel
+        sta WOBJSEL
+        lda shadow_cgwsel
+        sta CGWSEL
+        lda #$41                ; channel 7: indirect HDMA of two registers, table and lines in bank $7E
+        sta DMAP0 + $70
+        lda #<WH0               ; window 1 left (WH0), right (WH1)
+        sta BBAD0 + $70
+        lda #$7E
+        sta A1B0 + $70
+        sta DASB0 + $70
+        ldx shadow_hdma
+        stx A1T0L + $70
+        lda shadow_hdmaen
+        sta HDMAEN
         ; scroll registers are write-twice: low byte, then high byte (I 2-24 #1)
 .repeat 8, i
         lda shadow_bg_scroll + i * 2

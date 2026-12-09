@@ -179,6 +179,7 @@ public enum MoveStep
 [JsonDerivedType(typeof(FlashScreen), "flash")]
 [JsonDerivedType(typeof(ShakeScreen), "shake")]
 [JsonDerivedType(typeof(SetMosaic), "mosaic")]
+[JsonDerivedType(typeof(ScreenTransition), "transition")]
 [JsonDerivedType(typeof(MenuAccess), "menuAccess")]
 [JsonDerivedType(typeof(Shop), "shop")]
 [JsonDerivedType(typeof(Inn), "inn")]
@@ -304,6 +305,10 @@ public sealed class SetSelfSwitch : EventCommand
 
 public sealed class Teleport : EventCommand
 {
+    /// <summary>A shape that hides the screen before and shows it after the map change (null: the fade).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TeleportTransition? Transition { get; set; }
+
     /// <summary>Map key, e.g. "map002".</summary>
     public string Map { get; set; } = string.Empty;
     public int X { get; set; }
@@ -603,6 +608,52 @@ public sealed class ShakeScreen : EventCommand
     public int Frames { get; set; } = 30;
 
     public bool Wait { get; set; }
+}
+
+/// <summary>The shape a transition hides or shows the screen with.</summary>
+public enum TransitionShape
+{
+    /// <summary>A circle that closes on (or opens from) its center.</summary>
+    Iris,
+    /// <summary>The edge moves from the right to the left.</summary>
+    WipeLeft,
+    /// <summary>The edge moves from the left to the right.</summary>
+    WipeRight,
+    /// <summary>The edge moves from the bottom up.</summary>
+    WipeUp,
+    /// <summary>The edge moves from the top down.</summary>
+    WipeDown,
+    /// <summary>Horizontal stripes of 16 lines close (or open) together.</summary>
+    Blinds,
+}
+
+/// <summary>
+/// Hides the screen (black) or shows it again with a shape over 1-255 frames; the event waits.
+/// The iris closes on the player or on the middle of the screen. A hidden screen stays hidden
+/// (also after menus and map changes) until it is shown again.
+/// </summary>
+public sealed class ScreenTransition : EventCommand
+{
+    public const int MaxFrames = 255;
+
+    public TransitionShape Shape { get; set; }
+
+    /// <summary>True: the picture appears; false: it disappears.</summary>
+    public bool Show { get; set; }
+
+    public int Frames { get; set; } = 30;
+
+    /// <summary>The iris on the middle of the screen instead of the player.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool OnScreenCenter { get; set; }
+}
+
+/// <summary>How a teleport changes the picture: a fade, or a shape that hides and shows it.</summary>
+public sealed class TeleportTransition
+{
+    public TransitionShape Shape { get; set; }
+
+    public int Frames { get; set; } = 20;
 }
 
 /// <summary>The map's layers as blocks of 1-16 pixels (size 0-15, 0 = sharp), reached over 0-255 frames.</summary>

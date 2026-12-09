@@ -657,6 +657,9 @@ public static class EventCompiler
                     Word(Frames(shake.Frames, 1, ShakeScreen.MaxFrames, "shake screen", context));
                     Byte(shake.Wait ? 1 : 0);
                     break;
+                case ScreenTransition transition:
+                    Transition(transition.Shape, transition.Show, transition.OnScreenCenter, transition.Frames, context);
+                    break;
                 case SetMosaic mosaic:
                     if (mosaic.Size is < 0 or > SetMosaic.MaxSize)
                     {
@@ -732,6 +735,19 @@ public static class EventCompiler
             }
             var commands = InnCommands(new Inn { Price = price, Stayed = inn.Stayed, NotStayed = inn.NotStayed }, context.Folder.Database.Terms);
             Commands(commands, context, "inn");
+        }
+
+        /// <summary>The screen hides or shows with a shape (the context waits).</summary>
+        private void Transition(TransitionShape shape, bool show, bool center, int frames, Context context)
+        {
+            if (!Enum.IsDefined(shape))
+            {
+                context.Error($"transition: shape {(int)shape} does not exist");
+            }
+            Byte(Op.Transition);
+            Byte((int)shape);
+            Byte((show ? Op.TransitionShow : 0) | (center ? Op.TransitionCenter : 0));
+            Byte(Frames(frames, 1, ScreenTransition.MaxFrames, "transition", context));
         }
 
         /// <summary>Three color amounts within min-max as signed bytes.</summary>
@@ -932,6 +948,10 @@ public static class EventCompiler
 
         private void Teleport(Teleport teleport, Context context)
         {
+            if (teleport.Transition is { } transition)
+            {
+                Transition(transition.Shape, show: false, center: false, transition.Frames, context);
+            }
             Byte(Op.Teleport);
             if (!context.MapIndices.TryGetValue(teleport.Map, out var index) ||
                 !context.Folder.Maps.TryGetValue(teleport.Map, out var target))
@@ -948,6 +968,10 @@ public static class EventCompiler
             Word(teleport.X);
             Word(teleport.Y);
             Byte(teleport.Facing is { } facing ? (int)facing : Op.KeepFacing);
+            if (teleport.Transition is { } shown)
+            {
+                Transition(shown.Shape, show: true, center: false, shown.Frames, context);
+            }
         }
 
         private static int WindowPositionCode(WindowPosition position, Context context)

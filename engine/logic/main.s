@@ -38,6 +38,7 @@
 .import Menu_Test, Battle_Test: far, req_battle: far, Battle_Run: far
 .import Encounter_Reset
 .import Effects_EnterMap: far, Effects_Frame: far, Effects_Apply: far, Effects_Base: far, fx_map: far
+.import Transition_Reset: far
 
 ; Logic_Main is declared global in core_api.inc
 
@@ -89,6 +90,7 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         stz req_text_bank
         lda #0                          ; no battle requested (a soft reset keeps WRAM)
         sta f:req_flags
+        jsl Transition_Reset            ; nothing hidden
         jsr Map_Init
         jsr Events_Init
         jsr Party_NewGame               ; party, items and gold of a new game
@@ -434,6 +436,9 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         A8
         lda #$80
         sta shadow_inidisp
+        stz shadow_wobjsel              ; no transition window on other screens (Effects_Apply restores it)
+        stz shadow_cgwsel
+        stz shadow_hdmaen
         A16
         jsl Core_WaitFrame
         rts

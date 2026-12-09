@@ -32,6 +32,7 @@
 .export Effects_Tint: far, Effects_Flash: far, Effects_Shake: far, Effects_Mosaic: far
 .export fx_shake, fx_map, fx_arg, fx_cur, fx_amount, fx_used, fx_mosaic, fx_base
 .importzp map_info
+.import Transition_Step: far, Transition_Restore: far
 
 BG_COLORS       = 112                   ; CGRAM 16-127
 OBJ_COLORS      = 128                   ; CGRAM 128-255
@@ -202,6 +203,7 @@ fx_sn:          .res 2
 .proc Effects_Frame
         .a16
         .i16
+        jsl Transition_Step             ; (a running screen transition)
         lda f:fx_t                      ; tint
         cmp f:fx_n
         bcs @flash
@@ -303,6 +305,7 @@ Halves: .word DIRTY_BG, DIRTY_OBJ
 .proc Effects_Apply
         .a16
         .i16
+        jsl Transition_Restore          ; a hidden screen stays black
         jsr MosaicShadow
         jsr Amounts
         lda f:fx_amount

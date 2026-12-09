@@ -258,7 +258,8 @@ public sealed class CommandDescriber(SystemData system, IReadOnlyDictionary<stri
         SetVariable set => $"Variable [{Variable(set.Id)}] {OperationSymbol(set.Operation)} {Operand(set.Operand)}",
         SetSelfSwitch self => $"Self switch {self.Name} = {(self.On ? "ON" : "OFF")}",
         Teleport teleport => Invariant($"Teleport: {MapName(teleport.Map)} ({teleport.X}, {teleport.Y})") +
-                             (teleport.Facing is { } facing ? $", facing {Lower(facing)}" : string.Empty),
+                             (teleport.Facing is { } facing ? $", facing {Lower(facing)}" : string.Empty) +
+                             (teleport.Transition is { } transition ? Invariant($", {ShapeName(transition.Shape)} ({transition.Frames} frames)") : string.Empty),
         MoveRoute move => $"Move route: {Target(move.Target)} – {Steps(move.Steps)}{RouteFlags(move)}",
         WaitForMoves => "Wait for all moves",
         SetEventPosition position => Invariant($"Event position: {Target(position.Target)} to ({position.X}, {position.Y})"),
@@ -288,6 +289,7 @@ public sealed class CommandDescriber(SystemData system, IReadOnlyDictionary<stri
         TintScreen tint => Invariant($"Tint screen: red {tint.Red:+0;-0;0}, green {tint.Green:+0;-0;0}, blue {tint.Blue:+0;-0;0}, {Frames(tint.Frames, tint.Wait)}"),
         FlashScreen flash => Invariant($"Flash screen: ({flash.Red}, {flash.Green}, {flash.Blue}), {Frames(flash.Frames, flash.Wait)}"),
         ShakeScreen shake => Invariant($"Shake screen: strength {shake.Strength}, speed {shake.Speed}, {Frames(shake.Frames, shake.Wait)}"),
+        ScreenTransition transition => Invariant($"{(transition.Show ? "Show" : "Hide")} screen: {ShapeName(transition.Shape)}{(transition.Shape == TransitionShape.Iris && transition.OnScreenCenter ? " (screen middle)" : string.Empty)}, {transition.Frames} frames"),
         SetMosaic mosaic => Invariant($"Mosaic: {(mosaic.Size == 0 ? "off" : Invariant($"size {mosaic.Size}"))}, {Frames(mosaic.Frames, mosaic.Wait)}"),
         MenuAccess access => access.Allowed ? "Allow the main menu" : "Forbid the main menu",
         Shop shop => Shop(shop),
@@ -315,6 +317,16 @@ public sealed class CommandDescriber(SystemData system, IReadOnlyDictionary<stri
         var goods = shop.Goods.Select(id => _db.Item(id)?.Name ?? (id < 0 ? "(removed item)" : Invariant($"item {id:D3} (missing)")));
         return $"Shop ({kind}): {(shop.Goods.Count == 0 ? "(no goods)" : string.Join(", ", goods))}";
     }
+
+    public static string ShapeName(TransitionShape shape) => shape switch
+    {
+        TransitionShape.Iris => "iris",
+        TransitionShape.WipeLeft => "wipe to the left",
+        TransitionShape.WipeRight => "wipe to the right",
+        TransitionShape.WipeUp => "wipe upwards",
+        TransitionShape.WipeDown => "wipe downwards",
+        _ => "blinds",
+    };
 
     private static string Frames(int frames, bool wait) =>
         (frames == 0 ? "at once" : Invariant($"{frames} frames")) + (wait && frames > 0 ? " (wait)" : string.Empty);

@@ -99,6 +99,10 @@ public static class Op
     public const byte Shake = 0x50;
     /// <summary>size8, frames8, wait8: the mosaic of BG1 and BG2.</summary>
     public const byte Mosaic = 0x52;
+    /// <summary>shape8, flags8 (<see cref="TransitionShow"/>, <see cref="TransitionCenter"/>), frames8: the screen hides or shows; the context waits.</summary>
+    public const byte Transition = 0x54;
+    public const byte TransitionShow = 0x01;
+    public const byte TransitionCenter = 0x02;
     public const byte BattleEscape = 0x01;
     public const byte BattleBranches = 0x02;
 
@@ -460,6 +464,13 @@ public static class EventDisassembler
             {
                 var size = blob[pc++];
                 text = Inv($"mosaic {size} {blob[pc++]}") + (blob[pc++] != 0 ? " wait" : string.Empty);
+                break;
+            }
+            case Op.Transition:
+            {
+                var shape = (Core.Project.TransitionShape)blob[pc++];
+                var flags = blob[pc++];
+                text = Inv($"{((flags & Op.TransitionShow) != 0 ? "show" : "hide")} {shape.ToString().ToLowerInvariant()}{((flags & Op.TransitionCenter) != 0 ? " center" : string.Empty)} {blob[pc++]}");
                 break;
             }
             case Op.SaveMenu:

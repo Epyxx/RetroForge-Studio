@@ -370,6 +370,7 @@ public enum CommandKind
     Flash,
     Shake,
     Mosaic,
+    Transition,
 }
 
 /// <summary>A battler of a troop event command: a side and its slot (0 = all of the side).</summary>
@@ -425,6 +426,7 @@ public static partial class CommandCatalog
             new(CommandKind.Flash, "Flash screen", "A flash of a color that fades"),
             new(CommandKind.Shake, "Shake screen", "The picture shakes sideways"),
             new(CommandKind.Mosaic, "Mosaic", "The map as blocks of pixels"),
+            new(CommandKind.Transition, "Hide / show screen", "The screen goes black or comes back with a shape (iris, wipe, blinds)"),
         ]),
         new("Sound",
         [
@@ -539,6 +541,7 @@ public static partial class CommandCatalog
             CommandKind.Flash => new FlashScreen(),
             CommandKind.Shake => new ShakeScreen(),
             CommandKind.Mosaic => new SetMosaic(),
+            CommandKind.Transition => new ScreenTransition(),
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
     }

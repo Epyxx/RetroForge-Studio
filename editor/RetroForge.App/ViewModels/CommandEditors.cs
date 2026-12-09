@@ -80,6 +80,7 @@ public static class CommandEditors
         FlashScreen c => new FlashEditorViewModel(context, c),
         ShakeScreen c => new ShakeEditorViewModel(context, c),
         SetMosaic c => new MosaicEditorViewModel(context, c),
+        ScreenTransition c => new TransitionEditorViewModel(context, c),
         ChangeBattlerHp c => new BattlerHpEditorViewModel(context, c),
         ChangeBattlerState c => new BattlerStateEditorViewModel(context, c),
         Comment c => new CommentEditorViewModel(context, c),
@@ -833,6 +834,7 @@ public sealed class TeleportEditorViewModel : CommandEditorViewModel
     {
         (_map, _x, _y, _facing) = (command.Map, command.X, command.Y, command.Facing);
         Maps = context.Maps();
+        Init(command);
     }
 
     public IReadOnlyList<Choice<string>> Maps { get; }
@@ -875,7 +877,42 @@ public sealed class TeleportEditorViewModel : CommandEditorViewModel
         _ => null,
     };
 
-    public override EventCommand Build() => new Teleport { Map = _map, X = (int)_x, Y = (int)_y, Facing = _facing };
+    private TransitionShape? _transition;
+    private decimal _transitionFrames = 20;
+
+    /// <summary>The fade (null) or a shape that hides the screen before and shows it after the map change.</summary>
+    public static IReadOnlyList<Choice<TransitionShape?>> TransitionChoices { get; } =
+        [new(null, "Fade"), .. TransitionEditorViewModel.Shapes.Select(s => new Choice<TransitionShape?>(s.Value, s.Label))];
+
+    public IReadOnlyList<Choice<TransitionShape?>> Transitions => TransitionChoices;
+
+    public Choice<TransitionShape?>? Transition
+    {
+        get => Find(TransitionChoices, _transition);
+        set
+        {
+            if (value is not null && SetField(ref _transition, value.Value))
+            {
+                OnPropertyChanged(nameof(HasShape));
+            }
+        }
+    }
+
+    public bool HasShape => _transition is not null;
+    public decimal TransitionFrames { get => _transitionFrames; set => SetField(ref _transitionFrames, value); }
+
+    public override EventCommand Build() => new Teleport
+    {
+        Map = _map, X = (int)_x, Y = (int)_y, Facing = _facing,
+        Transition = _transition is { } shape ? new TeleportTransition { Shape = shape, Frames = (int)_transitionFrames } : null,
+    };
+
+    /// <summary>Sets the transition fields from the command (called by the constructor).</summary>
+    private void Init(Teleport command)
+    {
+        _transition = command.Transition?.Shape;
+        _transitionFrames = command.Transition?.Frames ?? 20;
+    }
 
     private GameMap? Target => Context.Folder.Maps.GetValueOrDefault(_map);
 }
@@ -1884,3 +1921,93 @@ public sealed class MosaicEditorViewModel(EventEditorContext context, SetMosaic 
 
     public override EventCommand Build() => new SetMosaic { Size = (int)_size, Frames = (int)_frames, Wait = _wait };
 }
+
+/// <summary>Hide / show screen: a shape over 1-255 frames, with a preview of any moment.</summary>
+public sealed class TransitionEditorViewModel(EventEditorContext context, ScreenTransition command) : CommandEditorViewModel(context, "Hide / show screen")
+{
+    private TransitionShape _shape = command.Shape;
+    private bool _show = command.Show;
+    private bool _center = command.OnScreenCenter;
+    private decimal _frames = command.Frames;
+    private double _moment = 50;
+
+    public static IReadOnlyList<Choice<TransitionShape>> Shapes { get; } =
+        [.. Enum.GetValues<TransitionShape>().Select(s => new Choice<TransitionShape>(s, char.ToUpperInvariant(CommandDescriber.ShapeName(s)[0]) + CommandDescriber.ShapeName(s)[1..]))];
+
+    public static IReadOnlyList<Choice<bool>> Directions { get; } = [new(false, "Hide the screen"), new(true, "Show the screen")];
+
+    public IReadOnlyList<Choice<TransitionShape>> ShapeChoices => Shapes;
+    public IReadOnlyList<Choice<bool>> DirectionChoices => Directions;
+
+    public Choice<TransitionShape>? Shape
+    {
+        get => Find(Shapes, _shape);
+        set { if (value is not null && SetField(ref _shape, value.Value)) Changed(); }
+    }
+
+    public Choice<bool>? Direction
+    {
+        get => Find(Directions, _show);
+        set { if (value is not null && SetField(ref _show, value.Value)) Changed(); }
+    }
+
+    public bool OnScreenCenter { get => _center; set { if (SetField(ref _center, value)) Changed(); } }
+    public bool IsIris => _shape == TransitionShape.Iris;
+    public decimal Frames { get => _frames; set { if (SetField(ref _frames, value)) Changed(); } }
+    public static int MaxFrames => ScreenTransition.MaxFrames;
+
+    /// <summary>The moment the preview shows, 0-100 % of the frames.</summary>
+    public double Moment { get => _moment; set { if (SetField(ref _moment, value)) Changed(); } }
+
+    /// <summary>The screen at that moment: the picture (gray) where it shows, black elsewhere; the player's cell marked.</summary>
+    public WriteableBitmap Preview
+    {
+        get
+        {
+            const int w = Compiler.Effects.Transitions.Width, h = Compiler.Effects.Transitions.Height;
+            var n = Math.Max(1, (int)_frames);
+            var t = Math.Clamp((int)Math.Round(_moment / 100 * n), 0, n);
+            var (cx, cy) = _center ? (128, 112) : (128, 120);
+            var lines = t >= n
+                ? [.. Enumerable.Repeat(_show ? (0, 255) : (255, 0), h)]
+                : Compiler.Effects.Transitions.Lines(_shape, _show, t, n, cx, cy);
+            var pixels = new int[w * h];
+            for (var y = 0; y < h; y++)
+            {
+                for (var x = 0; x < w; x++)
+                {
+                    var shown = x >= lines[y].Left && x <= lines[y].Right;
+                    var checker = (x / 16 + y / 16) % 2 == 0;
+                    pixels[y * w + x] = !shown ? unchecked((int)0xFF000000) : checker ? unchecked((int)0xFF5A7A5A) : unchecked((int)0xFF4A6A4A);
+                }
+            }
+            if (!_center)
+            {
+                for (var y = 112; y < 128; y++)
+                {
+                    for (var x = 120; x < 136; x++)
+                    {
+                        if (x >= lines[y].Left && x <= lines[y].Right)
+                        {
+                            pixels[y * w + x] = unchecked((int)0xFFE8C060);
+                        }
+                    }
+                }
+            }
+            return RetroForge.App.Rendering.PixelImages.ToBitmap(pixels, w, h);
+        }
+    }
+
+    public string Hint => "The event waits until the shape is done. A hidden screen stays black (also after menus and map changes) " +
+                          "until it is shown again; the iris closes on the player (the yellow cell) or on the middle of the screen.";
+
+    private void Changed()
+    {
+        OnPropertyChanged(nameof(Preview));
+        OnPropertyChanged(nameof(IsIris));
+    }
+
+    public override EventCommand Build() =>
+        new ScreenTransition { Shape = _shape, Show = _show, Frames = (int)_frames, OnScreenCenter = _shape == TransitionShape.Iris && _center };
+}
+

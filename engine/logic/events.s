@@ -51,6 +51,7 @@
 .import req_shop, req_shop_bank, req_save, req_title
 .importzp ch_route_bank
 .import Effects_Tint: far, Effects_Flash: far, Effects_Shake: far, Effects_Mosaic: far, fx_arg: far
+.import Transition_Start: far
 
 MAX_EVENTS      = 64
 CTX_COUNT       = 12
@@ -186,6 +187,7 @@ OpTable:        .addr OpEnd, OpText, OpChoices, OpJump, OpJumpIfNot, OpWait, OpS
                 .addr OpGold, OpItems, OpParty, OpExp, OpLevel, OpHp, OpMp, OpRecover, OpEquip, OpName
                 .addr OpMenuAccess, OpShop, OpSaveMenu, OpSaveAccess, OpGameOver, OpToTitle
                 .addr OpPlayerSpeed, OpState, OpSkills, OpBattle, OpTint, OpFlash, OpShake, OpMosaic
+                .addr OpTransition
 OP_LIMIT        = * - OpTable
 StateTable:     .addr FadeStep, Execute, WaitFrames, WaitText, WaitChoice, WaitMap, FadeStep
                 .addr WaitRoute, WaitRoutes, WaitShop, WaitSave, WaitBattle ; (ST_FREE: FadeStep as before)
@@ -1959,6 +1961,29 @@ VarOps:         .addr VarSet, VarAdd, VarSub, VarMul, VarDiv, VarMod
         sta CTX_STATE
         rts
 @go:    jmp Next
+.endproc
+
+; shape8, flags8, frames8: the screen hides or shows (transition.s); the context waits.
+.proc OpTransition
+        .a16
+        .i16
+        ldx #0
+        ldy #1
+:       lda [CTX_PC], y
+        and #$00FF
+        sta f:fx_arg, x
+        iny
+        inx
+        inx
+        cpx #6
+        bne :-
+        CALL_EFFECT Transition_Start
+        lda f:fx_arg + 4
+        sta CTX_WAIT
+        ADVANCE 4
+        lda #ST_WAIT
+        sta CTX_STATE
+        rts
 .endproc
 
 ; size8, frames8, wait8: the mosaic.

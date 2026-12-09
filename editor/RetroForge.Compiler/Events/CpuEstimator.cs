@@ -58,7 +58,7 @@ public sealed record CpuEstimate(
         yield return string.Create(CultureInfo.InvariantCulture,
             $"{ParallelEvents} parallel event(s)              {P(ParallelClocks)}");
         yield return $"page refresh                      {P(RefreshClocks)}";
-        yield return $"tint or flash (palettes)          {P(EffectClocks)}";
+        yield return $"screen effects (tint, transitions) {P(EffectClocks)}";
         yield return $"message (opening or typing fast)  {P(MessageClocks)}";
     }
 }
@@ -82,6 +82,9 @@ public static class CpuEstimator
     public const int TypingClocks = 112560;
     /// <summary>A frame of a changing tint or flash: the amounts, the tables and one half of the palettes (128 colors).</summary>
     public const int EffectFrameClocks = 6400 * VmCosts.ClocksPerUnit;
+
+    /// <summary>A frame of a running screen transition: the next line buffer (the slowest: an iris on a player at the top or bottom edge).</summary>
+    public const int TransitionFrameClocks = 10470 * VmCosts.ClocksPerUnit;
     public const int TypingClocks_ = 0;          // message typing fast: 4 characters in one frame
 
     /// <summary>Compiles the events of a map and estimates it; null (with errors) if that fails.</summary>
@@ -119,6 +122,7 @@ public static class CpuEstimator
         var changesState = false;
         var messages = false;
         var colors = false;
+        var transitions = false;
         for (var e = 0; e < count; e++)
         {
             var record = EventLayout.HeaderSize + e * EventLayout.EventSize;
@@ -143,6 +147,7 @@ public static class CpuEstimator
                 changesState |= ChangesState(blob, script);
                 messages |= Reachable(blob, script).Any(pc => blob[pc] is Op.Text or Op.Choices);
                 colors |= Reachable(blob, script).Any(pc => blob[pc] is Op.Tint or Op.Flash);
+                transitions |= Reachable(blob, script).Any(pc => blob[pc] is Op.Transition);
                 if (blob[page + EventLayout.PageTrigger] == (byte)EventTrigger.Parallel)
                 {
                     parallelTurn = Math.Max(parallelTurn, turn);
@@ -175,7 +180,7 @@ public static class CpuEstimator
             movingCount,
             parallel.Count,
             messages,
-            colors ? EffectFrameClocks : 0);
+            (colors ? EffectFrameClocks : 0) + (transitions ? TransitionFrameClocks : 0));
     }
 
     /// <summary>
@@ -244,7 +249,7 @@ public static class CpuEstimator
     /// <summary>Instructions that end the context's turn (they wait or end the script).</summary>
     private static bool Yields(byte[] blob, int pc) => blob[pc] switch
     {
-        Op.End or Op.Text or Op.Choices or Op.Wait or Op.Teleport or Op.WaitMoves or Op.Erase or Op.Fade => true,
+        Op.End or Op.Text or Op.Choices or Op.Wait or Op.Teleport or Op.WaitMoves or Op.Erase or Op.Fade or Op.Transition => true,
         Op.Move => (blob[pc + 2] & Op.MoveWait) != 0,
         _ => false,
     };

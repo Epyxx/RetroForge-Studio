@@ -182,7 +182,7 @@
 
     <!-- Teleport -->
     <DataTemplate DataType="vm:TeleportEditorViewModel">
-      <Grid ColumnDefinitions="90,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
+      <Grid ColumnDefinitions="90,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
         <TextBlock Classes="label" Text="Map" />
         <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Maps}" SelectedItem="{Binding Map}" />
         <TextBlock Classes="label" Grid.Row="1" Text="Position" />
@@ -194,6 +194,14 @@
         </StackPanel>
         <TextBlock Classes="label" Grid.Row="2" Text="Facing" />
         <ComboBox Grid.Row="2" Grid.Column="1" Width="200" ItemsSource="{Binding Facings}" SelectedItem="{Binding Facing}" />
+        <TextBlock Classes="label" Grid.Row="3" Text="Transition" />
+        <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+          <ComboBox Width="200" ItemsSource="{Binding Transitions}" SelectedItem="{Binding Transition}"
+                    ToolTip.Tip="The fade, or a shape that hides the screen before and shows it after the map change" />
+          <NumericUpDown Value="{Binding TransitionFrames}" Minimum="1" Maximum="255" Increment="5" FormatString="0" Width="130"
+                         IsVisible="{Binding HasShape}" />
+          <TextBlock Text="frames each" VerticalAlignment="Center" IsVisible="{Binding HasShape}" />
+        </StackPanel>
       </Grid>
     </DataTemplate>
 
@@ -588,6 +596,28 @@
           <CheckBox Content="Wait until done" IsChecked="{Binding Wait}" />
         </StackPanel>
         <TextBlock Classes="hint" Text="{Binding Hint}" TextWrapping="Wrap" MaxWidth="480" />
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- Hide / show screen -->
+    <DataTemplate DataType="vm:TransitionEditorViewModel">
+      <StackPanel Orientation="Horizontal" Spacing="16">
+        <StackPanel Spacing="8" Width="300">
+          <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding DirectionChoices}" SelectedItem="{Binding Direction}" />
+          <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding ShapeChoices}" SelectedItem="{Binding Shape}" />
+          <CheckBox Content="On the middle of the screen (not the player)" IsChecked="{Binding OnScreenCenter}" IsVisible="{Binding IsIris}" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Classes="label" Text="Frames" VerticalAlignment="Center" />
+            <NumericUpDown Value="{Binding Frames}" Minimum="1" Maximum="{Binding MaxFrames}" Increment="5" FormatString="0" Width="150" />
+          </StackPanel>
+          <TextBlock Classes="hint" Text="{Binding Hint}" TextWrapping="Wrap" />
+        </StackPanel>
+        <StackPanel Spacing="6">
+          <Border Width="256" Height="224" Background="#000">
+            <Image Source="{Binding Preview}" Width="256" Height="224" RenderOptions.BitmapInterpolationMode="None" />
+          </Border>
+          <Slider Minimum="0" Maximum="100" Value="{Binding Moment}" Width="256" ToolTip.Tip="The moment the preview shows" />
+        </StackPanel>
       </StackPanel>
     </DataTemplate>
 

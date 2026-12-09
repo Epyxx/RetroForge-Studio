@@ -100,6 +100,10 @@ public sealed class CpuBudgetTests(ITestOutputHelper output)
         Parallel(16, 6, 13, new WaitCommand { Frames = 20 }, Add1()),
     ];
 
+    /// <summary>A parallel event that closes and opens an iris on the player, again and again.</summary>
+    private static MapEvent Iris() => Parallel(1, 3, 13, new ScreenTransition { Shape = TransitionShape.Iris, Frames = 40 },
+        new ScreenTransition { Shape = TransitionShape.Iris, Show = true, Frames = 40 });
+
     private static SetVariable Add1() => new() { Id = 1, Operation = VariableOperation.Add, Operand = new Operand { Value = 1 } };
 
     /// <summary>Rows of fixed NPCs: ids rise from the bottom row up, so the draw list is already sorted.</summary>
@@ -130,6 +134,20 @@ public sealed class CpuBudgetTests(ITestOutputHelper output)
             ("busy-walk", m => m.Events = [.. Busy()], true, false, true),
             ("tint", m => m.Events = [Parallel(1, 3, 13, new TintScreen { Red = 12, Green = -9, Blue = 6, Frames = 30, Wait = true },
                 new TintScreen { Red = -12, Green = 9, Blue = -6, Frames = 30, Wait = true })], false, false, false),
+            ("transition", m => m.Events = [Iris()], false, false, true),
+            ("transition-edge", m => m.Events =                 // the player on the top row: an iris of one-sided lines
+            [
+                new MapEvent
+                {
+                    Id = 2, Name = "Top", X = 4, Y = 13,
+                    Pages =
+                    [
+                        new EventPage { Trigger = EventTrigger.Autorun, Commands = [new SetSelfSwitch(), new Teleport { Map = "map001", X = 10, Y = 0 }] },
+                        new EventPage { Conditions = new EventConditions { SelfSwitch = "A" } },
+                    ],
+                },
+                Iris(),
+            ], false, false, false),
         };
         var lines = new List<string>();
         var failures = 0;
