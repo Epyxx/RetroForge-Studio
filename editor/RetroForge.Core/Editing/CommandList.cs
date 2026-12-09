@@ -285,6 +285,10 @@ public sealed class CommandDescriber(SystemData system, IReadOnlyDictionary<stri
         ChangeBattlerHp hp => Invariant($"Change battler HP: {Battler(hp.Side, hp.Slot)} {Sign(hp.Operation)}{hp.Amount}"),
         ChangeBattlerState state => $"Change battler state: {Battler(state.Side, state.Slot)} {(state.Operation == ChangeOperation.Add ? "gets" : "loses")} {State(state.State)}",
         EndBattle => "End the battle",
+        TintScreen tint => Invariant($"Tint screen: red {tint.Red:+0;-0;0}, green {tint.Green:+0;-0;0}, blue {tint.Blue:+0;-0;0}, {Frames(tint.Frames, tint.Wait)}"),
+        FlashScreen flash => Invariant($"Flash screen: ({flash.Red}, {flash.Green}, {flash.Blue}), {Frames(flash.Frames, flash.Wait)}"),
+        ShakeScreen shake => Invariant($"Shake screen: strength {shake.Strength}, speed {shake.Speed}, {Frames(shake.Frames, shake.Wait)}"),
+        SetMosaic mosaic => Invariant($"Mosaic: {(mosaic.Size == 0 ? "off" : Invariant($"size {mosaic.Size}"))}, {Frames(mosaic.Frames, mosaic.Wait)}"),
         MenuAccess access => access.Allowed ? "Allow the main menu" : "Forbid the main menu",
         Shop shop => Shop(shop),
         Inn inn => Invariant($"Inn: {inn.Price:N0} {_db.Terms.Currency}"),
@@ -311,6 +315,9 @@ public sealed class CommandDescriber(SystemData system, IReadOnlyDictionary<stri
         var goods = shop.Goods.Select(id => _db.Item(id)?.Name ?? (id < 0 ? "(removed item)" : Invariant($"item {id:D3} (missing)")));
         return $"Shop ({kind}): {(shop.Goods.Count == 0 ? "(no goods)" : string.Join(", ", goods))}";
     }
+
+    private static string Frames(int frames, bool wait) =>
+        (frames == 0 ? "at once" : Invariant($"{frames} frames")) + (wait && frames > 0 ? " (wait)" : string.Empty);
 
     private static string Sign(ChangeOperation operation) => operation == ChangeOperation.Add ? "+" : "-";
 

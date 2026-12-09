@@ -47,6 +47,7 @@
 .export mn_x, mn_y, mn_w, mn_h, mn_pal, mn_value, mn_attr
 .export ls_x, ls_y, ls_w, ls_rows, ls_count, ls_top, ls_cursor, ls_draw, ls_step, ls_pal
 
+.import fx_map: far
 .import Main_FadeOut, Main_FadeIn, Map_RestoreTileset, Sound_Update, Sound_PlaySfx
 .import unpack_buf: far
 .import req_menu, req_menu_bank
@@ -318,6 +319,8 @@ POWERS          = 8
         lda mn_saved_h
         sta shadow_bg_scroll + 8
         jsr Map_RestoreTileset
+        lda #1                          ; the map screen again: Main_FadeIn applies the effects
+        sta f:fx_map
         stz core_lag_frames
         stz core_perf_max
         rts

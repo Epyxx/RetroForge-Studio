@@ -468,6 +468,10 @@ internal static class UiScreenshots
         new Shop { Goods = [1, 3, 2] },
         new Inn { Price = 30, Stayed = [], NotStayed = [] },
         new StartBattle { Troop = 1, CanEscape = false, Victory = [], Escaped = [], Defeated = [] },
+        new TintScreen { Red = -10, Green = -8, Blue = 6, Frames = 60, Wait = true },
+        new FlashScreen { Red = 31, Green = 24, Blue = 8, Frames = 20 },
+        new ShakeScreen { Strength = 5, Speed = 6, Frames = 45, Wait = true },
+        new SetMosaic { Size = 8, Frames = 30 },
         new SaveAccess { Allowed = false },
         new Comment { Text = "A note for the developer." },
     ];

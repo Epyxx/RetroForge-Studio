@@ -29,15 +29,15 @@ public static class VmCosts
     public const int BudgetClocks = BudgetUnits * ClocksPerUnit;
 
     // Offsets of the extra charges in the engine table (after the opcodes, see assets.inc).
-    public const int ExtraMultiplyOffset = 0x4C;
-    public const int ExtraDivideOffset = 0x4E;
-    public const int ExtraRandomOffset = 0x50;
-    public const int ExtraLevelOffset = 0x52;
+    public const int ExtraMultiplyOffset = 0x54;
+    public const int ExtraDivideOffset = 0x56;
+    public const int ExtraRandomOffset = 0x58;
+    public const int ExtraLevelOffset = 0x5A;
     /// <summary>Extra for a command on the whole party: a word each for EXP, level, HP, MP and recovery.</summary>
-    public const int ExtraPartyOffset = 0x54;
+    public const int ExtraPartyOffset = 0x5C;
     /// <summary>Extra for a state change of the whole party.</summary>
-    public const int ExtraStatePartyOffset = 0x5E;
-    public const int TableBytes = 0x60;
+    public const int ExtraStatePartyOffset = 0x66;
+    public const int TableBytes = 0x68;
 
     /// <summary>Party size the model assumes for commands on the whole party (the largest).</summary>
     public const int ModelPartySize = 4;
@@ -45,7 +45,7 @@ public static class VmCosts
     /// <summary>
     /// Base cost per opcode in master clocks, measured in Mesen 2.1.1 (worst case of 40 clocks
     /// DRAM refresh included). Variable: "set" with a constant; JumpIfNot: switch ON.
-    /// Teleport, Erase, Shop, SaveMenu, GameOver, ToTitle and Battle are estimates (they end the frame's turn anyway).
+    /// Teleport, Erase, Shop, SaveMenu, GameOver, ToTitle, Battle and the screen effects are estimates (they end the frame's turn anyway).
     /// </summary>
     private static readonly Dictionary<byte, int> BaseClocks = new()
     {
@@ -87,6 +87,10 @@ public static class VmCosts
         [Op.State] = 1988,            // one actor, add
         [Op.Skills] = 1934,           // learn a skill the actor does not know
         [Op.Battle] = 700,            // the battle runs in the main loop
+        [Op.Tint] = 900,              // the effect runs in Effects_Frame
+        [Op.Flash] = 900,
+        [Op.Shake] = 900,
+        [Op.Mosaic] = 800,
     };
 
     /// <summary>A state change of the whole party (<see cref="ModelPartySize"/> members) over one actor.</summary>

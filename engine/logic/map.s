@@ -28,6 +28,7 @@
 .export map_lower, map_upper, map_collision, meta_table
 .export Map_RestoreTileset, Map_ReloadTileset, unpack_buf
 
+.import Effects_Base: far, fx_shake: far
 .importzp pl_px, pl_py
 
 VRAM_MAP_CHR        = $0000             ; BG1/BG2 4bpp tiles
@@ -232,6 +233,7 @@ map_collision:  .res MAP_MAX_CELLS
         ldy #TSINFO_PALETTES_SIZE
         lda (tileset_info), y
         ldy #CGRAM_MAP
+        jsl Effects_Base                ; (the palettes' own colors for the effects)
         jsl Core_CgramNow
 
         UNPACK tileset_info, TSINFO_METATILES, meta_table
@@ -300,6 +302,8 @@ map_collision:  .res MAP_MAX_CELLS
         ; scroll shadows; vertical is -1 because the first visible line shows
         ; BG row VOFS + 1 (OBJ Y has the same offset, so both stay aligned)
         lda cam_x
+        sec
+        sbc f:fx_shake                  ; (the screen shake)
         sta shadow_bg_scroll + 0        ; BG1 H
         sta shadow_bg_scroll + 4        ; BG2 H
         lda cam_y

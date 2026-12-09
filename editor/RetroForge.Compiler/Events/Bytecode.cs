@@ -91,6 +91,14 @@ public static class Op
     /// escape (words): the main loop runs the battle while the context waits.
     /// </summary>
     public const byte Battle = 0x4A;
+    /// <summary>red8 green8 blue8 (signed), frames8, wait8: the map screen's tint.</summary>
+    public const byte Tint = 0x4C;
+    /// <summary>red8 green8 blue8, frames8, wait8: a flash that fades.</summary>
+    public const byte Flash = 0x4E;
+    /// <summary>strength8, speed8, frames16, wait8: the screen shakes sideways.</summary>
+    public const byte Shake = 0x50;
+    /// <summary>size8, frames8, wait8: the mosaic of BG1 and BG2.</summary>
+    public const byte Mosaic = 0x52;
     public const byte BattleEscape = 0x01;
     public const byte BattleBranches = 0x02;
 
@@ -434,6 +442,24 @@ public static class EventDisassembler
                     var defeat = Read16(blob, ref pc);
                     text += Inv($" victory {victory:X4} defeat {defeat:X4} escaped {Read16(blob, ref pc):X4}");
                 }
+                break;
+            }
+            case Op.Tint or Op.Flash:
+            {
+                var (r, g, b) = ((sbyte)blob[pc++], (sbyte)blob[pc++], (sbyte)blob[pc++]);
+                text = Inv($"{(op == Op.Tint ? "tint" : "flash")} ({r},{g},{b}) {blob[pc++]}") + (blob[pc++] != 0 ? " wait" : string.Empty);
+                break;
+            }
+            case Op.Shake:
+            {
+                var (strength, speed) = (blob[pc++], blob[pc++]);
+                text = Inv($"shake {strength} {speed} {Read16(blob, ref pc)}") + (blob[pc++] != 0 ? " wait" : string.Empty);
+                break;
+            }
+            case Op.Mosaic:
+            {
+                var size = blob[pc++];
+                text = Inv($"mosaic {size} {blob[pc++]}") + (blob[pc++] != 0 ? " wait" : string.Empty);
                 break;
             }
             case Op.SaveMenu:

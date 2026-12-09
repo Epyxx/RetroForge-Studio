@@ -50,6 +50,7 @@
 .import Party_Equip, Party_SetName, Party_ChangeState, Party_HasState, Party_ChangeSkill, Party_KnowsSkill
 .import req_shop, req_shop_bank, req_save, req_title
 .importzp ch_route_bank
+.import Effects_Tint: far, Effects_Flash: far, Effects_Shake: far, Effects_Mosaic: far, fx_arg: far
 
 MAX_EVENTS      = 64
 CTX_COUNT       = 12
@@ -184,7 +185,7 @@ OpTable:        .addr OpEnd, OpText, OpChoices, OpJump, OpJumpIfNot, OpWait, OpS
                 .addr OpErase, OpFade, OpPlayMusic, OpFadeMusic, OpPlaySound
                 .addr OpGold, OpItems, OpParty, OpExp, OpLevel, OpHp, OpMp, OpRecover, OpEquip, OpName
                 .addr OpMenuAccess, OpShop, OpSaveMenu, OpSaveAccess, OpGameOver, OpToTitle
-                .addr OpPlayerSpeed, OpState, OpSkills, OpBattle
+                .addr OpPlayerSpeed, OpState, OpSkills, OpBattle, OpTint, OpFlash, OpShake, OpMosaic
 OP_LIMIT        = * - OpTable
 StateTable:     .addr FadeStep, Execute, WaitFrames, WaitText, WaitChoice, WaitMap, FadeStep
                 .addr WaitRoute, WaitRoutes, WaitShop, WaitSave, WaitBattle ; (ST_FREE: FadeStep as before)
@@ -1850,6 +1851,132 @@ VarOps:         .addr VarSet, VarAdd, VarSub, VarMul, VarDiv, VarMod
         lda #ST_BATTLE
         sta CTX_STATE
         rts
+.endproc
+
+; Call a far effects routine with D = $0000 and return to the context's D.
+.macro CALL_EFFECT routine
+        phd
+        pea $0000
+        pld
+        jsl routine
+        pld
+.endmacro
+
+; red8 green8 blue8 (signed), frames8, wait8: the tint (effects.s).
+.proc OpTint
+        .a16
+        .i16
+        ldy #1
+        ldx #0
+:       lda [CTX_PC], y
+        and #$00FF
+        cmp #$80
+        bcc :+
+        ora #$FF00
+:       sta f:fx_arg, x
+        iny
+        inx
+        inx
+        cpx #6
+        bne :--
+        lda [CTX_PC], y                 ; frames (Y = 4)
+        and #$00FF
+        sta f:fx_arg + 6
+        CALL_EFFECT Effects_Tint
+        ; fall through
+.endproc
+
+; Common end of tint and flash: frames at CTX_PC + 4, wait at + 5, 6 bytes.
+.proc EffectEnd
+        .a16
+        .i16
+        ldy #4
+        lda [CTX_PC], y                 ; frames (low), wait (high)
+        sta CTX_T0
+        ADVANCE 6
+        ; fall through
+.endproc
+
+; Wait CTX_T0 low byte frames if its high byte is set (else go on).
+.proc EffectWait
+        .a16
+        .i16
+        lda CTX_T0
+        cmp #$0100
+        bcc @go
+        and #$00FF
+        beq @go
+        sta CTX_WAIT
+        lda #ST_WAIT
+        sta CTX_STATE
+        rts
+@go:    jmp Next
+.endproc
+
+; red8 green8 blue8, frames8, wait8: a flash.
+.proc OpFlash
+        .a16
+        .i16
+        ldy #1
+        ldx #0
+:       lda [CTX_PC], y
+        and #$00FF
+        sta f:fx_arg, x
+        iny
+        inx
+        inx
+        cpx #8
+        bne :-
+        CALL_EFFECT Effects_Flash
+        jmp EffectEnd
+.endproc
+
+; strength8, speed8, frames16, wait8: the screen shakes.
+.proc OpShake
+        .a16
+        .i16
+        ldy #1
+        lda [CTX_PC], y
+        and #$00FF
+        sta f:fx_arg
+        iny
+        lda [CTX_PC], y
+        and #$00FF
+        sta f:fx_arg + 2
+        iny
+        lda [CTX_PC], y
+        sta f:fx_arg + 4
+        CALL_EFFECT Effects_Shake
+        ldy #5
+        lda [CTX_PC], y
+        and #$00FF
+        ADVANCE 6
+        cmp #0
+        beq @go
+        lda f:fx_arg + 4
+        sta CTX_WAIT
+        lda #ST_WAIT
+        sta CTX_STATE
+        rts
+@go:    jmp Next
+.endproc
+
+; size8, frames8, wait8: the mosaic.
+.proc OpMosaic
+        .a16
+        .i16
+        ldy #1
+        lda [CTX_PC], y
+        and #$00FF
+        sta f:fx_arg
+        iny
+        lda [CTX_PC], y                 ; frames (low), wait (high)
+        sta CTX_T0
+        and #$00FF
+        sta f:fx_arg + 2
+        CALL_EFFECT Effects_Mosaic
+        ADVANCE 4
+        jmp EffectWait
 .endproc
 
 ; The save screen (save.s): the main loop runs it while the context waits.

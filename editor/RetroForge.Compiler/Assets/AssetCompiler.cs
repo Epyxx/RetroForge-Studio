@@ -416,6 +416,10 @@ public static class AssetCompiler
         {
             errors.Add(Invariant($"Map '{key}': encounter troop {id} does not exist."));
         }
+        if (folder.Maps[key].Tint is { } tint && new[] { tint.Red, tint.Green, tint.Blue }.Any(v => v is < -ScreenTint.Max or > ScreenTint.Max))
+        {
+            errors.Add(Invariant($"Map '{key}': the tint ({tint.Red}, {tint.Green}, {tint.Blue}) must be within -31..31 each."));
+        }
         if (battle.EncounterSteps > 0 && battle.Troops.Count == 0)
         {
             errors.Add(Invariant($"Map '{key}': encounters every {battle.EncounterSteps} steps need at least one troop."));
@@ -622,6 +626,8 @@ public static class AssetCompiler
             Line(Invariant($"        .word ${map.Music:X4}                   ; music"));
             Line(Invariant($"        .word ${map.BattleBackground:X4}, {m.Battle.EncounterSteps}    ; battle background, steps between encounters"));
             Line(Invariant($"        .addr MapTroops{map.Index}"));
+            var tint = m.Tint ?? new ScreenTint();
+            Line(Invariant($"        .byte {(byte)(sbyte)Math.Clamp(tint.Red, -31, 31)}, {(byte)(sbyte)Math.Clamp(tint.Green, -31, 31)}, {(byte)(sbyte)Math.Clamp(tint.Blue, -31, 31)}, 0   ; tint"));
         }
         foreach (var map in assets.Maps)
         {

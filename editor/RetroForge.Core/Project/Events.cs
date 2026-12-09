@@ -175,6 +175,10 @@ public enum MoveStep
 [JsonDerivedType(typeof(ChangeBattlerHp), "battlerHp")]
 [JsonDerivedType(typeof(ChangeBattlerState), "battlerState")]
 [JsonDerivedType(typeof(EndBattle), "endBattle")]
+[JsonDerivedType(typeof(TintScreen), "tint")]
+[JsonDerivedType(typeof(FlashScreen), "flash")]
+[JsonDerivedType(typeof(ShakeScreen), "shake")]
+[JsonDerivedType(typeof(SetMosaic), "mosaic")]
 [JsonDerivedType(typeof(MenuAccess), "menuAccess")]
 [JsonDerivedType(typeof(Shop), "shop")]
 [JsonDerivedType(typeof(Inn), "inn")]
@@ -546,6 +550,72 @@ public sealed class ChangeBattlerState : EventCommand
 
 /// <summary>A troop event: the battle ends at once (like an escape, without rewards).</summary>
 public sealed class EndBattle : EventCommand;
+
+/// <summary>
+/// Tints the map screen: every color of the map's palettes (tiles and characters, not the windows)
+/// changes by red, green and blue (−31..31 each, the color's 0-31 range clamped), over 0-255
+/// frames (0 = at once). The map's own tint is set when a map is entered.
+/// </summary>
+public sealed class TintScreen : EventCommand
+{
+    public const int MaxFrames = 255;
+
+    public int Red { get; set; }
+
+    public int Green { get; set; }
+
+    public int Blue { get; set; }
+
+    public int Frames { get; set; } = 30;
+
+    /// <summary>The event waits until the tint is reached.</summary>
+    public bool Wait { get; set; }
+}
+
+/// <summary>A flash of a color (0-31 each, added to the map's colors) that fades over 1-255 frames.</summary>
+public sealed class FlashScreen : EventCommand
+{
+    public const int MaxFrames = 255;
+
+    public int Red { get; set; } = 31;
+
+    public int Green { get; set; } = 31;
+
+    public int Blue { get; set; } = 31;
+
+    public int Frames { get; set; } = 20;
+
+    public bool Wait { get; set; }
+}
+
+/// <summary>
+/// Shakes the map screen sideways: the picture moves by <see cref="Speed"/> pixels a frame
+/// (1-9) up to twice <see cref="Strength"/> pixels (1-9) to each side, for 1-9999 frames.
+/// </summary>
+public sealed class ShakeScreen : EventCommand
+{
+    public const int MaxLevel = 9, MaxFrames = 9999;
+
+    public int Strength { get; set; } = 4;
+
+    public int Speed { get; set; } = 4;
+
+    public int Frames { get; set; } = 30;
+
+    public bool Wait { get; set; }
+}
+
+/// <summary>The map's layers as blocks of 1-16 pixels (size 0-15, 0 = sharp), reached over 0-255 frames.</summary>
+public sealed class SetMosaic : EventCommand
+{
+    public const int MaxSize = 15, MaxFrames = 255;
+
+    public int Size { get; set; } = 8;
+
+    public int Frames { get; set; } = 20;
+
+    public bool Wait { get; set; }
+}
 
 /// <summary>Gives an actor another name.</summary>
 public sealed class ChangeName : EventCommand

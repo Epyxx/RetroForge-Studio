@@ -36,6 +36,7 @@
 .exportzp ch_player_route, ch_route_bank
 .export ch_px, ch_py, ch_facing, ch_frame, ch_slot, ch_shown, ch_charset
 
+.import Effects_Base: far, fx_shake: far
 .importzp map_info, cam_x, cam_y, mt_mx, mt_my, ev_blob
 .importzp pl_x, pl_y, pl_px, pl_py, pl_facing, pl_frame, pl_moving
 .import ev_count, ev_x, ev_y, ev_page, ev_flags, vm_ctx
@@ -258,6 +259,7 @@ Bit32:          .word 1, 2, 4, 8, $10, $20, $40, $80, $100, $200, $400, $800, $1
         adc #CGRAM_OBJ + 16
         tay
         lda #32
+        jsl Effects_Base                ; (the palettes' own colors for the effects)
         jsl Core_CgramNow
         inc ch_i
         inc ch_i
@@ -1077,6 +1079,8 @@ Bit32:          .word 1, 2, 4, 8, $10, $20, $40, $80, $100, $200, $400, $800, $1
         lda pl_px
         sec
         sbc cam_x
+        clc
+        adc f:fx_shake                  ; (the screen shake)
         sta ch_sx
         lda pl_py
         sec
@@ -1099,6 +1103,8 @@ Bit32:          .word 1, 2, 4, 8, $10, $20, $40, $80, $100, $200, $400, $800, $1
         lda f:ch_px, x
         sec
         sbc cam_x
+        clc
+        adc f:fx_shake
         sta ch_sx
         lda f:ch_py, x
         sec

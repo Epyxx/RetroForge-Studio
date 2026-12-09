@@ -634,6 +634,39 @@ public static class EventCompiler
                 case StartBattle battle:
                     Battle(battle, context);
                     break;
+                case TintScreen tint:
+                    Byte(Op.Tint);
+                    Color(tint.Red, tint.Green, tint.Blue, -ScreenTint.Max, ScreenTint.Max, "tint screen", context);
+                    Byte(Frames(tint.Frames, 0, TintScreen.MaxFrames, "tint screen", context));
+                    Byte(tint.Wait ? 1 : 0);
+                    break;
+                case FlashScreen flash:
+                    Byte(Op.Flash);
+                    Color(flash.Red, flash.Green, flash.Blue, 0, ScreenTint.Max, "flash screen", context);
+                    Byte(Frames(flash.Frames, 1, FlashScreen.MaxFrames, "flash screen", context));
+                    Byte(flash.Wait ? 1 : 0);
+                    break;
+                case ShakeScreen shake:
+                    if (shake.Strength is < 1 or > ShakeScreen.MaxLevel || shake.Speed is < 1 or > ShakeScreen.MaxLevel)
+                    {
+                        context.Error(FormattableString.Invariant($"shake screen: strength {shake.Strength} and speed {shake.Speed} must be within 1-{ShakeScreen.MaxLevel}"));
+                    }
+                    Byte(Op.Shake);
+                    Byte(Math.Clamp(shake.Strength, 1, ShakeScreen.MaxLevel));
+                    Byte(Math.Clamp(shake.Speed, 1, ShakeScreen.MaxLevel));
+                    Word(Frames(shake.Frames, 1, ShakeScreen.MaxFrames, "shake screen", context));
+                    Byte(shake.Wait ? 1 : 0);
+                    break;
+                case SetMosaic mosaic:
+                    if (mosaic.Size is < 0 or > SetMosaic.MaxSize)
+                    {
+                        context.Error(FormattableString.Invariant($"mosaic: size {mosaic.Size} is outside 0-{SetMosaic.MaxSize}"));
+                    }
+                    Byte(Op.Mosaic);
+                    Byte(Math.Clamp(mosaic.Size, 0, SetMosaic.MaxSize));
+                    Byte(Frames(mosaic.Frames, 0, SetMosaic.MaxFrames, "mosaic", context));
+                    Byte(mosaic.Wait ? 1 : 0);
+                    break;
                 case OpenSaveMenu:
                     Byte(Op.SaveMenu);
                     break;
@@ -699,6 +732,27 @@ public static class EventCompiler
             }
             var commands = InnCommands(new Inn { Price = price, Stayed = inn.Stayed, NotStayed = inn.NotStayed }, context.Folder.Database.Terms);
             Commands(commands, context, "inn");
+        }
+
+        /// <summary>Three color amounts within min-max as signed bytes.</summary>
+        private void Color(int red, int green, int blue, int min, int max, string what, Context context)
+        {
+            if (new[] { red, green, blue }.Any(v => v < min || v > max))
+            {
+                context.Error(FormattableString.Invariant($"{what}: red {red}, green {green} and blue {blue} must be within {min}..{max}"));
+            }
+            Byte(Math.Clamp(red, min, max));
+            Byte(Math.Clamp(green, min, max));
+            Byte(Math.Clamp(blue, min, max));
+        }
+
+        private static int Frames(int frames, int min, int max, string what, Context context)
+        {
+            if (frames < min || frames > max)
+            {
+                context.Error(FormattableString.Invariant($"{what}: {frames} frames is outside {min}-{max}"));
+            }
+            return Math.Clamp(frames, min, max);
         }
 
         /// <summary>The battle and, with branches, the targets of its outcomes (victory, defeat, escape).</summary>

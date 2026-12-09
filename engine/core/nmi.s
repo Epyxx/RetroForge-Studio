@@ -79,6 +79,8 @@ JOYPAD_START_DELAY = 24
         sta INIDISP
         lda shadow_tm
         sta TM
+        lda shadow_mosaic
+        sta MOSAIC
         ; scroll registers are write-twice: low byte, then high byte (I 2-24 #1)
 .repeat 8, i
         lda shadow_bg_scroll + i * 2

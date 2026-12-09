@@ -76,6 +76,10 @@ public static class CommandEditors
         SaveAccess c => new SaveAccessEditorViewModel(context, c),
         ChangePlayerSpeed c => new PlayerSpeedEditorViewModel(context, c),
         StartBattle c => new BattleEditorViewModel(context, c),
+        TintScreen c => new TintEditorViewModel(context, c),
+        FlashScreen c => new FlashEditorViewModel(context, c),
+        ShakeScreen c => new ShakeEditorViewModel(context, c),
+        SetMosaic c => new MosaicEditorViewModel(context, c),
         ChangeBattlerHp c => new BattlerHpEditorViewModel(context, c),
         ChangeBattlerState c => new BattlerStateEditorViewModel(context, c),
         Comment c => new CommentEditorViewModel(context, c),
@@ -1795,4 +1799,88 @@ public sealed class BattlerStateEditorViewModel : CommandEditorViewModel
 
     public override EventCommand Build() =>
         new ChangeBattlerState { Side = _battler.Side, Slot = _battler.Slot, Operation = _operation, State = _state };
+}
+
+// --- Screen effects -------------------------------------------------------------------------
+
+/// <summary>A color swatch of three channel amounts for the effect dialogs: a mid gray with the amounts added.</summary>
+public static class EffectSwatch
+{
+    public static Avalonia.Media.IBrush Brush(int red, int green, int blue)
+    {
+        static byte Channel(int amount) => (byte)(Math.Clamp(16 + amount, 0, 31) * 255 / 31);
+        return new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.FromRgb(Channel(red), Channel(green), Channel(blue)));
+    }
+}
+
+/// <summary>Tint screen: red, green and blue (−31..31) over 0-255 frames.</summary>
+public sealed class TintEditorViewModel(EventEditorContext context, TintScreen command) : CommandEditorViewModel(context, "Tint screen")
+{
+    private decimal _red = command.Red, _green = command.Green, _blue = command.Blue, _frames = command.Frames;
+    private bool _wait = command.Wait;
+
+    public decimal Red { get => _red; set { if (SetField(ref _red, value)) OnPropertyChanged(nameof(Swatch)); } }
+    public decimal Green { get => _green; set { if (SetField(ref _green, value)) OnPropertyChanged(nameof(Swatch)); } }
+    public decimal Blue { get => _blue; set { if (SetField(ref _blue, value)) OnPropertyChanged(nameof(Swatch)); } }
+    public decimal Frames { get => _frames; set => SetField(ref _frames, value); }
+    public bool Wait { get => _wait; set => SetField(ref _wait, value); }
+    public static int Max => ScreenTint.Max;
+    public static int MaxFrames => TintScreen.MaxFrames;
+    public Avalonia.Media.IBrush Swatch => EffectSwatch.Brush((int)_red, (int)_green, (int)_blue);
+
+    public string Hint => "Every color of the map (tiles and characters, not the windows) gets these amounts, clamped to 0-31. " +
+                          "0, 0, 0 is the palettes' own colors; a map can have a tint of its own (map properties), set when it is entered.";
+
+    public override EventCommand Build() => new TintScreen { Red = (int)_red, Green = (int)_green, Blue = (int)_blue, Frames = (int)_frames, Wait = _wait };
+}
+
+/// <summary>Flash screen: a color (0-31 each) added and faded out over 1-255 frames.</summary>
+public sealed class FlashEditorViewModel(EventEditorContext context, FlashScreen command) : CommandEditorViewModel(context, "Flash screen")
+{
+    private decimal _red = command.Red, _green = command.Green, _blue = command.Blue, _frames = command.Frames;
+    private bool _wait = command.Wait;
+
+    public decimal Red { get => _red; set { if (SetField(ref _red, value)) OnPropertyChanged(nameof(Swatch)); } }
+    public decimal Green { get => _green; set { if (SetField(ref _green, value)) OnPropertyChanged(nameof(Swatch)); } }
+    public decimal Blue { get => _blue; set { if (SetField(ref _blue, value)) OnPropertyChanged(nameof(Swatch)); } }
+    public decimal Frames { get => _frames; set => SetField(ref _frames, value); }
+    public bool Wait { get => _wait; set => SetField(ref _wait, value); }
+    public static int Max => ScreenTint.Max;
+    public static int MaxFrames => FlashScreen.MaxFrames;
+    public Avalonia.Media.IBrush Swatch => EffectSwatch.Brush((int)_red, (int)_green, (int)_blue);
+
+    public override EventCommand Build() => new FlashScreen { Red = (int)_red, Green = (int)_green, Blue = (int)_blue, Frames = (int)_frames, Wait = _wait };
+}
+
+/// <summary>Shake screen: strength and speed 1-9 for 1-9999 frames.</summary>
+public sealed class ShakeEditorViewModel(EventEditorContext context, ShakeScreen command) : CommandEditorViewModel(context, "Shake screen")
+{
+    private decimal _strength = command.Strength, _speed = command.Speed, _frames = command.Frames;
+    private bool _wait = command.Wait;
+
+    public decimal Strength { get => _strength; set => SetField(ref _strength, value); }
+    public decimal Speed { get => _speed; set => SetField(ref _speed, value); }
+    public decimal Frames { get => _frames; set => SetField(ref _frames, value); }
+    public bool Wait { get => _wait; set => SetField(ref _wait, value); }
+    public static int MaxLevel => ShakeScreen.MaxLevel;
+    public static int MaxFrames => ShakeScreen.MaxFrames;
+    public string Hint => "The map and its characters move by the speed in pixels a frame, up to twice the strength to each side; the windows stay still.";
+
+    public override EventCommand Build() => new ShakeScreen { Strength = (int)_strength, Speed = (int)_speed, Frames = (int)_frames, Wait = _wait };
+}
+
+/// <summary>Mosaic: size 0-15 over 0-255 frames.</summary>
+public sealed class MosaicEditorViewModel(EventEditorContext context, SetMosaic command) : CommandEditorViewModel(context, "Mosaic")
+{
+    private decimal _size = command.Size, _frames = command.Frames;
+    private bool _wait = command.Wait;
+
+    public decimal Size { get => _size; set => SetField(ref _size, value); }
+    public decimal Frames { get => _frames; set => SetField(ref _frames, value); }
+    public bool Wait { get => _wait; set => SetField(ref _wait, value); }
+    public static int MaxSize => SetMosaic.MaxSize;
+    public static int MaxFrames => SetMosaic.MaxFrames;
+    public string Hint => "Size n shows the map's layers as blocks of n + 1 pixels (0 = sharp); characters and windows stay sharp. Entering a map ends it.";
+
+    public override EventCommand Build() => new SetMosaic { Size = (int)_size, Frames = (int)_frames, Wait = _wait };
 }

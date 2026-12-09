@@ -37,6 +37,7 @@
 .export Main_FadeOut, Main_FadeIn, Main_EnableNmi, Main_RestoreMapScreen, req_menu, req_menu_bank
 .import Menu_Test, Battle_Test: far, req_battle: far, Battle_Run: far
 .import Encounter_Reset
+.import Effects_EnterMap: far, Effects_Frame: far, Effects_Apply: far, Effects_Base: far, fx_map: far
 
 ; Logic_Main is declared global in core_api.inc
 
@@ -128,6 +129,7 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
 
 @frame:
         jsr Events_Update
+        jsl Effects_Frame               ; tint, flash, shake, mosaic
         jsr Chars_Update
         lda text_state                  ; the player waits while a message is open or
         bne @locked                     ; the interpreter runs, but finishes a step
@@ -236,7 +238,7 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         sta BG34NBA
         lda #VRAM_OBJ_CHR >> 13         ; OBJ sizes 8×8 / 16×16
         sta OBJSEL
-        stz MOSAIC
+        stz shadow_mosaic
         lda #$17                        ; main screen: BG1, BG2, BG3, OBJ
         sta shadow_tm
         A16
@@ -283,6 +285,7 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         lda AssetPlayerInfo + PLINFO_PALETTE_SIZE
         ldx AssetPlayerInfo + PLINFO_PALETTE
         ldy #CGRAM_OBJ
+        jsl Effects_Base                ; (the palettes' own colors for the effects)
         jsl Core_CgramNow
         rts
 .endproc
@@ -318,6 +321,8 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         jsr MapScreen
         jsr Map_ReloadTileset
         jsr Map_FillWindow
+        lda #1                          ; the map screen again: Main_FadeIn applies the effects
+        sta f:fx_map
         jmp PlayerPalette
 .endproc
 
@@ -337,6 +342,7 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         .i16
         lda req_map
         jsr Map_Load                    ; (NMI off at boot without a title screen)
+        jsl Effects_EnterMap            ; the map's tint
         lda req_map
         jsr Sound_MapMusic
         jsr Events_Load
@@ -348,6 +354,8 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         jsr Map_FillWindow
         jsr Chars_Draw
         jsr Encounter_Reset             ; a new wait for the map's encounters
+        lda #1                          ; the map screen: Main_FadeIn applies the effects
+        sta f:fx_map
         lda #$FFFF
         sta req_map
         jsr Main_EnableNmi
@@ -406,6 +414,8 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
 .proc Main_FadeOut
         .a16
         .i16
+        lda #0                          ; leaving the map screen (if it was up)
+        sta f:fx_map
         lda #15
         sta fade_level
 @out:
@@ -433,6 +443,9 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
 .proc Main_FadeIn
         .a16
         .i16
+        lda f:fx_map                    ; back on the map: its tint, flash and mosaic
+        beq @in
+        jsl Effects_Apply
 @in:
         lda fade_level
         clc

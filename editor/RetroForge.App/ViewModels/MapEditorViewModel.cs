@@ -660,7 +660,7 @@ public sealed class MapEditorViewModel : ViewModelBase, IDisposable
             return;
         }
         var key = _folder.NextMapKey();
-        var map = new GameMap(model.Name.Trim(), tileset.Key, model.MapWidth, model.MapHeight) { Music = model.Music, Battle = model.Battle };
+        var map = new GameMap(model.Name.Trim(), tileset.Key, model.MapWidth, model.MapHeight) { Music = model.Music, Battle = model.Battle, Tint = model.Tint };
         Array.Fill(map.Lower, (byte)1);                 // first metatile of the tileset
         _undo.Do(new SetMapEdit(_folder, key, map, $"new map {key}"));
         RebuildMapList();
@@ -699,7 +699,7 @@ public sealed class MapEditorViewModel : ViewModelBase, IDisposable
             return;
         }
         var model = new MapPropertiesViewModel($"Map properties – {key}", map.Name, map.Width, map.Height,
-            [.. TilesetChoices()], map.Tileset, isNewMap: false, map.Music, _folder.Songs.Keys, map.Battle, TroopNames(), Pictures());
+            [.. TilesetChoices()], map.Tileset, isNewMap: false, map.Music, _folder.Songs.Keys, map.Battle, TroopNames(), Pictures(), map.Tint);
         if (!await dialogs.EditMapPropertiesAsync(model) || model.SelectedTileset is not { } tileset)
         {
             return;
@@ -708,9 +708,12 @@ public sealed class MapEditorViewModel : ViewModelBase, IDisposable
         var name = model.Name.Trim();
         var music = model.Music;
         var battle = model.Battle;
+        var tint = model.Tint;
+        var sameTint = (tint?.Red, tint?.Green, tint?.Blue) == (map.Tint?.Red, map.Tint?.Green, map.Tint?.Blue)
+                       || (tint is null && map.Tint is { IsNone: true });
         var sameBattle = battle.EncounterSteps == map.Battle.EncounterSteps && battle.Troops.SequenceEqual(map.Battle.Troops) &&
                          battle.Background == map.Battle.Background;
-        if (!resized && name == map.Name && tileset.Key == map.Tileset && music.Mode == map.Music.Mode && music.Song == map.Music.Song && sameBattle)
+        if (!resized && name == map.Name && tileset.Key == map.Tileset && music.Mode == map.Music.Mode && music.Song == map.Music.Song && sameBattle && sameTint)
         {
             return;
         }
@@ -722,6 +725,7 @@ public sealed class MapEditorViewModel : ViewModelBase, IDisposable
         updated.Tileset = tileset.Key;
         updated.Music = music;
         updated.Battle = battle;
+        updated.Tint = tint;
 
         var edits = new List<IEdit> { new SetMapEdit(_folder, key, updated, "map properties") };
         var start = Start;

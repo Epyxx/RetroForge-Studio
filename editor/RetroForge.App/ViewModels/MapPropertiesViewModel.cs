@@ -75,13 +75,15 @@ public sealed class MapPropertiesViewModel : ViewModelBase
     private AnchorChoice _anchor;
     private MusicChoice _music;
     private decimal _encounterSteps;
+    private decimal _tintRed, _tintGreen, _tintBlue;
     private string _background;
 
     public MapPropertiesViewModel(string dialogTitle, string name, int width, int height,
         IReadOnlyList<TilesetChoice> tilesets, string? tilesetKey, bool isNewMap,
         MapMusic? music = null, IEnumerable<string>? songs = null,
-        MapBattle? battle = null, IReadOnlyList<string>? troops = null, IEnumerable<string>? pictures = null)
+        MapBattle? battle = null, IReadOnlyList<string>? troops = null, IEnumerable<string>? pictures = null, ScreenTint? tint = null)
     {
+        (_tintRed, _tintGreen, _tintBlue) = (tint?.Red ?? 0, tint?.Green ?? 0, tint?.Blue ?? 0);
         battle ??= new MapBattle();
         _encounterSteps = battle.EncounterSteps;
         TroopRows = [.. (troops ?? []).Select((troop, i) => new EncounterTroopRow(i + 1, $"{i + 1:000}: {troop}", battle.Troops.Contains(i + 1), Validate))];
@@ -194,6 +196,16 @@ public sealed class MapPropertiesViewModel : ViewModelBase
         get => _anchor;
         set => SetField(ref _anchor, value ?? Anchors[0]);
     }
+
+    /// <summary>The map's tint (−31..31 per channel; 0, 0, 0 = none).</summary>
+    public decimal TintRed { get => _tintRed; set => SetField(ref _tintRed, value); }
+    public decimal TintGreen { get => _tintGreen; set => SetField(ref _tintGreen, value); }
+    public decimal TintBlue { get => _tintBlue; set => SetField(ref _tintBlue, value); }
+
+    /// <summary>The tint the dialog ends with (null for none).</summary>
+    public ScreenTint? Tint => _tintRed == 0 && _tintGreen == 0 && _tintBlue == 0
+        ? null
+        : new ScreenTint { Red = (int)_tintRed, Green = (int)_tintGreen, Blue = (int)_tintBlue };
 
     /// <summary>Steps between random encounters (0 = none).</summary>
     public decimal EncounterSteps

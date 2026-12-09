@@ -366,6 +366,10 @@ public enum CommandKind
     BattlerHp,
     BattlerState,
     EndBattle,
+    Tint,
+    Flash,
+    Shake,
+    Mosaic,
 }
 
 /// <summary>A battler of a troop event command: a side and its slot (0 = all of the side).</summary>
@@ -414,6 +418,13 @@ public static partial class CommandCatalog
             new(CommandKind.EventPosition, "Set event position", "Place an event on another cell"),
             new(CommandKind.Erase, "Erase event", "Remove this event until the map is loaded again"),
             new(CommandKind.Fade, "Fade screen", "Fade to black or back in"),
+        ]),
+        new("Screen effects",
+        [
+            new(CommandKind.Tint, "Tint screen", "Change the map's colors: red, green, blue"),
+            new(CommandKind.Flash, "Flash screen", "A flash of a color that fades"),
+            new(CommandKind.Shake, "Shake screen", "The picture shakes sideways"),
+            new(CommandKind.Mosaic, "Mosaic", "The map as blocks of pixels"),
         ]),
         new("Sound",
         [
@@ -524,6 +535,10 @@ public static partial class CommandCatalog
             CommandKind.BattlerHp => new ChangeBattlerHp(),
             CommandKind.BattlerState => new ChangeBattlerState { Operation = ChangeOperation.Add },
             CommandKind.EndBattle => new EndBattle(),
+            CommandKind.Tint => new TintScreen { Red = -8, Green = -8, Blue = 4 },
+            CommandKind.Flash => new FlashScreen(),
+            CommandKind.Shake => new ShakeScreen(),
+            CommandKind.Mosaic => new SetMosaic(),
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
     }

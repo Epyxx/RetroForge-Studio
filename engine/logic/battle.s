@@ -207,7 +207,7 @@ Bits:           .repeat 16, i
         asl a
         ora #3
         A8
-        sta MOSAIC
+        sta shadow_mosaic
         A16
         lda f:bt_i
         inc a
@@ -246,7 +246,7 @@ Bits:           .repeat 16, i
         sta BG2SC
         lda #(VRAM_BG_CHR >> 12) | (VRAM_ENEMY_CHR >> 12) << 4
         sta BG12NBA
-        stz MOSAIC
+        stz shadow_mosaic
         lda #OBJSEL_BATTLE              ; large sprites 32 × 32 (animation cells)
         sta OBJSEL
         stz CGWSEL                      ; color math off (screen flashes use it)

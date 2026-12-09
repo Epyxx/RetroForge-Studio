@@ -274,6 +274,7 @@ public sealed class ProjectFolder
             Events = map.Events.Count > 0 ? map.Events : null,
             Music = map.Music.Mode == MapMusicMode.Keep ? null : map.Music,
             Battle = map.Battle.IsDefault ? null : map.Battle,
+            Tint = map.Tint is { IsNone: false } ? map.Tint : null,
         };
         return JsonSerializer.Serialize(dto, Options) + "\n";
     }
@@ -288,6 +289,7 @@ public sealed class ProjectFolder
         map.Events = dto.Events ?? [];
         map.Music = dto.Music ?? new MapMusic();
         map.Battle = dto.Battle ?? new MapBattle();
+        map.Tint = dto.Tint;
         return map;
     }
 
@@ -351,5 +353,8 @@ public sealed class ProjectFolder
         public List<MapEvent>? Events { get; set; }
         public MapMusic? Music { get; set; }
         public MapBattle? Battle { get; set; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public ScreenTint? Tint { get; set; }
     }
 }

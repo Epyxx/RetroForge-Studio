@@ -128,6 +128,8 @@ public sealed class CpuBudgetTests(ITestOutputHelper output)
             ("message", m => m.Events = [Message(1, LongText)], false, true, false),
             ("busy", m => m.Events = [.. Busy()], false, false, false),
             ("busy-walk", m => m.Events = [.. Busy()], true, false, true),
+            ("tint", m => m.Events = [Parallel(1, 3, 13, new TintScreen { Red = 12, Green = -9, Blue = 6, Frames = 30, Wait = true },
+                new TintScreen { Red = -12, Green = 9, Blue = -6, Frames = 30, Wait = true })], false, false, false),
         };
         var lines = new List<string>();
         var failures = 0;

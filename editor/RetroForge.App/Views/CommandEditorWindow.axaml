@@ -506,6 +506,91 @@
       </Grid>
     </DataTemplate>
 
+    <!-- Tint screen -->
+    <DataTemplate DataType="vm:TintEditorViewModel">
+      <StackPanel Spacing="8">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Classes="label" Width="90" Text="Red" VerticalAlignment="Center" />
+          <NumericUpDown Value="{Binding Red}" Minimum="-31" Maximum="{Binding Max}" Increment="1" FormatString="0" Width="150" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Classes="label" Width="90" Text="Green" VerticalAlignment="Center" />
+          <NumericUpDown Value="{Binding Green}" Minimum="-31" Maximum="{Binding Max}" Increment="1" FormatString="0" Width="150" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Classes="label" Width="90" Text="Blue" VerticalAlignment="Center" />
+          <NumericUpDown Value="{Binding Blue}" Minimum="-31" Maximum="{Binding Max}" Increment="1" FormatString="0" Width="150" />
+        </StackPanel>
+        <Border Width="64" Height="24" CornerRadius="3" Background="{Binding Swatch}" HorizontalAlignment="Left" ToolTip.Tip="A mid gray with these amounts" />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Classes="label" Width="90" Text="Frames" VerticalAlignment="Center" />
+          <NumericUpDown Value="{Binding Frames}" Minimum="0" Maximum="{Binding MaxFrames}" Increment="5" FormatString="0" Width="150" />
+          <CheckBox Content="Wait until done" IsChecked="{Binding Wait}" />
+        </StackPanel>
+        <TextBlock Classes="hint" Text="{Binding Hint}" TextWrapping="Wrap" MaxWidth="480" />
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- Flash screen -->
+    <DataTemplate DataType="vm:FlashEditorViewModel">
+      <StackPanel Spacing="8">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Classes="label" Width="90" Text="Red" VerticalAlignment="Center" />
+          <NumericUpDown Value="{Binding Red}" Minimum="0" Maximum="{Binding Max}" Increment="1" FormatString="0" Width="150" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Classes="label" Width="90" Text="Green" VerticalAlignment="Center" />
+          <NumericUpDown Value="{Binding Green}" Minimum="0" Maximum="{Binding Max}" Increment="1" FormatString="0" Width="150" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Classes="label" Width="90" Text="Blue" VerticalAlignment="Center" />
+          <NumericUpDown Value="{Binding Blue}" Minimum="0" Maximum="{Binding Max}" Increment="1" FormatString="0" Width="150" />
+        </StackPanel>
+        <Border Width="64" Height="24" CornerRadius="3" Background="{Binding Swatch}" HorizontalAlignment="Left" ToolTip.Tip="A mid gray with these amounts" />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Classes="label" Width="90" Text="Frames" VerticalAlignment="Center" />
+          <NumericUpDown Value="{Binding Frames}" Minimum="1" Maximum="{Binding MaxFrames}" Increment="5" FormatString="0" Width="150" />
+          <CheckBox Content="Wait until done" IsChecked="{Binding Wait}" />
+        </StackPanel>
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- Shake screen -->
+    <DataTemplate DataType="vm:ShakeEditorViewModel">
+      <StackPanel Spacing="8">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Classes="label" Width="90" Text="Strength" VerticalAlignment="Center" />
+          <NumericUpDown Value="{Binding Strength}" Minimum="1" Maximum="{Binding MaxLevel}" Increment="1" FormatString="0" Width="150" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Classes="label" Width="90" Text="Speed" VerticalAlignment="Center" />
+          <NumericUpDown Value="{Binding Speed}" Minimum="1" Maximum="{Binding MaxLevel}" Increment="1" FormatString="0" Width="150" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Classes="label" Width="90" Text="Frames" VerticalAlignment="Center" />
+          <NumericUpDown Value="{Binding Frames}" Minimum="1" Maximum="{Binding MaxFrames}" Increment="5" FormatString="0" Width="150" />
+          <CheckBox Content="Wait until done" IsChecked="{Binding Wait}" />
+        </StackPanel>
+        <TextBlock Classes="hint" Text="{Binding Hint}" TextWrapping="Wrap" MaxWidth="480" />
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- Mosaic -->
+    <DataTemplate DataType="vm:MosaicEditorViewModel">
+      <StackPanel Spacing="8">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Classes="label" Width="90" Text="Size" VerticalAlignment="Center" />
+          <NumericUpDown Value="{Binding Size}" Minimum="0" Maximum="{Binding MaxSize}" Increment="1" FormatString="0" Width="150" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Classes="label" Width="90" Text="Frames" VerticalAlignment="Center" />
+          <NumericUpDown Value="{Binding Frames}" Minimum="0" Maximum="{Binding MaxFrames}" Increment="5" FormatString="0" Width="150" />
+          <CheckBox Content="Wait until done" IsChecked="{Binding Wait}" />
+        </StackPanel>
+        <TextBlock Classes="hint" Text="{Binding Hint}" TextWrapping="Wrap" MaxWidth="480" />
+      </StackPanel>
+    </DataTemplate>
+
     <!-- Comment -->
     <DataTemplate DataType="vm:CommentEditorViewModel">
       <StackPanel Spacing="6">

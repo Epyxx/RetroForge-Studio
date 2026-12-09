@@ -35,12 +35,12 @@ SOUND_NONE          = $FF
 
 ; AssetVmCost (bank $80): event VM costs in units of 16 master clocks (VmCosts.cs).
 ; Words indexed by opcode, then the extra charges of expensive variants.
-VMCOST_MULTIPLY     = $4C
-VMCOST_DIVIDE       = $4E
-VMCOST_RANDOM       = $50
-VMCOST_LEVEL        = $52     ; per level an actor gains or loses by an EXP change
-VMCOST_PARTY        = $54     ; extra for the whole party: words for EXP, level, HP, MP, recovery
-VMCOST_STATE_PARTY  = $5E     ; extra for a state change of the whole party
+VMCOST_MULTIPLY     = $54
+VMCOST_DIVIDE       = $56
+VMCOST_RANDOM       = $58
+VMCOST_LEVEL        = $5A     ; per level an actor gains or loses by an EXP change
+VMCOST_PARTY        = $5C     ; extra for the whole party: words for EXP, level, HP, MP, recovery
+VMCOST_STATE_PARTY  = $66     ; extra for a state change of the whole party
 OP_EXP              = $2A     ; the first of those opcodes
 
 ; AssetDatabase (bank $80): the game database (DatabaseCompiler.cs)
@@ -327,6 +327,7 @@ MAPINFO_MUSIC       = 22    ; word: song number, MUSIC_KEEP or MUSIC_STOP
 MAPINFO_BATTLE_BG   = 24    ; word: background of its battles (index in BATTLE_BACKGROUNDS), NO_BATTLE_BG = black
 MAPINFO_ENCOUNTER   = 26    ; word: steps between random encounters, 0 = none (each wait is 75-125 % of it)
 MAPINFO_TROOPS      = 28    ; word address (bank $80): word count, then the encounter troops' ids (words)
+MAPINFO_TINT        = 30    ; bytes: the map's tint, red, green, blue (signed −31..31), then 0
 NO_BATTLE_BG        = $FFFF
 MUSIC_KEEP          = $FFFF
 MUSIC_STOP          = $FFFE

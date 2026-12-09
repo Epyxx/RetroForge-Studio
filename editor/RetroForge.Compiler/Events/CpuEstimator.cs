@@ -24,16 +24,17 @@ public sealed record CpuEstimate(
     int Characters,
     int MovingCharacters,
     int ParallelEvents,
-    bool Messages)
+    bool Messages,
+    int EffectClocks = 0)
 {
     /// <summary>Player standing, all characters stepping, all parallel events busy.</summary>
-    public int StandingClocks => BaseClocks + CharacterClocks + SortClocks + ParallelClocks + RefreshClocks;
+    public int StandingClocks => BaseClocks + CharacterClocks + SortClocks + ParallelClocks + RefreshClocks + EffectClocks;
 
     /// <summary>Player walking (map streaming), all characters stepping, all parallel events busy.</summary>
-    public int WalkingClocks => BaseClocks + WalkClocks + CharacterClocks + SortClocks + ParallelClocks + RefreshClocks;
+    public int WalkingClocks => BaseClocks + WalkClocks + CharacterClocks + SortClocks + ParallelClocks + RefreshClocks + EffectClocks;
 
     /// <summary>A message opening or typing fast (the player stands still meanwhile).</summary>
-    public int MessageFrameClocks => BaseClocks + CharacterClocks + SortClocks + ParallelClocks + RefreshClocks + MessageClocks;
+    public int MessageFrameClocks => BaseClocks + CharacterClocks + SortClocks + ParallelClocks + RefreshClocks + MessageClocks + EffectClocks;
 
     public int WorstClocks => Math.Max(WalkingClocks, MessageFrameClocks);
 
@@ -57,6 +58,7 @@ public sealed record CpuEstimate(
         yield return string.Create(CultureInfo.InvariantCulture,
             $"{ParallelEvents} parallel event(s)              {P(ParallelClocks)}");
         yield return $"page refresh                      {P(RefreshClocks)}";
+        yield return $"tint or flash (palettes)          {P(EffectClocks)}";
         yield return $"message (opening or typing fast)  {P(MessageClocks)}";
     }
 }
@@ -70,14 +72,17 @@ public sealed record CpuEstimate(
 public static class CpuEstimator
 {
     // Frame parts (master clocks), measured in Mesen 2.1.1 (CpuBudgetTests.Estimates_match_mesen_within_5_percent).
-    public const int BaseClocks = 1392 * VmCosts.ClocksPerUnit;      // the empty map (with the battle request check)
+    public const int BaseClocks = 1434 * VmCosts.ClocksPerUnit;      // the empty map (with the battle request and Effects_Frame)
     public const int WalkClocks = 2215 * VmCosts.ClocksPerUnit;
-    public const int FixedCharacterClocks = 388 * VmCosts.ClocksPerUnit;
-    public const int MovingCharacterClocks = 729 * VmCosts.ClocksPerUnit;
+    public const int FixedCharacterClocks = 391 * VmCosts.ClocksPerUnit;   // (with the screen shake)
+    public const int MovingCharacterClocks = 732 * VmCosts.ClocksPerUnit;
     public const int SortSwapClocks = 292;
-    public const int ContextClocks = 2190;           // per active parallel context and frame
-    public const int RefreshEventClocks = 1557;      // per event when a script changed switches or variables
-    public const int TypingClocks = 112560;          // message typing fast: 4 characters in one frame
+    public const int ContextClocks = 2290;           // per active parallel context and frame
+    public const int RefreshEventClocks = 1617;      // per event when a script changed switches or variables
+    public const int TypingClocks = 112560;
+    /// <summary>A frame of a changing tint or flash: the amounts, the tables and one half of the palettes (128 colors).</summary>
+    public const int EffectFrameClocks = 6400 * VmCosts.ClocksPerUnit;
+    public const int TypingClocks_ = 0;          // message typing fast: 4 characters in one frame
 
     /// <summary>Compiles the events of a map and estimates it; null (with errors) if that fails.</summary>
     public static CpuEstimate? ForMap(ProjectFolder folder, string mapKey, ICollection<string> errors, CompiledFont? font = null)
@@ -113,6 +118,7 @@ public static class CpuEstimator
         var interpreter = 0;
         var changesState = false;
         var messages = false;
+        var colors = false;
         for (var e = 0; e < count; e++)
         {
             var record = EventLayout.HeaderSize + e * EventLayout.EventSize;
@@ -136,6 +142,7 @@ public static class CpuEstimator
                 var turn = Turn(blob, script);
                 changesState |= ChangesState(blob, script);
                 messages |= Reachable(blob, script).Any(pc => blob[pc] is Op.Text or Op.Choices);
+                colors |= Reachable(blob, script).Any(pc => blob[pc] is Op.Tint or Op.Flash);
                 if (blob[page + EventLayout.PageTrigger] == (byte)EventTrigger.Parallel)
                 {
                     parallelTurn = Math.Max(parallelTurn, turn);
@@ -167,7 +174,8 @@ public static class CpuEstimator
             characters.Count,
             movingCount,
             parallel.Count,
-            messages);
+            messages,
+            colors ? EffectFrameClocks : 0);
     }
 
     /// <summary>

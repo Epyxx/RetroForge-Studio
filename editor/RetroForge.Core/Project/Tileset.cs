@@ -97,6 +97,9 @@ public sealed class GameMap
     /// <summary>Random encounters and the battle background of the map.</summary>
     public MapBattle Battle { get; set; } = new();
 
+    /// <summary>The screen's tint while the map is shown (null = none); events can change it.</summary>
+    public ScreenTint? Tint { get; set; }
+
     public byte[] Layer(int layer) => layer == 0 ? Lower : Upper;
 
     /// <summary>
@@ -106,7 +109,7 @@ public sealed class GameMap
     /// </summary>
     public GameMap Resized(int width, int height, int anchorX, int anchorY, byte fill = 0)
     {
-        var result = new GameMap(Name, Tileset, width, height) { Music = Music.Copy(), Battle = Battle.Copy() };
+        var result = new GameMap(Name, Tileset, width, height) { Music = Music.Copy(), Battle = Battle.Copy(), Tint = Tint?.Copy() };
         Array.Fill(result.Lower, fill);
         var offsetX = ResizeOffset(Width, width, anchorX);
         var offsetY = ResizeOffset(Height, height, anchorY);
@@ -142,7 +145,7 @@ public sealed class GameMap
     /// <summary>Copy with the same size and cells.</summary>
     public GameMap Clone(string? name = null, string? tileset = null)
     {
-        var result = new GameMap(name ?? Name, tileset ?? Tileset, Width, Height) { Music = Music.Copy(), Battle = Battle.Copy() };
+        var result = new GameMap(name ?? Name, tileset ?? Tileset, Width, Height) { Music = Music.Copy(), Battle = Battle.Copy(), Tint = Tint?.Copy() };
         Lower.CopyTo(result.Lower, 0);
         Upper.CopyTo(result.Upper, 0);
         result.Events = ProjectJson.Clone(Events);
@@ -163,6 +166,23 @@ public enum MapMusicMode
     /// <summary>Play <see cref="MapMusic.Song"/> (from its start unless it already plays).</summary>
     Play,
     Stop,
+}
+
+/// <summary>A screen tint: red, green and blue added to every map color (−31..31 each).</summary>
+public sealed class ScreenTint
+{
+    public const int Max = 31;
+
+    public int Red { get; set; }
+
+    public int Green { get; set; }
+
+    public int Blue { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsNone => Red == 0 && Green == 0 && Blue == 0;
+
+    public ScreenTint Copy() => new() { Red = Red, Green = Green, Blue = Blue };
 }
 
 /// <summary>Battles on a map: random encounters while walking and the battle background.</summary>

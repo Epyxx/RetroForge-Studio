@@ -22,7 +22,7 @@ public static class BankAllocator
     public const int EngineCodeBank = 1;
 
     /// <summary>Bytes kept free for CODE1 in <see cref="EngineCodeBank"/>; the assets share the rest of the bank.</summary>
-    public const int EngineCodeBytes = 0x4000;
+    public const int EngineCodeBytes = 0x5000;
 
     /// <param name="reserved">Bytes taken at the start of a bank (bank index → bytes), not used for blobs.</param>
     public static IReadOnlyList<BlobPlacement> Place(IEnumerable<AssetBlob> blobs, int firstBank, int bankCount,

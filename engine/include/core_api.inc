@@ -87,6 +87,7 @@ RF_CORE_API_INC = 1
 
 .global shadow_inidisp          ; 8-bit, copied to INIDISP every V-blank
 .global shadow_tm               ; 8-bit, copied to TM every V-blank
+.global shadow_mosaic           ; 8-bit, copied to MOSAIC every V-blank
 .global shadow_bg_scroll        ; 8 x 16-bit: BG1H, BG1V, BG2H, BG2V, ... BG4V
 
 ; --- Entry point implemented by the logic layer -------------------------------

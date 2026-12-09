@@ -37,6 +37,19 @@
                 ToolTip.Tip="What the music does when the player enters the map" />
     </Grid>
 
+    <Grid ColumnDefinitions="110,*">
+      <TextBlock Classes="label" Text="Tint" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4"
+                  ToolTip.Tip="Added to every map color (tiles and characters) while the map is shown; events can change it (Tint screen)">
+        <TextBlock Text="R" VerticalAlignment="Center" />
+        <NumericUpDown Value="{Binding TintRed}" Minimum="-31" Maximum="31" Increment="1" FormatString="0" Width="70" ShowButtonSpinner="False" />
+        <TextBlock Text="G" VerticalAlignment="Center" />
+        <NumericUpDown Value="{Binding TintGreen}" Minimum="-31" Maximum="31" Increment="1" FormatString="0" Width="70" ShowButtonSpinner="False" />
+        <TextBlock Text="B" VerticalAlignment="Center" />
+        <NumericUpDown Value="{Binding TintBlue}" Minimum="-31" Maximum="31" Increment="1" FormatString="0" Width="70" ShowButtonSpinner="False" />
+      </StackPanel>
+    </Grid>
+
     <TextBlock Classes="section" Text="Battles" Margin="0,4,0,0" />
     <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
       <TextBlock Classes="label" Grid.Row="0" Text="Encounters" />
