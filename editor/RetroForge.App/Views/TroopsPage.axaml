@@ -30,6 +30,7 @@
           <Image Source="{Binding TroopPreview}" Width="512" Height="304" Stretch="Fill" RenderOptions.BitmapInterpolationMode="None" />
         </Border>
         <TextBlock Classes="hint" Margin="0,4,0,0" TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" Text="{Binding TroopInfo}" />
+        <TextBlock Classes="hint" Margin="0,2,0,0" TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" Text="{Binding TroopBudget}" />
 
         <TextBlock Classes="section" Text="Enemies" />
         <ItemsControl ItemsSource="{Binding TroopMembers}">
@@ -54,6 +55,8 @@
 
         <TextBlock Classes="section" Text="Battle events" />
         <StackPanel Orientation="Horizontal" Spacing="10">
+          <Button Content="Battle test…" Click="OnBattleTest" Classes="accent"
+                  ToolTip.Tip="Build a copy of the game that starts in a battle against this troop and run it in Mesen 2" />
           <Button Content="Edit battle events…" Click="OnEditEvents"
                   ToolTip.Tip="Pages with conditions (turn, an enemy's HP, a switch) and commands: text, switches, variables, HP, states, end of battle" />
           <TextBlock Classes="hint" VerticalAlignment="Center" Text="{Binding TroopEventsInfo}" />

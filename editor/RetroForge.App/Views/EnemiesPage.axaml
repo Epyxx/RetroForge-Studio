@@ -86,6 +86,23 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
         <Button Content="Add action" Command="{Binding AddActionCommand}" HorizontalAlignment="Left" />
+
+        <TextBlock Classes="section" Text="Damage preview" />
+        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,6">
+          <TextBlock Classes="label" Text="Against" />
+          <ComboBox Width="220" ItemsSource="{Binding PreviewActors}" SelectedItem="{Binding PreviewActor}" />
+          <TextBlock Classes="label" Text="level" />
+          <NumericUpDown Width="120" Minimum="1" Maximum="{Binding PreviewMaxLevel}" Increment="1" FormatString="0" Value="{Binding PreviewLevel}" />
+        </StackPanel>
+        <ItemsControl ItemsSource="{Binding PreviewRows}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="x:String">
+              <TextBlock Text="{Binding}" Margin="0,0,0,3" FontFamily="Cascadia Mono,Consolas,Menlo,monospace" FontSize="13" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Classes="hint" TextWrapping="Wrap" MaxWidth="620" HorizontalAlignment="Left" Margin="0,4,0,0"
+                   Text="The actor with its initial equipment and the skills it knows at that level, both without states; damage before a critical hit or defending (halves), hits to defeat at the average." />
       </StackPanel>
     </ScrollViewer>
   </Grid>

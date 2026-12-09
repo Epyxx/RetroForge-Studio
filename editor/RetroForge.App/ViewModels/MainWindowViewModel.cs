@@ -548,6 +548,41 @@ public sealed class MainWindowViewModel : ViewModelBase
         IsBusy = false;
     }
 
+    /// <summary>Builds a battle test (a changed copy of the project, into build/battle-test) and starts it in Mesen 2.</summary>
+    public async Task BattleTestAsync(Compiler.Battle.BattleTestSetup setup)
+    {
+        if (_toolchain is null || _folder is null || IsBusy)
+        {
+            return;
+        }
+        IsBusy = true;
+        Status = "Building the battle test...";
+        AppendLog(string.Empty);
+        var snapshot = Snapshot(_folder);
+        Compiler.Battle.BattleTest.Apply(snapshot, setup);
+        var outputDirectory = Path.Combine(_folder.Root, "build", "battle-test");
+        var result = await Task.Run(() => new BuildPipeline(_toolchain).Build(
+            snapshot, outputDirectory, message => Dispatcher.UIThread.Post(() => AppendLog(message.ToString()))));
+        if (result.Success)
+        {
+            Status = $"Built the battle test {Path.GetFileName(result.RomPath)}";
+            try
+            {
+                new MesenRunner(_toolchain).Launch(result.RomPath!);
+                AppendLog("Started the battle test in Mesen 2.");
+            }
+            catch (InvalidOperationException ex)
+            {
+                AppendLog($"error: {ex.Message}");
+            }
+        }
+        else
+        {
+            Status = "Battle test failed to build";
+        }
+        IsBusy = false;
+    }
+
     /// <summary>Deep copy of the project data (images stay on disk and are read by the build).</summary>
     private static ProjectFolder Snapshot(ProjectFolder folder)
     {
@@ -652,7 +687,7 @@ public sealed class MainWindowViewModel : ViewModelBase
         MapEditor = new MapEditorViewModel(folder, _undo, AppendLog, () => Dialogs);
         Audio = new AudioViewModel(folder, _undo, AppendLog, () => Dialogs,
             _rootDirectory is null ? null : Path.Combine(_rootDirectory, "engine", "spc", "driver.s"));
-        Database = new DatabaseViewModel(folder, _undo, AppendLog);
+        Database = new DatabaseViewModel(folder, _undo, AppendLog) { RunBattleTest = BattleTestAsync };
         LoadMenuCommands();
         foreach (var property in new[]
                  {

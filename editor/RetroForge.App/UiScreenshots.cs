@@ -147,7 +147,7 @@ internal static class UiScreenshots
                 await Task.Delay(500);
                 Save(main, folder, shot);
             }
-            main.Height = 1100;                         // the whole skill, enemy and troop pages
+            main.Height = 1300;                         // the whole skill, enemy (with the damage preview) and troop pages
             database.SelectedPage = 1;
             database.SkillList.Selected = 0;
             await Task.Delay(500);
@@ -169,6 +169,10 @@ internal static class UiScreenshots
             database.TroopList.Selected = 0;
             await Task.Delay(500);
             Save(main, folder, "database_troop");
+            if (database.BattleTest() is { } test)
+            {
+                await Show(new BattleTestWindow { DataContext = test }, main, folder, "battle_test");
+            }
             if (database.TroopEvents() is { } events)
             {
                 var troopWindow = new TroopEventsWindow { DataContext = events };

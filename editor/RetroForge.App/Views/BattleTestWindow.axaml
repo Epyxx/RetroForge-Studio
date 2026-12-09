@@ -1,0 +1,38 @@
+<!-- SPDX-FileCopyrightText: 2026 Epyx -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:RetroForge.App.ViewModels"
+        x:Class="RetroForge.App.Views.BattleTestWindow"
+        x:DataType="vm:BattleTestViewModel"
+        Title="{Binding DialogTitle}"
+        Width="520" SizeToContent="Height" CanResize="False" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="20" Spacing="12">
+    <TextBlock Classes="section" Text="Party" />
+    <ItemsControl ItemsSource="{Binding Members}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:BattleTestMemberRow">
+          <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,6">
+            <TextBlock Classes="label" Width="22" Text="{Binding Label}" />
+            <ComboBox Width="240" ItemsSource="{Binding Actors}" SelectedItem="{Binding Actor}" />
+            <TextBlock Classes="label" Text="level" />
+            <NumericUpDown Width="120" Minimum="1" Maximum="{Binding MaxLevel}" Increment="1" FormatString="0"
+                           Value="{Binding Level}" IsEnabled="{Binding HasActor}" />
+          </StackPanel>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto" RowSpacing="8">
+      <TextBlock Classes="label" Text="Background of" />
+      <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Maps}" SelectedItem="{Binding Map}" />
+      <CheckBox Grid.Row="1" Grid.Column="1" Content="Carry 9 of every medicine" IsChecked="{Binding Medicine}" />
+    </Grid>
+    <TextBlock Classes="hint" Text="{Binding Hint}" TextWrapping="Wrap" />
+    <TextBlock Text="{Binding Problem}" IsVisible="{Binding !IsValid}" Foreground="#FFD27F" TextWrapping="Wrap" />
+    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+      <Button Content="Build and run" Classes="accent" MinWidth="110" IsEnabled="{Binding IsValid}" IsDefault="True" Click="OnOk" />
+      <Button Content="Cancel" MinWidth="90" IsCancel="True" Click="OnCancel" />
+    </StackPanel>
+  </StackPanel>
+</Window>

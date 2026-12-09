@@ -4,6 +4,8 @@
 using System.Collections.ObjectModel;
 using Avalonia.Media.Imaging;
 using RetroForge.App.Rendering;
+using RetroForge.Compiler.Battle;
+using RetroForge.Compiler.Text;
 using RetroForge.Core.Editing;
 using RetroForge.Core.Imaging;
 using RetroForge.Core.Project;
@@ -445,7 +447,78 @@ public sealed partial class DatabaseViewModel
         if (CurrentEnemy is { } enemy)
         {
             Change(Invariant($"{what} of enemy {EnemyList.Id}"), () => change(enemy));
+            OnPropertyChanged(nameof(PreviewRows));
         }
+    }
+
+    // --- damage preview ---------------------------------------------------------------------
+
+    private int _previewActor = 1;
+    private int _previewLevel = 1;
+
+    public IReadOnlyList<Choice<int>> PreviewActors =>
+        [.. Db.Actors.Select((a, n) => new Choice<int>(n + 1, Invariant($"{n + 1:D3}: {a.Name}")))];
+
+    public Choice<int>? PreviewActor
+    {
+        get => PreviewActors.FirstOrDefault(c => c.Value == _previewActor);
+        set
+        {
+            if (value is not null && value.Value != _previewActor)
+            {
+                _previewActor = value.Value;
+                _previewLevel = Db.Actor(_previewActor)?.InitialLevel ?? 1;
+                Notify(nameof(PreviewLevel), nameof(PreviewMaxLevel), nameof(PreviewRows));
+            }
+        }
+    }
+
+    public decimal PreviewLevel
+    {
+        get => _previewLevel;
+        set
+        {
+            _previewLevel = Math.Max(1, (int)value);
+            OnPropertyChanged(nameof(PreviewRows));
+        }
+    }
+
+    public int PreviewMaxLevel => Math.Clamp(Db.Actor(_previewActor)?.MaxLevel ?? 1, 1, Actor.LevelLimit);
+
+    /// <summary>The actor's attack and skills against the selected enemy and back (BattleModel's rules as ranges).</summary>
+    public IReadOnlyList<string> PreviewRows
+    {
+        get
+        {
+            if (CurrentEnemy is null || Db.Actor(_previewActor) is null)
+            {
+                return ["Choose an actor (Actors page) to compare it with this enemy."];
+            }
+            try
+            {
+                return [.. DamagePreview.Lines(Db, _previewActor, _previewLevel, EnemyList.Id).Select(Describe)];
+            }
+            catch (ArgumentException ex)
+            {
+                return [ex.Message];
+            }
+        }
+    }
+
+    private static string Describe(PreviewLine line)
+    {
+        var what = line.Recovery ? "recovers" : line.Stat == SkillStat.Mp ? "MP damage" : "damage";
+        var range = line.Min == line.Max ? Invariant($"{line.Min}") : Invariant($"{line.Min}-{line.Max}");
+        var text = Invariant($"{line.Action}: {line.HitPercent} % hit, {what} {range}");
+        if (line.CriticalPercent > 0)
+        {
+            text += Invariant($", {line.CriticalPercent} % critical (×2)");
+        }
+        if (line.HitsToDefeat is { } hits)
+        {
+            text += Invariant($", about {hits} {(hits == 1 ? "hit" : "hits")} to defeat");
+        }
+        return text;
     }
 
     public string EnemyName
@@ -548,7 +621,8 @@ public sealed partial class DatabaseViewModel
             nameof(EnemyBattlerWidth), nameof(EnemyBattlerHeight),
             nameof(EnemyHp), nameof(EnemyMp), nameof(EnemyAttack), nameof(EnemyDefense), nameof(EnemyMind), nameof(EnemyAgility),
             nameof(EnemyCritical), nameof(EnemyExp), nameof(EnemyGold), nameof(DropChoices), nameof(EnemyDropChoice), nameof(EnemyDropChance),
-            nameof(MaxHpLabel), nameof(MaxMpLabel), nameof(ExpLabel));
+            nameof(MaxHpLabel), nameof(MaxMpLabel), nameof(ExpLabel), nameof(PreviewActors), nameof(PreviewActor), nameof(PreviewLevel),
+            nameof(PreviewMaxLevel), nameof(PreviewRows));
         ShowEnemyActions();
         EnemyList.Raise();
     }
@@ -677,6 +751,61 @@ public sealed partial class DatabaseViewModel
         }
         TroopPreview = PixelImages.ToBitmap(pixels, PreviewWidth, PreviewHeight);
         OnPropertyChanged(nameof(TroopPreview));
+        OnPropertyChanged(nameof(TroopBudget));
+    }
+
+    private CompiledFont? _font;
+    private bool _fontLoaded;
+
+    /// <summary>The troop's share of the battle screen (tiles, palettes) and its battle events' bytes, or what keeps it from being built.</summary>
+    public string TroopBudget
+    {
+        get
+        {
+            if (CurrentTroop is not { } troop || troop.Members.Count == 0)
+            {
+                return string.Empty;
+            }
+            if (!_fontLoaded)
+            {
+                _fontLoaded = true;
+                try
+                {
+                    _font = CompiledFont.Convert(Png.Load(_folder.Resolve(_folder.Project.Text.Font)), []);
+                }
+                catch (Exception ex) when (ex is IOException or InvalidDataException or NotSupportedException or UnauthorizedAccessException)
+                {
+                    _font = null;
+                }
+            }
+            var (budget, problems) = BattleCompiler.Budget(_folder, TroopList.Id, troop, _font);
+            if (budget is null)
+            {
+                return "Budget: " + (problems.Count > 0 ? string.Join(" ", problems) : "the enemies' pictures cannot be built.");
+            }
+            var text = Invariant($"Budget: {budget.Tiles} of {BattleCompiler.TroopTiles} tiles, {budget.Palettes} of {BattleCompiler.TroopPalettes} palettes");
+            text += budget.EventBytes > 0 ? Invariant($", battle events {budget.EventBytes:N0} bytes.") : ".";
+            return problems.Count > 0 ? text + " " + string.Join(" ", problems) : text;
+        }
+    }
+
+    /// <summary>Builds and starts a battle test (set by the main window).</summary>
+    public Func<BattleTestSetup, Task>? RunBattleTest { get; set; }
+
+    /// <summary>The battle test dialog for the selected troop, or null.</summary>
+    public BattleTestViewModel? BattleTest() =>
+        CurrentTroop is { } troop ? new BattleTestViewModel(_folder, TroopList.Id, troop, _lastTest) : null;
+
+    private BattleTestSetup? _lastTest;
+
+    /// <summary>Builds and starts the test the dialog ends with.</summary>
+    public async Task StartBattleTestAsync(BattleTestViewModel model)
+    {
+        _lastTest = model.Setup;
+        if (RunBattleTest is { } run)
+        {
+            await run(model.Setup);
+        }
     }
 
     /// <summary>What the troop's battle events do, in one line.</summary>
@@ -700,7 +829,7 @@ public sealed partial class DatabaseViewModel
 
     private void ShowTroop()
     {
-        Notify(nameof(HasTroop), nameof(TroopName), nameof(TroopInfo), nameof(TroopEventsInfo));
+        Notify(nameof(HasTroop), nameof(TroopName), nameof(TroopInfo), nameof(TroopEventsInfo), nameof(TroopBudget));
         ShowTroopMembers();
         TroopList.Raise();
     }

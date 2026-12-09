@@ -36,6 +36,9 @@ public sealed record CompiledTroop(int Id, BgGraphics Graphics, IReadOnlyList<Tr
     public byte[] PaletteBytes() => BattleCompiler.Palettes(Graphics, BattleCompiler.TroopPalettes);
 }
 
+/// <summary>A troop's share of the battle screen: tiles and palettes of its enemies, bytes of its battle events.</summary>
+public sealed record TroopBudget(int Tiles, int Palettes, int EventBytes);
+
 /// <summary>A battle background: a 256 × 224 picture on BG1 (tiles from VRAM $0000, palettes 1-4).</summary>
 public sealed record BattleBackground(string Path, BgGraphics Graphics)
 {
@@ -166,7 +169,20 @@ public static class BattleCompiler
         return new CompiledBattle(backgrounds, song, victory, troops, SpriteTiles(window, font), [0, window.Palette[1], window.Palette[2], .. new ushort[13]]);
     }
 
-    private static CompiledTroop? CompileTroop(ProjectFolder folder, int id, Troop troop, ICollection<string> errors)
+    /// <summary>
+    /// What a troop takes of the battle screen's budgets: its enemies' tiles (of
+    /// <see cref="TroopTiles"/>), palettes (of <see cref="TroopPalettes"/>) and battle event bytes;
+    /// null and the problems if its picture cannot be built.
+    /// </summary>
+    public static (TroopBudget? Budget, List<string> Problems) Budget(ProjectFolder folder, int id, Troop troop, CompiledFont? font = null)
+    {
+        var problems = new List<string>();
+        var compiled = CompileTroop(folder, id, troop, problems);
+        var events = font is null ? 0 : TroopEvents.Compile(id, troop, font, problems)?.Length ?? 0;
+        return (compiled is null ? null : new TroopBudget(compiled.Graphics.TileCount, compiled.Graphics.Palettes.Count, events), problems);
+    }
+
+    public static CompiledTroop? CompileTroop(ProjectFolder folder, int id, Troop troop, ICollection<string> errors)
     {
         var db = folder.Database;
         var where = $"Troop {id} ({troop.Name})";
