@@ -439,6 +439,8 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         stz shadow_wobjsel              ; no transition window on other screens (Effects_Apply restores it)
         stz shadow_cgwsel
         stz shadow_hdmaen
+        stz shadow_ts                   ; no translucent OBJs on other screens either
+        stz shadow_cgadsub
         A16
         jsl Core_WaitFrame
         rts

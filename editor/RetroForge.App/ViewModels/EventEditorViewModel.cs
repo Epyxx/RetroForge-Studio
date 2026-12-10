@@ -474,6 +474,20 @@ public sealed class EventPageViewModel : ViewModelBase
         set => _page.Frequency = value?.Value ?? _page.Frequency;
     }
 
+    /// <summary>The charset is drawn half see-through (sprite palettes 4-7 with color math).</summary>
+    public bool Translucent
+    {
+        get => _page.Translucent;
+        set
+        {
+            if (value != _page.Translucent)
+            {
+                _page.Translucent = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
     /// <summary>The frequency applies to random movement only.</summary>
     public bool IsRandom => _page.Movement == EventMovement.Random;
 

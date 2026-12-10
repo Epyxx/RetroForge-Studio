@@ -29,15 +29,15 @@ public static class VmCosts
     public const int BudgetClocks = BudgetUnits * ClocksPerUnit;
 
     // Offsets of the extra charges in the engine table (after the opcodes, see assets.inc).
-    public const int ExtraMultiplyOffset = 0x56;
-    public const int ExtraDivideOffset = 0x58;
-    public const int ExtraRandomOffset = 0x5A;
-    public const int ExtraLevelOffset = 0x5C;
+    public const int ExtraMultiplyOffset = 0x58;
+    public const int ExtraDivideOffset = 0x5A;
+    public const int ExtraRandomOffset = 0x5C;
+    public const int ExtraLevelOffset = 0x5E;
     /// <summary>Extra for a command on the whole party: a word each for EXP, level, HP, MP and recovery.</summary>
-    public const int ExtraPartyOffset = 0x5E;
+    public const int ExtraPartyOffset = 0x60;
     /// <summary>Extra for a state change of the whole party.</summary>
-    public const int ExtraStatePartyOffset = 0x68;
-    public const int TableBytes = 0x6A;
+    public const int ExtraStatePartyOffset = 0x6A;
+    public const int TableBytes = 0x6C;
 
     /// <summary>Party size the model assumes for commands on the whole party (the largest).</summary>
     public const int ModelPartySize = 4;
@@ -92,6 +92,7 @@ public static class VmCosts
         [Op.Shake] = 900,
         [Op.Mosaic] = 800,
         [Op.Transition] = 1000,
+        [Op.Weather] = 900,           // the particles start in Weather_Set
     };
 
     /// <summary>A state change of the whole party (<see cref="ModelPartySize"/> members) over one actor.</summary>

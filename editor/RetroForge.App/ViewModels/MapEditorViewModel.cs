@@ -302,13 +302,15 @@ public sealed class MapEditorViewModel : ViewModelBase, IDisposable
                 return string.Empty;
             }
             var (characters, x, y) = SpriteLoad.Peak(Map, SpriteLoadMap());
-            return characters > SpriteLoad.MaxCharactersPerLine
-                ? Invariant($"Sprites per line: up to {characters} characters near ({x}, {y}) – over the limit of {SpriteLoad.MaxCharactersPerLine}!")
-                : Invariant($"Sprites per line: up to {characters} of {SpriteLoad.MaxCharactersPerLine} characters (incl. the player)");
+            var limit = SpriteLoad.MaxCharacters(Map);
+            var weather = SpriteLoad.WeatherTiles(Map) > 0 ? ", the weather takes the rest" : string.Empty;
+            return characters > limit
+                ? Invariant($"Sprites per line: up to {characters} characters near ({x}, {y}) – over the limit of {limit}{weather}!")
+                : Invariant($"Sprites per line: up to {characters} of {limit} characters (incl. the player{weather})");
         }
     }
 
-    public bool SpriteWarning => Map is not null && SpriteLoad.Peak(Map, SpriteLoadMap()).Characters > SpriteLoad.MaxCharactersPerLine;
+    public bool SpriteWarning => Map is not null && SpriteLoad.Peak(Map, SpriteLoadMap()).Characters > SpriteLoad.MaxCharacters(Map);
 
     /// <summary>Passability overlay on the map (always on while editing walls / above flags).</summary>
     public bool PassabilityVisible => ShowPassability || Mode is EditMode.Walls or EditMode.Above;
@@ -438,7 +440,7 @@ public sealed class MapEditorViewModel : ViewModelBase, IDisposable
             var upper = Map.Get(1, h.X, h.Y);
             var walls = Tileset is null ? Walls.None : Passability.Of(Tileset, lower) | Passability.Of(Tileset, upper);
             var sprites = ShowSpriteLoad && SpriteLoadMap() is { Length: > 0 } load
-                ? Invariant($"  sprites/line {load[h.Y * Map.Width + h.X]}/{SpriteLoad.MaxCharactersPerLine}")
+                ? Invariant($"  sprites/line {load[h.Y * Map.Width + h.X]}/{SpriteLoad.MaxCharacters(Map)}")
                 : string.Empty;
             return $"({h.X}, {h.Y})  lower {Describe(lower)}  upper {Describe(upper)}  walls {(walls == Walls.None ? "none" : walls.ToString())}{sprites}";
         }
@@ -660,7 +662,7 @@ public sealed class MapEditorViewModel : ViewModelBase, IDisposable
             return;
         }
         var key = _folder.NextMapKey();
-        var map = new GameMap(model.Name.Trim(), tileset.Key, model.MapWidth, model.MapHeight) { Music = model.Music, Battle = model.Battle, Tint = model.Tint };
+        var map = new GameMap(model.Name.Trim(), tileset.Key, model.MapWidth, model.MapHeight) { Music = model.Music, Battle = model.Battle, Tint = model.Tint, Weather = model.Weather };
         Array.Fill(map.Lower, (byte)1);                 // first metatile of the tileset
         _undo.Do(new SetMapEdit(_folder, key, map, $"new map {key}"));
         RebuildMapList();
@@ -699,7 +701,7 @@ public sealed class MapEditorViewModel : ViewModelBase, IDisposable
             return;
         }
         var model = new MapPropertiesViewModel($"Map properties – {key}", map.Name, map.Width, map.Height,
-            [.. TilesetChoices()], map.Tileset, isNewMap: false, map.Music, _folder.Songs.Keys, map.Battle, TroopNames(), Pictures(), map.Tint);
+            [.. TilesetChoices()], map.Tileset, isNewMap: false, map.Music, _folder.Songs.Keys, map.Battle, TroopNames(), Pictures(), map.Tint, map.Weather);
         if (!await dialogs.EditMapPropertiesAsync(model) || model.SelectedTileset is not { } tileset)
         {
             return;
@@ -711,9 +713,11 @@ public sealed class MapEditorViewModel : ViewModelBase, IDisposable
         var tint = model.Tint;
         var sameTint = (tint?.Red, tint?.Green, tint?.Blue) == (map.Tint?.Red, map.Tint?.Green, map.Tint?.Blue)
                        || (tint is null && map.Tint is { IsNone: true });
+        var weather = model.Weather;
+        var sameWeather = (weather?.Kind ?? WeatherKind.None, weather?.Strength) == (map.Weather?.Kind ?? WeatherKind.None, map.Weather is { IsNone: false } ? map.Weather.Strength : null);
         var sameBattle = battle.EncounterSteps == map.Battle.EncounterSteps && battle.Troops.SequenceEqual(map.Battle.Troops) &&
                          battle.Background == map.Battle.Background;
-        if (!resized && name == map.Name && tileset.Key == map.Tileset && music.Mode == map.Music.Mode && music.Song == map.Music.Song && sameBattle && sameTint)
+        if (!resized && name == map.Name && tileset.Key == map.Tileset && music.Mode == map.Music.Mode && music.Song == map.Music.Song && sameBattle && sameTint && sameWeather)
         {
             return;
         }
@@ -726,6 +730,7 @@ public sealed class MapEditorViewModel : ViewModelBase, IDisposable
         updated.Music = music;
         updated.Battle = battle;
         updated.Tint = tint;
+        updated.Weather = weather;
 
         var edits = new List<IEdit> { new SetMapEdit(_folder, key, updated, "map properties") };
         var start = Start;

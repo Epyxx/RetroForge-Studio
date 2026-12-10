@@ -101,6 +101,8 @@ public static class Op
     public const byte Mosaic = 0x52;
     /// <summary>shape8, flags8 (<see cref="TransitionShow"/>, <see cref="TransitionCenter"/>), frames8: the screen hides or shows; the context waits.</summary>
     public const byte Transition = 0x54;
+    /// <summary>kind8, strength8: the weather until the next map change.</summary>
+    public const byte Weather = 0x56;
     public const byte TransitionShow = 0x01;
     public const byte TransitionCenter = 0x02;
     public const byte BattleEscape = 0x01;
@@ -471,6 +473,12 @@ public static class EventDisassembler
                 var shape = (Core.Project.TransitionShape)blob[pc++];
                 var flags = blob[pc++];
                 text = Inv($"{((flags & Op.TransitionShow) != 0 ? "show" : "hide")} {shape.ToString().ToLowerInvariant()}{((flags & Op.TransitionCenter) != 0 ? " center" : string.Empty)} {blob[pc++]}");
+                break;
+            }
+            case Op.Weather:
+            {
+                var kind = (Core.Project.WeatherKind)blob[pc++];
+                text = Inv($"weather {kind.ToString().ToLowerInvariant()} {blob[pc++]}");
                 break;
             }
             case Op.SaveMenu:

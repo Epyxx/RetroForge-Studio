@@ -25,6 +25,24 @@ public static class SpriteLoad
     public const int ScreenColumns = 16;
     public const int RandomReach = 3;
 
+    /// <summary>
+    /// OBJ tiles per line the map's weather takes (its own or a *Set weather* of its events, the
+    /// strongest): one per lane, two lanes per strength.
+    /// </summary>
+    public static int WeatherTiles(GameMap map)
+    {
+        var strengths = map.Events.SelectMany(e => e.Pages).SelectMany(p => Flatten(p.Commands)).OfType<SetWeather>()
+            .Where(w => w.Kind != WeatherKind.None).Select(w => w.Strength)
+            .Append(map.Weather is { IsNone: false } own ? own.Strength : 0);
+        return 2 * Math.Clamp(strengths.Max(), 0, MapWeather.MaxStrength);
+    }
+
+    /// <summary>Characters a line can show next to the map's weather.</summary>
+    public static int MaxCharacters(GameMap map) => (MaxTilesPerLine - WeatherTiles(map)) / TilesPerCharacter;
+
+    private static IEnumerable<EventCommand> Flatten(IEnumerable<EventCommand> commands) =>
+        commands.SelectMany(c => new[] { c }.Concat(Flatten(CommandBlocks.Of(c).SelectMany(b => b))));
+
     /// <summary>Cells a character's sprite can cover: columns and sprite rows (cell rows; the sprite starts one row above the cell).</summary>
     public readonly record struct Extent(int X0, int X1, int Y0, int Y1);
 

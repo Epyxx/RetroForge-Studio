@@ -15,6 +15,10 @@ public sealed class CompiledMapEvents
     /// <summary>Charset images used by the pages, in the order of their page charset numbers.</summary>
     public required IReadOnlyList<string> Charsets { get; init; }
     public required int EventCount { get; init; }
+    /// <summary>Some pages are translucent: OBJ palettes 4-7 are drawn half see-through.</summary>
+    public bool Translucent { get; init; }
+    /// <summary>The map may show weather (its own or an event's): OBJ palette 7 holds the particles' colors.</summary>
+    public bool UsesWeather { get; init; }
 }
 
 /// <summary>
@@ -30,6 +34,8 @@ public static class EventCompiler
     public const int MaxCharacterEvents = 32;
     /// <summary>OBJ palettes 1-7 (palette 0 is the player).</summary>
     public const int MaxCharsetsPerMap = 7;
+    /// <summary>OBJ palettes 1-3 are opaque, 4-7 translucent while a map has translucent pages.</summary>
+    public const int OpaquePalettes = 3;
     public const int MaxBlobSize = 0x8000;
 
     public static CompiledMapEvents? Compile(ProjectFolder folder, string mapKey, GameMap map,
@@ -73,7 +79,9 @@ public static class EventCompiler
             return null;
         }
 
-        var charsets = new List<string>();
+        var usesWeather = map.Weather is { IsNone: false } ||
+            events.SelectMany(e => e.Pages).SelectMany(p => Flatten(p.Commands)).Any(c => c is SetWeather);
+        var (charsets, paletteOf) = CharsetPalettes(map, usesWeather, $"Map '{mapKey}'", errors);
         var pageCount = events.Sum(e => e.Pages.Count);
         var firstPage = EventLayout.HeaderSize + events.Count * EventLayout.EventSize;
         var header = new byte[firstPage + pageCount * EventLayout.PageSize];
@@ -94,7 +102,7 @@ public static class EventCompiler
             {
                 var context = new Context(folder, mapKey, map, mapIndices, font, codes, indexById, errors,
                     $"Map '{mapKey}' event {e.Id} '{e.Name}' page {p + 1}");
-                WritePage(header, firstPage + page * EventLayout.PageSize, e.Pages[p], context, writer, charsets);
+                WritePage(header, firstPage + page * EventLayout.PageSize, e.Pages[p], context, writer, paletteOf);
             }
         }
 
@@ -103,11 +111,6 @@ public static class EventCompiler
         {
             errors.Add($"Map '{mapKey}' has {withGraphics} events with a charset; at most {MaxCharacterEvents} " +
                        "can have graphics (one sprite slot each).");
-        }
-        if (charsets.Count > MaxCharsetsPerMap)
-        {
-            errors.Add($"Map '{mapKey}' uses {charsets.Count} different charsets for events; at most {MaxCharsetsPerMap} " +
-                       "fit (one sprite palette each, palette 0 belongs to the player). Reuse charsets or move events to another map.");
         }
         if (errors.Count > errorCount)
         {
@@ -120,11 +123,78 @@ public static class EventCompiler
                        "Move some events to another map or shorten their texts.");
             return null;
         }
-        return new CompiledMapEvents { Blob = blob, Charsets = charsets, EventCount = events.Count };
+        return new CompiledMapEvents
+        {
+            Blob = blob, Charsets = charsets, EventCount = events.Count,
+            Translucent = events.Any(e => e.Pages.Any(p => p.Translucent && p.Charset is { Length: > 0 })),
+            UsesWeather = usesWeather,
+        };
     }
 
+    /// <summary>
+    /// The map's charset list (local index + 1 = OBJ palette) and each (charset, translucent)
+    /// pair's index. Without translucent pages the charsets come in the order of the pages, up to
+    /// 7 (6 when the map can show weather: palette 7 holds the particles). With translucent pages
+    /// the opaque charsets take palettes 1-3 (padded with repeats) and the translucent ones 4-7
+    /// (4-6 with weather): a charset used both ways is listed twice.
+    /// </summary>
+    public static (List<string> Charsets, Dictionary<(string, bool), int> Index) CharsetPalettes(GameMap map, bool usesWeather,
+        string where, ICollection<string> errors)
+    {
+        var pairs = map.Events.SelectMany(e => e.Pages).Where(p => p.Charset is { Length: > 0 })
+            .Select(p => (Charset: p.Charset!, p.Translucent)).Distinct().ToList();
+        var limit = usesWeather ? MaxCharsetsPerMap - 1 : MaxCharsetsPerMap;
+        var weatherNote = usesWeather ? " (palette 7 holds the weather)" : string.Empty;
+        var list = new List<string>();
+        var index = new Dictionary<(string, bool), int>();
+        var translucent = pairs.Where(p => p.Translucent).ToList();
+        if (translucent.Count == 0)
+        {
+            foreach (var (charset, _) in pairs)
+            {
+                index[(charset, false)] = list.Count;
+                list.Add(charset);
+            }
+            if (list.Count > limit)
+            {
+                errors.Add($"{where} uses {list.Count} different charsets for events; at most {limit} fit{weatherNote} " +
+                           "(one sprite palette each, palette 0 belongs to the player). Reuse charsets or move events to another map.");
+            }
+            return (list, index);
+        }
+        var opaque = pairs.Where(p => !p.Translucent).ToList();
+        if (opaque.Count > OpaquePalettes)
+        {
+            errors.Add($"{where} has translucent pages, so at most {OpaquePalettes} different charsets can be opaque " +
+                       $"(sprite palettes 1-3), not {opaque.Count}.");
+        }
+        if (translucent.Count > limit - OpaquePalettes)
+        {
+            errors.Add($"{where} uses {translucent.Count} different translucent charsets; at most {limit - OpaquePalettes} fit{weatherNote} " +
+                       "(sprite palettes 4-7 are the see-through ones).");
+        }
+        foreach (var (charset, _) in opaque)
+        {
+            index[(charset, false)] = list.Count;
+            list.Add(charset);
+        }
+        while (list.Count < OpaquePalettes)
+        {
+            list.Add(list.Count > 0 ? list[0] : translucent[0].Charset);       // unused palettes
+        }
+        foreach (var (charset, _) in translucent)
+        {
+            index[(charset, true)] = list.Count;
+            list.Add(charset);
+        }
+        return (list, index);
+    }
+
+    private static IEnumerable<EventCommand> Flatten(IEnumerable<EventCommand> commands) =>
+        commands.SelectMany(c => new[] { c }.Concat(Flatten(CommandBlocks.Of(c).SelectMany(b => b))));
+
     private static void WritePage(byte[] header, int offset, EventPage page, Context context, ScriptWriter writer,
-        List<string> charsets)
+        Dictionary<(string, bool), int> paletteOf)
     {
         var c = page.Conditions;
         byte flags = 0;
@@ -157,13 +227,7 @@ public static class EventCompiler
             {
                 context.Error($"charset image not found: {charset}");
             }
-            var index = charsets.IndexOf(charset);
-            if (index < 0)
-            {
-                charsets.Add(charset);
-                index = charsets.Count - 1;
-            }
-            header[offset + EventLayout.PageCharset] = (byte)(index + 1);
+            header[offset + EventLayout.PageCharset] = (byte)(paletteOf[(charset, page.Translucent)] + 1);
         }
         header[offset + EventLayout.PageFacing] = (byte)page.Facing;
         header[offset + EventLayout.PageTrigger] = (byte)page.Trigger;
@@ -659,6 +723,19 @@ public static class EventCompiler
                     break;
                 case ScreenTransition transition:
                     Transition(transition.Shape, transition.Show, transition.OnScreenCenter, transition.Frames, context);
+                    break;
+                case SetWeather weather:
+                    if (!Enum.IsDefined(weather.Kind))
+                    {
+                        context.Error(FormattableString.Invariant($"weather: kind {(int)weather.Kind} does not exist"));
+                    }
+                    if (weather.Kind != WeatherKind.None && weather.Strength is < 1 or > MapWeather.MaxStrength)
+                    {
+                        context.Error(FormattableString.Invariant($"weather: strength {weather.Strength} is outside 1-{MapWeather.MaxStrength}"));
+                    }
+                    Byte(Op.Weather);
+                    Byte((int)weather.Kind);
+                    Byte(weather.Kind == WeatherKind.None ? 0 : Math.Clamp(weather.Strength, 1, MapWeather.MaxStrength));
                     break;
                 case SetMosaic mosaic:
                     if (mosaic.Size is < 0 or > SetMosaic.MaxSize)

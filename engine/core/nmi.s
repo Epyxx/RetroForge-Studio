@@ -83,8 +83,22 @@ JOYPAD_START_DELAY = 24
         sta MOSAIC
         lda shadow_wobjsel
         sta WOBJSEL
+        lda shadow_cgadsub      ; CGWSEL: clipping (transitions), no color math where clipped,
+        beq :+                  ; the sub screen for translucent OBJs
+        lda #$02
+:       ora shadow_cgwsel
+        pha
         lda shadow_cgwsel
+        lsr a
+        lsr a
+        and #$30
+        ora 1, s
         sta CGWSEL
+        pla
+        lda shadow_ts
+        sta TS
+        lda shadow_cgadsub
+        sta CGADSUB
         lda #$41                ; channel 7: indirect HDMA of two registers, table and lines in bank $7E
         sta DMAP0 + $70
         lda #<WH0               ; window 1 left (WH0), right (WH1)

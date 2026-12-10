@@ -58,7 +58,7 @@ public sealed record CpuEstimate(
         yield return string.Create(CultureInfo.InvariantCulture,
             $"{ParallelEvents} parallel event(s)              {P(ParallelClocks)}");
         yield return $"page refresh                      {P(RefreshClocks)}";
-        yield return $"screen effects (tint, transitions) {P(EffectClocks)}";
+        yield return $"screen effects, weather           {P(EffectClocks)}";
         yield return $"message (opening or typing fast)  {P(MessageClocks)}";
     }
 }
@@ -82,6 +82,9 @@ public static class CpuEstimator
     public const int TypingClocks = 112560;
     /// <summary>A frame of a changing tint or flash: the amounts, the tables and one half of the palettes (128 colors).</summary>
     public const int EffectFrameClocks = 6400 * VmCosts.ClocksPerUnit;
+
+    /// <summary>One weather particle per frame: move, sway, write its OAM entry (falling leaves, the slowest).</summary>
+    public const int WeatherParticleClocks = 102 * VmCosts.ClocksPerUnit;
 
     /// <summary>A frame of a running screen transition: the next line buffer (the slowest: an iris on a player at the top or bottom edge).</summary>
     public const int TransitionFrameClocks = 10470 * VmCosts.ClocksPerUnit;
@@ -112,8 +115,9 @@ public static class CpuEstimator
         return compiled is null ? null : Estimate(compiled.Blob);
     }
 
-    public static CpuEstimate Estimate(byte[] blob)
+    public static CpuEstimate Estimate(byte[] blob, int mapWeatherStrength = 0)
     {
+        var weather = mapWeatherStrength;
         var count = Read16(blob, 0);
         var moved = MoveTargets(blob, count);
         var characters = new List<(int Y, int Class, bool Moving)>();
@@ -148,6 +152,7 @@ public static class CpuEstimator
                 messages |= Reachable(blob, script).Any(pc => blob[pc] is Op.Text or Op.Choices);
                 colors |= Reachable(blob, script).Any(pc => blob[pc] is Op.Tint or Op.Flash);
                 transitions |= Reachable(blob, script).Any(pc => blob[pc] is Op.Transition);
+                weather = Reachable(blob, script).Where(pc => blob[pc] == Op.Weather).Select(pc => (int)blob[pc + 2]).Append(weather).Max();
                 if (blob[page + EventLayout.PageTrigger] == (byte)EventTrigger.Parallel)
                 {
                     parallelTurn = Math.Max(parallelTurn, turn);
@@ -180,7 +185,8 @@ public static class CpuEstimator
             movingCount,
             parallel.Count,
             messages,
-            (colors ? EffectFrameClocks : 0) + (transitions ? TransitionFrameClocks : 0));
+            (colors ? EffectFrameClocks : 0) + (transitions ? TransitionFrameClocks : 0) +
+            Effects.Weather.Count(Math.Clamp(weather, 0, 3)) * WeatherParticleClocks);
     }
 
     /// <summary>

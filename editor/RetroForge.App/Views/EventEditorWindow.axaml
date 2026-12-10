@@ -104,6 +104,8 @@
                 <TextBlock Classes="label" Text="Facing" Width="60" />
                 <ComboBox ItemsSource="{Binding Facings}" SelectedItem="{Binding Facing}" HorizontalAlignment="Stretch" />
               </DockPanel>
+              <CheckBox Content="Translucent" IsChecked="{Binding Translucent}"
+                        ToolTip.Tip="Drawn half see-through over the map (ghosts, glows). A map with translucent pages can have at most 3 other charsets" />
               <Button Content="Import charset…" Command="{Binding ImportCharsetCommand}"
                       ToolTip.Tip="Copy a 48×128 PNG (3 frames × 4 directions of 16×32) into the project" />
             </StackPanel>

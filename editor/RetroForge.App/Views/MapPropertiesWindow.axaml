@@ -50,6 +50,17 @@
       </StackPanel>
     </Grid>
 
+    <Grid ColumnDefinitions="110,*">
+      <TextBlock Classes="label" Text="Weather" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                  ToolTip.Tip="Particles over the map while it is shown; events can change it (Set weather). Each strength takes two sprite tiles per line">
+        <ComboBox Width="170" ItemsSource="{Binding WeatherChoices}" SelectedItem="{Binding WeatherKindChoice}" />
+        <TextBlock Text="strength" VerticalAlignment="Center" IsVisible="{Binding HasWeather}" />
+        <NumericUpDown Value="{Binding WeatherStrength}" Minimum="1" Maximum="3" Increment="1" FormatString="0" Width="70"
+                       ShowButtonSpinner="False" IsVisible="{Binding HasWeather}" />
+      </StackPanel>
+    </Grid>
+
     <TextBlock Classes="section" Text="Battles" Margin="0,4,0,0" />
     <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
       <TextBlock Classes="label" Grid.Row="0" Text="Encounters" />

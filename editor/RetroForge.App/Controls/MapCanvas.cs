@@ -219,18 +219,19 @@ public sealed class MapCanvas : Control
         }
     }
 
-    /// <summary>Heatmap: green up to half of the 17 characters per line, then yellow, orange, red above the limit.</summary>
+    /// <summary>Heatmap: green up to half of the characters a line can show (17, fewer with weather), then yellow, orange, red above the limit.</summary>
     private static void DrawSpriteLoad(DrawingContext context, int[] load, GameMap map, double cell, int x0, int y0, int x1, int y1)
     {
         if (load.Length != map.Width * map.Height)
         {
             return;
         }
+        var limit = SpriteLoad.MaxCharacters(map);
         for (var y = y0; y <= y1; y++)
         {
             for (var x = x0; x <= x1; x++)
             {
-                var brush = HeatBrush(load[y * map.Width + x]);
+                var brush = HeatBrush(load[y * map.Width + x], limit);
                 if (brush is not null)
                 {
                     context.DrawRectangle(brush, null, new Rect(x * cell, y * cell, cell, cell));
@@ -247,14 +248,12 @@ public sealed class MapCanvas : Control
         new ImmutableSolidColorBrush(Color.FromArgb(0x90, 0xF8, 0x30, 0x30)),
     ];
 
-    private static IBrush? HeatBrush(int characters) => characters switch
-    {
-        <= 1 => null,                                                   // the player alone
-        <= SpriteLoad.MaxCharactersPerLine / 2 => HeatBrushes[0],
-        <= SpriteLoad.MaxCharactersPerLine * 3 / 4 => HeatBrushes[1],
-        <= SpriteLoad.MaxCharactersPerLine => HeatBrushes[2],
-        _ => HeatBrushes[3],
-    };
+    private static IBrush? HeatBrush(int characters, int limit) =>
+        characters <= 1 ? null                                          // the player alone
+        : characters <= limit / 2 ? HeatBrushes[0]
+        : characters <= limit * 3 / 4 ? HeatBrushes[1]
+        : characters <= limit ? HeatBrushes[2]
+        : HeatBrushes[3];
 
     internal static void DrawWalls(DrawingContext context, Walls walls, Rect r, IPen pen, IBrush fullBrush)
     {

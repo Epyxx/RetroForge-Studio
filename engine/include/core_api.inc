@@ -90,6 +90,7 @@ RF_CORE_API_INC = 1
 .global shadow_mosaic           ; 8-bit, copied to MOSAIC every V-blank
 .global shadow_wobjsel, shadow_cgwsel, shadow_hdmaen ; 8-bit, copied to WOBJSEL, CGWSEL, HDMAEN every V-blank
 .global shadow_hdma             ; 16-bit: HDMA table of channel 7 (bank $7E, window 1 left/right per line)
+.global shadow_ts, shadow_cgadsub ; 8-bit, copied to TS and CGADSUB every V-blank (CGWSEL then adds the sub screen)
 .global shadow_bg_scroll        ; 8 x 16-bit: BG1H, BG1V, BG2H, BG2V, ... BG4V
 
 ; --- Entry point implemented by the logic layer -------------------------------

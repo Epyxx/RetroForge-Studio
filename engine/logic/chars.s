@@ -33,10 +33,10 @@
 .export Chars_Load, Chars_Update, Chars_Draw, Chars_PageChanged, Chars_SetRoute
 .export Chars_RouteActive, Chars_AnyRoute, Chars_FacePlayer, Chars_LoadPalettes, Chars_SpeedQuarters, Chars_Invalidate
 .export ch_rspeed
-.exportzp ch_player_route, ch_route_bank
+.exportzp ch_player_route, ch_route_bank, ch_oam, ch_obj, ch_used
 .export ch_px, ch_py, ch_facing, ch_frame, ch_slot, ch_shown, ch_charset
 
-.import Effects_Base: far, fx_shake: far
+.import Effects_Base: far, fx_shake: far, Weather_Draw: far
 .importzp map_info, cam_x, cam_y, mt_mx, mt_my, ev_blob
 .importzp pl_x, pl_y, pl_px, pl_py, pl_facing, pl_frame, pl_moving
 .import ev_count, ev_x, ev_y, ev_page, ev_flags, vm_ctx
@@ -1015,7 +1015,8 @@ Bit32:          .word 1, 2, 4, 8, $10, $20, $40, $80, $100, $200, $400, $800, $1
         inx
         bra @entry
 
-@hide:                                  ; OBJs used last frame but not now
+@hide:                                  ; the weather, then OBJs used last frame but not now
+        jsl Weather_Draw
         lda ch_obj
         pha
         ldx ch_oam

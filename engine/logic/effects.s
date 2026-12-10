@@ -33,6 +33,7 @@
 .export fx_shake, fx_map, fx_arg, fx_cur, fx_amount, fx_used, fx_mosaic, fx_base
 .importzp map_info
 .import Transition_Step: far, Transition_Restore: far
+.import Weather_EnterMap: far, Weather_Restore: far
 
 BG_COLORS       = 112                   ; CGRAM 16-127
 OBJ_COLORS      = 128                   ; CGRAM 128-255
@@ -114,6 +115,7 @@ fx_sn:          .res 2
         sta f:fx_dirty
         lda #1
         sta f:fx_sdir
+        jsl Weather_EnterMap            ; its weather
         rtl
 .endproc
 
@@ -306,6 +308,7 @@ Halves: .word DIRTY_BG, DIRTY_OBJ
         .a16
         .i16
         jsl Transition_Restore          ; a hidden screen stays black
+        jsl Weather_Restore             ; particle tiles and colors (before the tint is built), translucency
         jsr MosaicShadow
         jsr Amounts
         lda f:fx_amount

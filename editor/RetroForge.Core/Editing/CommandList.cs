@@ -291,6 +291,7 @@ public sealed class CommandDescriber(SystemData system, IReadOnlyDictionary<stri
         ShakeScreen shake => Invariant($"Shake screen: strength {shake.Strength}, speed {shake.Speed}, {Frames(shake.Frames, shake.Wait)}"),
         ScreenTransition transition => Invariant($"{(transition.Show ? "Show" : "Hide")} screen: {ShapeName(transition.Shape)}{(transition.Shape == TransitionShape.Iris && transition.OnScreenCenter ? " (screen middle)" : string.Empty)}, {transition.Frames} frames"),
         SetMosaic mosaic => Invariant($"Mosaic: {(mosaic.Size == 0 ? "off" : Invariant($"size {mosaic.Size}"))}, {Frames(mosaic.Frames, mosaic.Wait)}"),
+        SetWeather weather => weather.Kind == WeatherKind.None ? "Weather: none" : Invariant($"Weather: {WeatherName(weather.Kind)}, strength {weather.Strength}"),
         MenuAccess access => access.Allowed ? "Allow the main menu" : "Forbid the main menu",
         Shop shop => Shop(shop),
         Inn inn => Invariant($"Inn: {inn.Price:N0} {_db.Terms.Currency}"),
@@ -317,6 +318,14 @@ public sealed class CommandDescriber(SystemData system, IReadOnlyDictionary<stri
         var goods = shop.Goods.Select(id => _db.Item(id)?.Name ?? (id < 0 ? "(removed item)" : Invariant($"item {id:D3} (missing)")));
         return $"Shop ({kind}): {(shop.Goods.Count == 0 ? "(no goods)" : string.Join(", ", goods))}";
     }
+
+    public static string WeatherName(WeatherKind kind) => kind switch
+    {
+        WeatherKind.Rain => "rain",
+        WeatherKind.Snow => "snow",
+        WeatherKind.Leaves => "falling leaves",
+        _ => "none",
+    };
 
     public static string ShapeName(TransitionShape shape) => shape switch
     {

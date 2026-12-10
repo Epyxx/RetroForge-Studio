@@ -76,14 +76,18 @@ public sealed class MapPropertiesViewModel : ViewModelBase
     private MusicChoice _music;
     private decimal _encounterSteps;
     private decimal _tintRed, _tintGreen, _tintBlue;
+    private WeatherKind _weatherKind;
+    private decimal _weatherStrength;
     private string _background;
 
     public MapPropertiesViewModel(string dialogTitle, string name, int width, int height,
         IReadOnlyList<TilesetChoice> tilesets, string? tilesetKey, bool isNewMap,
         MapMusic? music = null, IEnumerable<string>? songs = null,
-        MapBattle? battle = null, IReadOnlyList<string>? troops = null, IEnumerable<string>? pictures = null, ScreenTint? tint = null)
+        MapBattle? battle = null, IReadOnlyList<string>? troops = null, IEnumerable<string>? pictures = null, ScreenTint? tint = null,
+        MapWeather? weather = null)
     {
         (_tintRed, _tintGreen, _tintBlue) = (tint?.Red ?? 0, tint?.Green ?? 0, tint?.Blue ?? 0);
+        (_weatherKind, _weatherStrength) = (weather?.Kind ?? WeatherKind.None, weather?.Strength ?? 2);
         battle ??= new MapBattle();
         _encounterSteps = battle.EncounterSteps;
         TroopRows = [.. (troops ?? []).Select((troop, i) => new EncounterTroopRow(i + 1, $"{i + 1:000}: {troop}", battle.Troops.Contains(i + 1), Validate))];
@@ -206,6 +210,32 @@ public sealed class MapPropertiesViewModel : ViewModelBase
     public ScreenTint? Tint => _tintRed == 0 && _tintGreen == 0 && _tintBlue == 0
         ? null
         : new ScreenTint { Red = (int)_tintRed, Green = (int)_tintGreen, Blue = (int)_tintBlue };
+
+    public static IReadOnlyList<Choice<WeatherKind>> WeatherKinds { get; } =
+        [.. Enum.GetValues<WeatherKind>().Select(k => new Choice<WeatherKind>(k, k == WeatherKind.None ? "None" :
+            char.ToUpperInvariant(Core.Editing.CommandDescriber.WeatherName(k)[0]) + Core.Editing.CommandDescriber.WeatherName(k)[1..]))];
+
+    public IReadOnlyList<Choice<WeatherKind>> WeatherChoices => WeatherKinds;
+
+    public Choice<WeatherKind>? WeatherKindChoice
+    {
+        get => WeatherKinds.FirstOrDefault(c => c.Value == _weatherKind);
+        set
+        {
+            if (value is not null && SetField(ref _weatherKind, value.Value))
+            {
+                OnPropertyChanged(nameof(HasWeather));
+            }
+        }
+    }
+
+    public bool HasWeather => _weatherKind != WeatherKind.None;
+
+    /// <summary>1-3: two, four or six particles per scanline.</summary>
+    public decimal WeatherStrength { get => _weatherStrength; set => SetField(ref _weatherStrength, value); }
+
+    /// <summary>The weather the dialog ends with (null for none).</summary>
+    public MapWeather? Weather => _weatherKind == WeatherKind.None ? null : new MapWeather { Kind = _weatherKind, Strength = (int)_weatherStrength };
 
     /// <summary>Steps between random encounters (0 = none).</summary>
     public decimal EncounterSteps

@@ -35,12 +35,12 @@ SOUND_NONE          = $FF
 
 ; AssetVmCost (bank $80): event VM costs in units of 16 master clocks (VmCosts.cs).
 ; Words indexed by opcode, then the extra charges of expensive variants.
-VMCOST_MULTIPLY     = $56
-VMCOST_DIVIDE       = $58
-VMCOST_RANDOM       = $5A
-VMCOST_LEVEL        = $5C     ; per level an actor gains or loses by an EXP change
-VMCOST_PARTY        = $5E     ; extra for the whole party: words for EXP, level, HP, MP, recovery
-VMCOST_STATE_PARTY  = $68     ; extra for a state change of the whole party
+VMCOST_MULTIPLY     = $58
+VMCOST_DIVIDE       = $5A
+VMCOST_RANDOM       = $5C
+VMCOST_LEVEL        = $5E     ; per level an actor gains or loses by an EXP change
+VMCOST_PARTY        = $60     ; extra for the whole party: words for EXP, level, HP, MP, recovery
+VMCOST_STATE_PARTY  = $6A     ; extra for a state change of the whole party
 OP_EXP              = $2A     ; the first of those opcodes
 
 ; AssetDatabase (bank $80): the game database (DatabaseCompiler.cs)
@@ -328,6 +328,9 @@ MAPINFO_BATTLE_BG   = 24    ; word: background of its battles (index in BATTLE_B
 MAPINFO_ENCOUNTER   = 26    ; word: steps between random encounters, 0 = none (each wait is 75-125 % of it)
 MAPINFO_TROOPS      = 28    ; word address (bank $80): word count, then the encounter troops' ids (words)
 MAPINFO_TINT        = 30    ; bytes: the map's tint, red, green, blue (signed −31..31), then 0
+MAPINFO_WEATHER     = 34    ; bytes: weather kind (WeatherKind), strength 1-3, flags (MAPF_*), 0
+MAPF_WEATHER        = 1     ; OBJ palette 7 is free for weather particles
+MAPF_TRANSLUCENT    = 2     ; OBJ palettes 4-7 are drawn half see-through (color math)
 NO_BATTLE_BG        = $FFFF
 MUSIC_KEEP          = $FFFF
 MUSIC_STOP          = $FFFE

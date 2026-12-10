@@ -77,6 +77,10 @@ public sealed class EventPage
     /// <summary>Steps repeated when <see cref="Movement"/> is Route.</summary>
     public List<MoveStep>? Route { get; set; }
 
+    /// <summary>The charset is drawn half see-through over the map (ghosts, glows).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Translucent { get; set; }
+
     public List<EventCommand> Commands { get; set; } = [];
 }
 
@@ -180,6 +184,7 @@ public enum MoveStep
 [JsonDerivedType(typeof(ShakeScreen), "shake")]
 [JsonDerivedType(typeof(SetMosaic), "mosaic")]
 [JsonDerivedType(typeof(ScreenTransition), "transition")]
+[JsonDerivedType(typeof(SetWeather), "weather")]
 [JsonDerivedType(typeof(MenuAccess), "menuAccess")]
 [JsonDerivedType(typeof(Shop), "shop")]
 [JsonDerivedType(typeof(Inn), "inn")]
@@ -666,6 +671,15 @@ public sealed class SetMosaic : EventCommand
     public int Frames { get; set; } = 20;
 
     public bool Wait { get; set; }
+}
+
+/// <summary>Weather until the next map change (that map's own weather then): particles over the map.</summary>
+public sealed class SetWeather : EventCommand
+{
+    public WeatherKind Kind { get; set; } = WeatherKind.Rain;
+
+    /// <summary>1-3: two, four or six particles per scanline.</summary>
+    public int Strength { get; set; } = 2;
 }
 
 /// <summary>Gives an actor another name.</summary>

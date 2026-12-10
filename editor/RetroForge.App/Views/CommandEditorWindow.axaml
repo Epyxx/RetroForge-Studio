@@ -599,6 +599,19 @@
       </StackPanel>
     </DataTemplate>
 
+    <!-- Set weather -->
+    <DataTemplate DataType="vm:WeatherEditorViewModel">
+      <StackPanel Spacing="8" Width="420">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <ComboBox Width="200" ItemsSource="{Binding Kinds}" SelectedItem="{Binding Kind}" />
+          <TextBlock Text="strength" VerticalAlignment="Center" IsVisible="{Binding HasWeather}" />
+          <NumericUpDown Value="{Binding Strength}" Minimum="1" Maximum="{Binding MaxStrength}" Increment="1" FormatString="0" Width="120"
+                         IsVisible="{Binding HasWeather}" />
+        </StackPanel>
+        <TextBlock Classes="hint" Text="{Binding Hint}" TextWrapping="Wrap" />
+      </StackPanel>
+    </DataTemplate>
+
     <!-- Hide / show screen -->
     <DataTemplate DataType="vm:TransitionEditorViewModel">
       <StackPanel Orientation="Horizontal" Spacing="16">

@@ -100,6 +100,9 @@ public sealed class GameMap
     /// <summary>The screen's tint while the map is shown (null = none); events can change it.</summary>
     public ScreenTint? Tint { get; set; }
 
+    /// <summary>The weather while the map is shown (null = none); events can change it.</summary>
+    public MapWeather? Weather { get; set; }
+
     public byte[] Layer(int layer) => layer == 0 ? Lower : Upper;
 
     /// <summary>
@@ -109,7 +112,7 @@ public sealed class GameMap
     /// </summary>
     public GameMap Resized(int width, int height, int anchorX, int anchorY, byte fill = 0)
     {
-        var result = new GameMap(Name, Tileset, width, height) { Music = Music.Copy(), Battle = Battle.Copy(), Tint = Tint?.Copy() };
+        var result = new GameMap(Name, Tileset, width, height) { Music = Music.Copy(), Battle = Battle.Copy(), Tint = Tint?.Copy(), Weather = Weather?.Copy() };
         Array.Fill(result.Lower, fill);
         var offsetX = ResizeOffset(Width, width, anchorX);
         var offsetY = ResizeOffset(Height, height, anchorY);
@@ -145,7 +148,7 @@ public sealed class GameMap
     /// <summary>Copy with the same size and cells.</summary>
     public GameMap Clone(string? name = null, string? tileset = null)
     {
-        var result = new GameMap(name ?? Name, tileset ?? Tileset, Width, Height) { Music = Music.Copy(), Battle = Battle.Copy(), Tint = Tint?.Copy() };
+        var result = new GameMap(name ?? Name, tileset ?? Tileset, Width, Height) { Music = Music.Copy(), Battle = Battle.Copy(), Tint = Tint?.Copy(), Weather = Weather?.Copy() };
         Lower.CopyTo(result.Lower, 0);
         Upper.CopyTo(result.Upper, 0);
         result.Events = ProjectJson.Clone(Events);
@@ -183,6 +186,30 @@ public sealed class ScreenTint
     public bool IsNone => Red == 0 && Green == 0 && Blue == 0;
 
     public ScreenTint Copy() => new() { Red = Red, Green = Green, Blue = Blue };
+}
+
+/// <summary>Weather particles over the screen.</summary>
+public enum WeatherKind
+{
+    None,
+    Rain,
+    Snow,
+    Leaves,
+}
+
+/// <summary>A map's weather: a kind and a strength (1-3: two, four or six particles per scanline).</summary>
+public sealed class MapWeather
+{
+    public const int MaxStrength = 3;
+
+    public WeatherKind Kind { get; set; }
+
+    public int Strength { get; set; } = 2;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsNone => Kind == WeatherKind.None;
+
+    public MapWeather Copy() => new() { Kind = Kind, Strength = Strength };
 }
 
 /// <summary>Battles on a map: random encounters while walking and the battle background.</summary>

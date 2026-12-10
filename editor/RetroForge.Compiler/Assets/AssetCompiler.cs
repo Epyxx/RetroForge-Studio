@@ -420,6 +420,11 @@ public static class AssetCompiler
         {
             errors.Add(Invariant($"Map '{key}': the tint ({tint.Red}, {tint.Green}, {tint.Blue}) must be within -31..31 each."));
         }
+        if (folder.Maps[key].Weather is { IsNone: false } weather &&
+            (!Enum.IsDefined(weather.Kind) || weather.Strength is < 1 or > MapWeather.MaxStrength))
+        {
+            errors.Add(Invariant($"Map '{key}': the weather ({weather.Kind}, strength {weather.Strength}) needs a kind and a strength of 1-{MapWeather.MaxStrength}."));
+        }
         if (battle.EncounterSteps > 0 && battle.Troops.Count == 0)
         {
             errors.Add(Invariant($"Map '{key}': encounters every {battle.EncounterSteps} steps need at least one troop."));
@@ -628,6 +633,9 @@ public static class AssetCompiler
             Line(Invariant($"        .addr MapTroops{map.Index}"));
             var tint = m.Tint ?? new ScreenTint();
             Line(Invariant($"        .byte {(byte)(sbyte)Math.Clamp(tint.Red, -31, 31)}, {(byte)(sbyte)Math.Clamp(tint.Green, -31, 31)}, {(byte)(sbyte)Math.Clamp(tint.Blue, -31, 31)}, 0   ; tint"));
+            var weather = m.Weather is { IsNone: false } w ? w : new MapWeather { Kind = WeatherKind.None, Strength = 0 };
+            var flags = (map.Events!.UsesWeather ? 1 : 0) | (map.Events.Translucent ? 2 : 0);
+            Line(Invariant($"        .byte {(int)weather.Kind}, {Math.Clamp(weather.Strength, 0, MapWeather.MaxStrength)}, {flags}, 0   ; weather: kind, strength, flags"));
         }
         foreach (var map in assets.Maps)
         {

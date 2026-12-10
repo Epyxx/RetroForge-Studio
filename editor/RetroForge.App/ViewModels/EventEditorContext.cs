@@ -371,6 +371,7 @@ public enum CommandKind
     Shake,
     Mosaic,
     Transition,
+    Weather,
 }
 
 /// <summary>A battler of a troop event command: a side and its slot (0 = all of the side).</summary>
@@ -427,6 +428,7 @@ public static partial class CommandCatalog
             new(CommandKind.Shake, "Shake screen", "The picture shakes sideways"),
             new(CommandKind.Mosaic, "Mosaic", "The map as blocks of pixels"),
             new(CommandKind.Transition, "Hide / show screen", "The screen goes black or comes back with a shape (iris, wipe, blinds)"),
+            new(CommandKind.Weather, "Set weather", "Rain, snow or falling leaves until the next map change"),
         ]),
         new("Sound",
         [
@@ -542,6 +544,7 @@ public static partial class CommandCatalog
             CommandKind.Shake => new ShakeScreen(),
             CommandKind.Mosaic => new SetMosaic(),
             CommandKind.Transition => new ScreenTransition(),
+            CommandKind.Weather => new SetWeather(),
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
     }

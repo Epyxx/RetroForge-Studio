@@ -473,6 +473,7 @@ internal static class UiScreenshots
         new ShakeScreen { Strength = 5, Speed = 6, Frames = 45, Wait = true },
         new SetMosaic { Size = 8, Frames = 30 },
         new ScreenTransition { Shape = TransitionShape.Iris, Frames = 40 },
+        new SetWeather { Kind = WeatherKind.Snow, Strength = 3 },
         new SaveAccess { Allowed = false },
         new Comment { Text = "A note for the developer." },
     ];

@@ -131,16 +131,19 @@ public sealed class BuildPipeline
         {
             var load = SpriteLoad.Compute(map.Map);
             var (characters, peakX, peakY) = SpriteLoad.Peak(map.Map, load);
-            if (characters > SpriteLoad.MaxCharactersPerLine)
+            var weather = SpriteLoad.WeatherTiles(map.Map);
+            var limit = SpriteLoad.MaxCharacters(map.Map);
+            if (characters > limit)
             {
                 log.Warning($"{map.Key}: up to {characters} characters can share a scanline near ({peakX}, {peakY}); " +
-                            $"the PPU shows at most {SpriteLoad.MaxTilesPerLine} sprite tiles ({SpriteLoad.MaxCharactersPerLine} " +
-                            "characters) per line, so some disappear there. See the sprite heatmap in the editor.");
+                            $"the PPU shows at most {SpriteLoad.MaxTilesPerLine} sprite tiles " +
+                            (weather > 0 ? $"(the weather takes {weather}, {limit} characters are left)" : $"({limit} characters)") +
+                            " per line, so some disappear there. See the sprite heatmap in the editor.");
             }
         }
         foreach (var map in assets.Maps.Where(m => m.Events is not null))
         {
-            var estimate = CpuEstimator.Estimate(map.Events!.Blob);
+            var estimate = CpuEstimator.Estimate(map.Events!.Blob, map.Map.Weather is { IsNone: false } w ? w.Strength : 0);
             var worst = CpuEstimate.Percent(estimate.WorstClocks);
             var line = $"{map.Key}: {estimate.Summary}";
             if (worst >= 100)

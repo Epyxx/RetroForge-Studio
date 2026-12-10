@@ -36,7 +36,8 @@ public sealed class CpuBudgetTests(ITestOutputHelper output)
         var run = EngineBuildTests.RunScript(toolchain, result, "cpu_frame_test.lua", prefix);
         Assert.True(run.ExitCode == 0, $"Mesen exit code {run.ExitCode}:\n{run.Output}");
         var line = run.Output.Split('\n').Single(l => l.StartsWith("PERF ", StringComparison.Ordinal)).Trim().Split(' ');
-        var estimate = CpuEstimator.Estimate(File.ReadAllBytes(Path.Combine(folder.Root, "build", "obj", "map0_events.bin")));
+        var estimate = CpuEstimator.Estimate(File.ReadAllBytes(Path.Combine(folder.Root, "build", "obj", "map0_events.bin")),
+            folder.Maps["map001"].Weather is { IsNone: false } weather ? weather.Strength : 0);
         return (folder, new Measured(int.Parse(line[1], CultureInfo.InvariantCulture) * VmCosts.ClocksPerUnit,
             int.Parse(line[2], CultureInfo.InvariantCulture) * VmCosts.ClocksPerUnit, int.Parse(line[3], CultureInfo.InvariantCulture)), estimate);
     }
@@ -135,6 +136,7 @@ public sealed class CpuBudgetTests(ITestOutputHelper output)
             ("tint", m => m.Events = [Parallel(1, 3, 13, new TintScreen { Red = 12, Green = -9, Blue = 6, Frames = 30, Wait = true },
                 new TintScreen { Red = -12, Green = 9, Blue = -6, Frames = 30, Wait = true })], false, false, false),
             ("transition", m => m.Events = [Iris()], false, false, true),
+            ("weather", m => m.Weather = new MapWeather { Kind = WeatherKind.Leaves, Strength = 3 }, false, false, false),
             ("transition-edge", m => m.Events =                 // the player on the top row: an iris of one-sided lines
             [
                 new MapEvent

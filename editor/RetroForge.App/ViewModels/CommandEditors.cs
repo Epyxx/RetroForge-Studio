@@ -81,6 +81,7 @@ public static class CommandEditors
         ShakeScreen c => new ShakeEditorViewModel(context, c),
         SetMosaic c => new MosaicEditorViewModel(context, c),
         ScreenTransition c => new TransitionEditorViewModel(context, c),
+        SetWeather c => new WeatherEditorViewModel(context, c),
         ChangeBattlerHp c => new BattlerHpEditorViewModel(context, c),
         ChangeBattlerState c => new BattlerStateEditorViewModel(context, c),
         Comment c => new CommentEditorViewModel(context, c),
@@ -2009,5 +2010,36 @@ public sealed class TransitionEditorViewModel(EventEditorContext context, Screen
 
     public override EventCommand Build() =>
         new ScreenTransition { Shape = _shape, Show = _show, Frames = (int)_frames, OnScreenCenter = _shape == TransitionShape.Iris && _center };
+}
+
+/// <summary>Set weather: a kind and a strength (1-3) until the next map change.</summary>
+public sealed class WeatherEditorViewModel(EventEditorContext context, SetWeather command) : CommandEditorViewModel(context, "Set weather")
+{
+    private WeatherKind _kind = command.Kind;
+    private decimal _strength = command.Strength;
+
+    public IReadOnlyList<Choice<WeatherKind>> Kinds => MapPropertiesViewModel.WeatherKinds;
+
+    public Choice<WeatherKind>? Kind
+    {
+        get => Kinds.FirstOrDefault(c => c.Value == _kind);
+        set
+        {
+            if (value is not null && SetField(ref _kind, value.Value))
+            {
+                OnPropertyChanged(nameof(HasWeather));
+            }
+        }
+    }
+
+    public bool HasWeather => _kind != WeatherKind.None;
+    public decimal Strength { get => _strength; set => SetField(ref _strength, value); }
+    public static int MaxStrength => MapWeather.MaxStrength;
+
+    public string Hint => "Particles in front of the map until the next map change (then that map's own weather). " +
+                          "Each strength takes two sprite tiles per scanline: the map then shows fewer characters per line " +
+                          "(see the sprite heatmap). The weather's colors use sprite palette 7.";
+
+    public override EventCommand Build() => new SetWeather { Kind = _kind, Strength = _kind == WeatherKind.None ? 2 : (int)_strength };
 }
 
