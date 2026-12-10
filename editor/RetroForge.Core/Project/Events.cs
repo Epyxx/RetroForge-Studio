@@ -201,6 +201,38 @@ public sealed class ShowText : EventCommand
 {
     public string Text { get; set; } = string.Empty;
     public WindowPosition Position { get; set; } = WindowPosition.Bottom;
+
+    /// <summary>A face beside the text (null: none); its lines are narrower.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public MessageFace? Face { get; set; }
+}
+
+/// <summary>One face of a face set, left or right in the message window.</summary>
+public sealed class MessageFace
+{
+    /// <summary>The face set: a PNG of 4 × 2 faces of 48 × 48 pixels, relative to the project folder.</summary>
+    public string Set { get; set; } = string.Empty;
+
+    /// <summary>0-7: row-major in the face set.</summary>
+    public int Index { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Right { get; set; }
+
+    public MessageFace Copy() => new() { Set = Set, Index = Index, Right = Right };
+}
+
+/// <summary>Face set geometry: PNGs of 4 × 2 faces of 48 × 48 pixels.</summary>
+public static class FaceSet
+{
+    public const int Size = 48;
+    public const int Columns = 4;
+    public const int Rows = 2;
+    public const int Count = Columns * Rows;
+    public const int ImageWidth = Columns * Size;
+    public const int ImageHeight = Rows * Size;
+    /// <summary>The folder the editor offers face sets from.</summary>
+    public const string Folder = "assets/faces";
 }
 
 /// <summary>Let the player pick one of 2-4 options; each runs its own commands.</summary>
@@ -757,6 +789,10 @@ public sealed class ChangePlayerSpeed : EventCommand
 /// <summary>The command lists inside commands (branches, loop bodies, options).</summary>
 public static class CommandBlocks
 {
+    /// <summary>The commands and, depth first, all commands nested in them.</summary>
+    public static IEnumerable<EventCommand> Flatten(IEnumerable<EventCommand> commands) =>
+        commands.SelectMany(c => new[] { c }.Concat(Flatten(Of(c).SelectMany(b => b))));
+
     public static IEnumerable<List<EventCommand>> Of(EventCommand command) => command switch
     {
         IfCommand branch => branch.Else is { } otherwise ? [branch.Then, otherwise] : [branch.Then],

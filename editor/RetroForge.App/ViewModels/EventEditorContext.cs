@@ -232,12 +232,15 @@ public sealed class TextPreview
     private readonly ProjectFolder _folder;
     private readonly CompiledFont _font;
     private readonly uint[] _colors;
+    private readonly ushort _background;
+    private readonly Dictionary<string, RgbaImage?> _faceSets = new(StringComparer.Ordinal);
 
-    private TextPreview(ProjectFolder folder, CompiledFont font, uint[] colors)
+    private TextPreview(ProjectFolder folder, CompiledFont font, WindowSkin window)
     {
         _folder = folder;
         _font = font;
-        _colors = colors;
+        _colors = [.. window.Palette.Select(c => SnesColor.ToArgb(c) | 0xFF000000u)];
+        _background = window.Palette[3];
     }
 
     public static int PageWidth => TextLayout.Columns * 8 + 2 * Margin;
@@ -252,7 +255,7 @@ public sealed class TextPreview
             var window = WindowSkin.Convert(Png.Load(folder.Resolve(folder.Project.Text.Window)), errors);
             if (font is not null && window is not null)
             {
-                return new TextPreview(folder, font, [.. window.Palette.Select(c => SnesColor.ToArgb(c) | 0xFF000000u)]);
+                return new TextPreview(folder, font, window);
             }
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
@@ -267,8 +270,41 @@ public sealed class TextPreview
     }
 
     /// <summary>Encoded message, or null with the problems in <paramref name="errors"/>.</summary>
-    public byte[]? Encode(string text, List<string> errors) =>
-        TextEncoder.Encode(text, _font, "Message", errors, MessageCodes.For(_folder, _font));
+    public byte[]? Encode(string text, List<string> errors, bool face = false) =>
+        TextEncoder.Encode(text, _font, "Message", errors, MessageCodes.For(_folder, _font),
+            face ? TextLayout.FaceLineWidth : TextLayout.LineWidth);
+
+    /// <summary>
+    /// A face as the game shows it (on the window's background, 48 × 48 ARGB), or null with the
+    /// problem in <paramref name="errors"/>.
+    /// </summary>
+    public uint[]? Face(string set, int index, List<string> errors)
+    {
+        if (!_faceSets.TryGetValue(set, out var image))
+        {
+            try
+            {
+                image = Png.Load(_folder.Resolve(set));
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                errors.Add($"{set}: {ex.Message}");
+            }
+            _faceSets[set] = image;
+        }
+        if (image is null || FaceConverter.Pixels(image, index, _background, set, errors) is not var (pixels, palette))
+        {
+            return null;
+        }
+        return [.. pixels.Select(p => SnesColor.ToArgb(palette[p]) | 0xFF000000u)];
+    }
+
+    /// <summary>The 8 faces of a face set as small bitmaps (null where a face cannot be shown).</summary>
+    public List<WriteableBitmap?> FaceThumbnails(string set)
+    {
+        var errors = new List<string>();
+        return [.. Enumerable.Range(0, FaceSet.Count).Select(i => Face(set, i, errors) is { } argb ? Bitmap(argb, FaceSet.Size, FaceSet.Size) : null)];
+    }
 
     /// <summary>Whether the font has a glyph for a character.</summary>
     public bool Has(char c) => c <= 0xFF && _font.Has((byte)c);
@@ -287,11 +323,12 @@ public sealed class TextPreview
     /// <summary>Width in pixels of one line of text (for choices).</summary>
     public int Width(string text) => text.Sum(c => c <= 0xFF ? _font.Advances[(byte)c] : 0);
 
-    /// <summary>One bitmap per page of the window's text area.</summary>
-    public List<WriteableBitmap> Render(byte[] message)
+    /// <summary>One bitmap per page of the window's text area, with the face (48 × 48 ARGB) beside the text.</summary>
+    public List<WriteableBitmap> Render(byte[] message, uint[]? face = null, bool right = false)
     {
         var bitmaps = new List<WriteableBitmap>();
-        foreach (var page in VwfRenderer.RenderPages(WithStartValues(message), _font))
+        var penStart = face is not null && !right ? TextLayout.FacePenStart : TextLayout.PenStart;
+        foreach (var page in VwfRenderer.RenderPages(WithStartValues(message), _font, penStart))
         {
             var pixels = new int[PageWidth * PageHeight];
             Array.Fill(pixels, unchecked((int)_colors[3]));
@@ -305,18 +342,44 @@ public sealed class TextPreview
                     pixels[(y + Margin) * PageWidth + x + Margin] = unchecked((int)_colors[color]);
                 }
             }
-            var bitmap = new WriteableBitmap(new PixelSize(PageWidth, PageHeight), new Vector(96, 96),
-                PixelFormat.Bgra8888, AlphaFormat.Premul);
-            using (var frame = bitmap.Lock())
+            if (face is not null)
             {
-                for (var y = 0; y < PageHeight; y++)
+                var (left, top) = (TextLayout.FaceColumn(right) * 8 + Margin, TextLayout.FaceRow * 8 + Margin);
+                for (var y = 0; y < FaceSet.Size; y++)
                 {
-                    Marshal.Copy(pixels, y * PageWidth, frame.Address + y * frame.RowBytes, PageWidth);
+                    for (var x = 0; x < FaceSet.Size; x++)
+                    {
+                        pixels[(top + y) * PageWidth + left + x] = unchecked((int)face[y * FaceSet.Size + x]);
+                    }
                 }
             }
-            bitmaps.Add(bitmap);
+            bitmaps.Add(Bitmap([.. pixels.Select(p => unchecked((uint)p))], PageWidth, PageHeight));
         }
         return bitmaps;
+    }
+
+    private static WriteableBitmap Bitmap(uint[] argb, int width, int height)
+    {
+        var pixels = argb.Select(p => unchecked((int)p)).ToArray();
+        var bitmap = new WriteableBitmap(new PixelSize(width, height), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
+        using (var frame = bitmap.Lock())
+        {
+            for (var y = 0; y < height; y++)
+            {
+                Marshal.Copy(pixels, y * width, frame.Address + y * frame.RowBytes, width);
+            }
+        }
+        return bitmap;
+    }
+
+    /// <summary>The project's face sets: PNGs in assets/faces, relative to the project folder.</summary>
+    public IEnumerable<string> FaceSets()
+    {
+        var directory = _folder.Resolve(FaceSet.Folder);
+        return Directory.Exists(directory)
+            ? Directory.GetFiles(directory, "*.png", SearchOption.AllDirectories)
+                .Select(f => Path.GetRelativePath(_folder.Root, f).Replace(Path.DirectorySeparatorChar, '/')).Order(StringComparer.Ordinal)
+            : [];
     }
 }
 

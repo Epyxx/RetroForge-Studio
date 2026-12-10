@@ -1114,6 +1114,7 @@ public sealed partial class EngineBuildTests
                             new MoveRoute { Target = 2, Steps = [MoveStep.TurnLeft, MoveStep.TurnDown] },
                             new WaitForMoves(),
                             new ShowText { Text = "Hi" },
+                            new ShowText { Text = "Hi", Face = new MessageFace { Set = "assets/faces/people.png", Index = 1 } },
                             new ShowText { Text = "A message with forty characters in it!!" },
                             new ShowChoices { Options = [new ChoiceOption { Text = "Yes" }, new ChoiceOption { Text = "No" }] },
                             new ShowChoices

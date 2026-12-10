@@ -117,6 +117,10 @@ public static class Op
     public const int MoveSpeedShift = 4;
     public const byte KeepFacing = 0xFF;
     public const byte NoCancel = 0xFF;
+
+    /// <summary>Text position byte: a face number follows (bit 6: on the right).</summary>
+    public const byte TextFace = 0x80;
+    public const byte TextFaceRight = 0x40;
     public const byte StopMusic = 0xFF;
     public const byte WholeParty = 0;
 }
@@ -275,8 +279,11 @@ public static class EventDisassembler
                 break;
             case Op.Text:
             {
-                var position = Position(blob[pc++]);
-                text = $"text {position}\"{ReadString(blob, ref pc)}\"";
+                var code = blob[pc++];
+                var position = Position((byte)(code & 0x3F));
+                var face = (code & Op.TextFace) == 0 ? string.Empty
+                    : Inv($"face {blob[pc++]} {((code & Op.TextFaceRight) != 0 ? "right" : "left")} ");
+                text = $"text {position}{face}\"{ReadString(blob, ref pc)}\"";
                 break;
             }
             case Op.Choices:

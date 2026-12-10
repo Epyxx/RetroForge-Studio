@@ -20,6 +20,19 @@ public static class TextLayout
     /// <summary>Usable line width in pixels; the pen starts at <see cref="PenStart"/>.</summary>
     public const int LineWidth = Columns * 8 - PenStart;
     public const int PenStart = 1;
+
+    /// <summary>Line width beside a face (48 pixels and a gap of 4 less).</summary>
+    public const int FaceLineWidth = LineWidth - FaceColumns * 8 - Graphics.FaceConverter.Gap;
+
+    /// <summary>Text columns a face covers (inner rows <see cref="FaceRow"/> to + 5).</summary>
+    public const int FaceColumns = Core.Project.FaceSet.Size / 8;
+    public const int FaceRow = 1;
+
+    /// <summary>Where lines start beside a face on the left (the engine's FACE_PEN).</summary>
+    public const int FacePenStart = PenStart + FaceColumns * 8 + Graphics.FaceConverter.Gap;
+
+    /// <summary>First text column a face covers.</summary>
+    public static int FaceColumn(bool right) => right ? Columns - FaceColumns : 0;
     /// <summary>Glyph box rows start this many pixels below the top of a line.</summary>
     public const int GlyphTop = 2;
 

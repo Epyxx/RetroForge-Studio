@@ -81,6 +81,12 @@ internal static class UiScreenshots
         await Show(new CommandEditorWindow { DataContext = CommandEditors.For(partyIf, dialog.Context)! }, eventWindow, folder, "command_ifcommand_item");
         var values = new ShowText { Text = @"\n[0] counts \g gold. Variable 1 is \v[1]; \n[2] nods." };
         await Show(new CommandEditorWindow { DataContext = CommandEditors.For(values, dialog.Context)! }, eventWindow, folder, "command_showtext_values");
+        var faced = new ShowText
+        {
+            Text = "Ah, a visitor! Long ago I lost my old crystal in the cave north of here. Will you look for it?",
+            Face = new MessageFace { Set = "assets/faces/people.png", Index = 2, Right = true },
+        };
+        await Show(new CommandEditorWindow { DataContext = CommandEditors.For(faced, dialog.Context)! }, eventWindow, folder, "command_showtext_face");
         var route = new MoveRouteEditorViewModel(dialog.Context, [MoveStep.Left, MoveStep.Left, MoveStep.Right, MoveStep.Right], null);
         await Show(new CommandEditorWindow { DataContext = route }, eventWindow, folder, "page_route");
         await Show(new CommandPickerWindow(), eventWindow, folder, "command_picker");

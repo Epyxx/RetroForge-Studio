@@ -22,6 +22,7 @@
 
 .export DmaQueue_Flush, Core_QueueVram, Core_QueueVramColumn, Core_QueueCgram
 .export Core_VramNow, Core_CgramNow, Core_CopyToWram, Core_FillWram
+.export Core_QueueMark, Core_QueueSent
 
 DMAQ_SIZE       = 64                    ; entries, power of two (sprite frames need 4 each)
 DMAQ_BYTES      = DMAQ_SIZE * 2         ; entries are word-indexed
@@ -81,6 +82,39 @@ dmaq_tail:  .res 2                      ; byte offset of the next free entry
         pha
         lda #DMAQ_KIND_CGRAM
         bra QueueEntry
+.endproc
+
+; A = a mark for everything queued so far (the queue's tail). AXY16.
+.proc Core_QueueMark
+        .a16
+        .i16
+        lda f:dmaq_tail
+        rtl
+.endproc
+
+; Carry set if every entry queued before mark A (Core_QueueMark) has been sent. Ask
+; again each frame: a mark is only meaningful while fewer than DMAQ_SIZE entries
+; were queued after it. AXY16, keeps X and Y.
+.proc Core_QueueSent
+        .a16
+        .i16
+        sec
+        sbc f:dmaq_head                 ; entries from the head to the mark
+        and #DMAQ_BYTES - 1
+        beq @sent                       ; the head reached the mark
+        pha
+        lda f:dmaq_tail                 ; still waiting: the mark is within head..tail
+        sec
+        sbc f:dmaq_head
+        and #DMAQ_BYTES - 1
+        cmp 1, s
+        pla
+        bcs @waiting
+@sent:  sec
+        rtl
+@waiting:
+        clc
+        rtl
 .endproc
 
 ; Shared tail of the queue routines. Stack: P, D, DBR, size. A = kind.

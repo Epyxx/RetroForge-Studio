@@ -12,7 +12,8 @@ RF_ASSETS_INC = 1
 .global AssetMapCount, AssetMapTable, AssetTilesetTable, AssetCharsetTable, AssetPlayerInfo, AssetStart, AssetText
 .global AssetVmCost, AssetDatabase, AssetLevelTables, AssetMenu, AssetSave, AssetTitle, AssetBattle
 .global AssetAudio, AssetAudioUploads, AssetSongs, AssetSongAddress, AssetSystemSounds
-.global AssetBattleData: far, AssetAnimations
+.global AssetBattleData: far, AssetAnimations, AssetFaceTable
+; AssetFaceTable (bank $80): per face of the map messages its far address: 36 tiles (6 × 6, row-major), then 16 colors
 ; AssetAnimations (bank $80): per animation (id - 1) the far address of its cell blocks, 0 = not built
 
 ; AssetAudio: far address of the sound driver in IPL ROM data blocks (length, address, data).
@@ -328,7 +329,8 @@ MAPINFO_BATTLE_BG   = 24    ; word: background of its battles (index in BATTLE_B
 MAPINFO_ENCOUNTER   = 26    ; word: steps between random encounters, 0 = none (each wait is 75-125 % of it)
 MAPINFO_TROOPS      = 28    ; word address (bank $80): word count, then the encounter troops' ids (words)
 MAPINFO_TINT        = 30    ; bytes: the map's tint, red, green, blue (signed −31..31), then 0
-MAPINFO_WEATHER     = 34    ; bytes: weather kind (WeatherKind), strength 1-3, flags (MAPF_*), 0
+MAPINFO_WEATHER     = 34    ; bytes: weather kind (WeatherKind), strength 1-3, flags (MAPF_*), face palette
+MAPINFO_FACE_PALETTE = 37   ; byte: OBJ palette of the faces in the map's messages (0 = none)
 MAPF_WEATHER        = 1     ; OBJ palette 7 is free for weather particles
 MAPF_TRANSLUCENT    = 2     ; OBJ palettes 4-7 are drawn half see-through (color math)
 NO_BATTLE_BG        = $FFFF

@@ -80,6 +80,8 @@ public static class CpuEstimator
     public const int ContextClocks = 2290;           // per active parallel context and frame
     public const int RefreshEventClocks = 1617;      // per event when a script changed switches or variables
     public const int TypingClocks = 112560;
+    /// <summary>A message's face: its sprites each frame, the window cells under it on the frame it comes up.</summary>
+    public const int FaceFrameClocks = 14800;
     /// <summary>A frame of a changing tint or flash: the amounts, the tables and one half of the palettes (128 colors).</summary>
     public const int EffectFrameClocks = 6400 * VmCosts.ClocksPerUnit;
 
@@ -125,6 +127,7 @@ public static class CpuEstimator
         var interpreter = 0;
         var changesState = false;
         var messages = false;
+        var faces = false;
         var colors = false;
         var transitions = false;
         for (var e = 0; e < count; e++)
@@ -150,6 +153,7 @@ public static class CpuEstimator
                 var turn = Turn(blob, script);
                 changesState |= ChangesState(blob, script);
                 messages |= Reachable(blob, script).Any(pc => blob[pc] is Op.Text or Op.Choices);
+                faces |= Reachable(blob, script).Any(pc => blob[pc] == Op.Text && (blob[pc + 1] & Op.TextFace) != 0);
                 colors |= Reachable(blob, script).Any(pc => blob[pc] is Op.Tint or Op.Flash);
                 transitions |= Reachable(blob, script).Any(pc => blob[pc] is Op.Transition);
                 weather = Reachable(blob, script).Where(pc => blob[pc] == Op.Weather).Select(pc => (int)blob[pc + 2]).Append(weather).Max();
@@ -180,7 +184,7 @@ public static class CpuEstimator
             SortSwaps(characters) * SortSwapClocks,
             parallel.Sum(turn => ContextClocks + turn),
             changesState ? count * RefreshEventClocks : 0,
-            messages ? Math.Max(TypingClocks, interpreter) : interpreter,
+            (messages ? Math.Max(TypingClocks, interpreter) : interpreter) + (faces ? FaceFrameClocks : 0),
             characters.Count,
             movingCount,
             parallel.Count,

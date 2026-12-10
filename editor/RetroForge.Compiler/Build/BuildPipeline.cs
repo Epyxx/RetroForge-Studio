@@ -131,13 +131,13 @@ public sealed class BuildPipeline
         {
             var load = SpriteLoad.Compute(map.Map);
             var (characters, peakX, peakY) = SpriteLoad.Peak(map.Map, load);
-            var weather = SpriteLoad.WeatherTiles(map.Map);
+            var weather = SpriteLoad.WeatherTiles(map.Map) + SpriteLoad.FaceTiles(map.Map);
             var limit = SpriteLoad.MaxCharacters(map.Map);
             if (characters > limit)
             {
                 log.Warning($"{map.Key}: up to {characters} characters can share a scanline near ({peakX}, {peakY}); " +
                             $"the PPU shows at most {SpriteLoad.MaxTilesPerLine} sprite tiles " +
-                            (weather > 0 ? $"(the weather takes {weather}, {limit} characters are left)" : $"({limit} characters)") +
+                            (weather > 0 ? $"(weather and message faces take {weather}, {limit} characters are left)" : $"({limit} characters)") +
                             " per line, so some disappear there. See the sprite heatmap in the editor.");
             }
         }

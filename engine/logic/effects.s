@@ -28,6 +28,7 @@
 .include "core_api.inc"
 .include "assets.inc"
 
+.import Face_Palette: far, Face_Reset: far
 .export Effects_EnterMap: far, Effects_Frame: far, Effects_Apply: far, Effects_Base: far
 .export Effects_Tint: far, Effects_Flash: far, Effects_Shake: far, Effects_Mosaic: far
 .export fx_shake, fx_map, fx_arg, fx_cur, fx_amount, fx_used, fx_mosaic, fx_base
@@ -86,6 +87,7 @@ fx_sn:          .res 2
 .proc Effects_EnterMap
         .a16
         .i16
+        jsl Face_Reset
         ldy #MAPINFO_TINT
         ldx #0
 @channel:
@@ -268,6 +270,7 @@ fx_sn:          .res 2
 :       txa
         sta f:fx_half
         jsr Build
+        jsr KeepFace
         lda f:fx_half                   ; queue it (if the queue is full, it stays dirty)
         bne @obj
         A8
@@ -321,6 +324,7 @@ Halves: .word DIRTY_BG, DIRTY_OBJ
         lda #1
         sta f:fx_half
         jsr Build
+        jsr KeepFace
         lda #0
         sta f:fx_half
         A8
@@ -366,6 +370,25 @@ Halves: .word DIRTY_BG, DIRTY_OBJ
 .endproc
 
 ; --- helpers -----------------------------------------------------------------------
+
+; While a face shows, its colors in fx_out stay its own (untinted, like the window).
+.proc KeepFace
+        .a16
+        .i16
+        jsl Face_Palette
+        bcc @done
+        clc
+        adc #BG_BYTES                   ; OBJ palette p: colors 128 + 16 p at (112 + 16 p) × 2
+        tax
+        ldy #16
+:       lda f:fx_base, x
+        sta f:fx_out, x
+        inx
+        inx
+        dey
+        bne :-
+@done:  rts
+.endproc
 
 ; A = d (signed) -> A = d × fx_st / fx_sn, truncated toward zero. Keeps X.
 .proc Step

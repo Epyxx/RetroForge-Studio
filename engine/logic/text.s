@@ -43,8 +43,9 @@
 .import game_vars: far, unpack_buf: far
 .export Text_Init, Text_Show, Text_Choices, Text_Update, Text_Canvas
 .exportzp text_state, text_choice
-.export text_position
-.export text_tiles
+.export text_position, text_face
+.export text_tiles, text_map
+.import Face_Show: far, Face_Opened: far, Face_Hide: far, face_state: far
 
 TEXT_COLS       = 25
 TEXT_TILE_ROWS  = 8
@@ -56,6 +57,7 @@ CANVAS_COLS     = 32                    ; menu canvas: cells per row (512 bytes)
 GLYPH_TOP       = 2
 GLYPH_BYTES     = 24                    ; 12 rows × (text mask, shadow mask)
 PEN_START       = 1
+FACE_PEN        = PEN_START + 48 + 4    ; beside a face on the left (TextLayout, FaceConverter.Gap)
 CHOICE_PEN      = 12                    ; option text starts after the cursor
 CURSOR_TOP      = 4                     ; cursor rows within a line
 FAST_CHARS      = 4                     ; characters per frame when fast
@@ -101,6 +103,7 @@ STATE_END       = 6
 STATE_RELEASE   = 8
 STATE_CHOICE    = 10
 STATE_OPTIONS   = 12                    ; drawing the options of a choice
+STATE_UNFACE    = 14                    ; closing: waiting until a face has gone
 
 .segment "ZEROPAGE"
 text_state:     .res 2
@@ -132,6 +135,8 @@ text_cursor:    .res 3                  ; cursor tile in the skin (ROM)
 
 .segment "BSS"
 text_position:  .res 2                  ; where the next window opens: 0 bottom, 1 middle, 2 top
+text_face:      .res 2                  ; the next message's face: 0 none, else number + 1 | $8000 on the right
+text_penstart:  .res 2                  ; x where lines start (beside a face on the left: after it)
 text_vram:      .res 2                  ; VRAM address of the open window's first tilemap row
 text_saved:     .res 3                  ; message position while a value is typed
 text_number:    .res 4                  ; number being written
@@ -214,6 +219,12 @@ RowTile:        .repeat TEXT_TILE_ROWS, i
 .proc Text_Show
         .a16
         .i16
+        lda #PEN_START
+        ldy text_face
+        beq :+
+        bmi :+
+        lda #FACE_PEN
+:       sta text_penstart
         stx text_ptr
         A8
         lda core_arg_bank
@@ -241,6 +252,9 @@ RowTile:        .repeat TEXT_TILE_ROWS, i
         sta text_ptr + 2
         A16
         stz text_choice
+        stz text_face
+        lda #PEN_START
+        sta text_penstart
         jsr ClearTiles
         jsr StartPage
         lda #CHOICE_PEN
@@ -298,7 +312,16 @@ RowTile:        .repeat TEXT_TILE_ROWS, i
         lda WindowVram, x
         sta text_vram
         stz text_position
-        lda #$000F
+        lda text_face                   ; its tiles and colors before the window
+        beq :+
+        dec a
+        tax
+        lda text_vram
+        txy
+        tax
+        tya
+        jsl Face_Show
+:       lda #$000F
         sta text_dirty                  ; all lines (tiles before the map)
         jsr UploadDirty
         A8
@@ -309,7 +332,11 @@ RowTile:        .repeat TEXT_TILE_ROWS, i
         ldx #.loword(text_map)
         ldy text_vram
         jsl Core_QueueVram
-        lda #1
+        lda text_face                   ; the face shows once the window is there
+        beq :+
+        jsl Face_Opened
+        stz text_face
+:       lda #1
         sta text_skip
         rts
 .endproc
@@ -395,8 +422,13 @@ RowTile:        .repeat TEXT_TILE_ROWS, i
         bne :+
         jmp Choosing
 :       cmp #STATE_OPTIONS
-        bne @waiting
+        bne :+
         jmp DrawOptions
+:       cmp #STATE_UNFACE
+        bne @waiting
+        lda f:face_state
+        bne @done
+        jmp CloseWindow
 
 @waiting:                               ; page or message end: wait for A
         jsr Blink
@@ -478,7 +510,12 @@ RowTile:        .repeat TEXT_TILE_ROWS, i
 .proc CloseWindow
         .a16
         .i16
-        A8
+        jsl Face_Hide                   ; a face goes first (face.s)
+        bcc :+
+        lda #STATE_UNFACE
+        sta text_state
+        rts
+:       A8
         lda #^text_blank
         sta core_arg_bank
         A16
@@ -574,7 +611,7 @@ RowTile:        .repeat TEXT_TILE_ROWS, i
 :       cmp #CODE_NEWLINE
         bne @skip
         inc text_line
-        lda #PEN_START
+        lda text_penstart
         sta text_pen
 @skip:
         clc
@@ -1107,7 +1144,7 @@ FillByte:       .byte $FF
         .a16
         .i16
         stz text_line
-        lda #PEN_START
+        lda text_penstart
         sta text_pen
         stz text_delay
         stz text_fast

@@ -230,7 +230,7 @@ public sealed class CommandDescriber(SystemData system, IReadOnlyDictionary<stri
     /// <summary>The command's lines; messages and comments can have several.</summary>
     public List<string> Lines(EventCommand command) => command switch
     {
-        ShowText text => Prefixed(text.Position == WindowPosition.Bottom ? "Text: " : $"Text ({PositionName(text.Position)}): ", ToEditorText(text.Text)),
+        ShowText text => Prefixed(TextPrefix(text), ToEditorText(text.Text)),
         Comment comment => Prefixed("Comment: ", comment.Text),
         _ => [Describe(command)],
     };
@@ -437,6 +437,21 @@ public sealed class CommandDescriber(SystemData system, IReadOnlyDictionary<stri
 
     public string MapName(string key) =>
         maps.TryGetValue(key, out var map) ? $"{key} '{map.Name}'" : $"{key} (missing)";
+
+    /// <summary>"Text: ", with the window position and the face if there are any.</summary>
+    private static string TextPrefix(ShowText text)
+    {
+        var notes = new List<string>();
+        if (text.Position != WindowPosition.Bottom)
+        {
+            notes.Add(PositionName(text.Position));
+        }
+        if (text.Face is { } face)
+        {
+            notes.Add(Invariant($"face {Path.GetFileNameWithoutExtension(face.Set)} {face.Index + 1}{(face.Right ? " right" : string.Empty)}"));
+        }
+        return notes.Count == 0 ? "Text: " : $"Text ({string.Join(", ", notes)}): ";
+    }
 
     private static string PositionName(WindowPosition position) => position switch
     {

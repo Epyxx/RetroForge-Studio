@@ -36,7 +36,7 @@
 .exportzp ch_player_route, ch_route_bank, ch_oam, ch_obj, ch_used
 .export ch_px, ch_py, ch_facing, ch_frame, ch_slot, ch_shown, ch_charset
 
-.import Effects_Base: far, fx_shake: far, Weather_Draw: far
+.import Effects_Base: far, fx_shake: far, Weather_Draw: far, Face_Draw: far
 .importzp map_info, cam_x, cam_y, mt_mx, mt_my, ev_blob
 .importzp pl_x, pl_y, pl_px, pl_py, pl_facing, pl_frame, pl_moving
 .import ev_count, ev_x, ev_y, ev_page, ev_flags, vm_ctx
@@ -1002,6 +1002,7 @@ Bit32:          .word 1, 2, 4, 8, $10, $20, $40, $80, $100, $200, $400, $800, $1
         bne :-
         stz ch_oam
         stz ch_obj
+        jsl Face_Draw                   ; a message's face: OAM entries 0-8, in front
         ldx #0
 @entry:
         cpx ch_n

@@ -20,6 +20,27 @@
           <TextBlock Classes="label" Text="Window" Width="90" />
           <ComboBox Width="160" ItemsSource="{Binding PositionChoices}" SelectedItem="{Binding Position}" />
         </DockPanel>
+        <DockPanel>
+          <TextBlock Classes="label" Text="Face" Width="90" />
+          <CheckBox DockPanel.Dock="Right" Content="On the right" IsChecked="{Binding FaceRight}" IsVisible="{Binding HasFace}"
+                    Margin="8,0,0,0" />
+          <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding FaceSetChoices}" SelectedItem="{Binding FaceSetChoice}"
+                    ToolTip.Tip="{Binding FaceHint}" />
+        </DockPanel>
+        <ListBox ItemsSource="{Binding Faces}" SelectedItem="{Binding SelectedFace}" IsVisible="{Binding HasFace}" Margin="90,0,0,0"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel />
+            </ItemsPanelTemplate>
+          </ListBox.ItemsPanel>
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:FaceThumbnail">
+              <Image Source="{Binding Image}" Width="48" Height="48" RenderOptions.BitmapInterpolationMode="None"
+                     ToolTip.Tip="{Binding Label}" />
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
         <TextBlock Classes="hint"
                    Text="Lines wrap automatically and a new page starts after 4 lines. A line with only [page] starts a new page. Values: \v[n] variable n, \n[n] name of actor n (0 = party leader), \g gold; the preview shows them as at the start of a new game." />
         <TextBlock Text="Preview" FontWeight="SemiBold" Margin="0,4,0,0" />

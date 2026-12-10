@@ -109,12 +109,99 @@ public sealed class TextEditorViewModel : CommandEditorViewModel
     private string _previewInfo = string.Empty;
 
     private WindowPosition _position;
+    private string? _faceSet;
+    private int _faceIndex;
+    private bool _faceRight;
+    private bool _loading = true;
 
     public TextEditorViewModel(EventEditorContext context, ShowText command) : base(context, "Show text")
     {
         _text = CommandDescriber.ToEditorText(command.Text);
         _position = command.Position;
+        (_faceSet, _faceIndex, _faceRight) = command.Face is { } face ? (face.Set, face.Index, face.Right) : (null, 0, false);
+        var sets = context.Text?.FaceSets().ToList() ?? [];
+        if (_faceSet is { } current && !sets.Contains(current))
+        {
+            sets.Add(current);
+        }
+        FaceSetChoices = [new Choice<string?>(null, "(no face)"), .. sets.Select(s => new Choice<string?>(s, s))];
+        LoadFaces();
+        _loading = false;
         UpdatePreview();
+    }
+
+    /// <summary>"(no face)" and the PNGs in assets/faces.</summary>
+    public IReadOnlyList<Choice<string?>> FaceSetChoices { get; }
+
+    public Choice<string?>? FaceSetChoice
+    {
+        get => FaceSetChoices.FirstOrDefault(c => c.Value == _faceSet);
+        set
+        {
+            if (value is not null && value.Value != _faceSet)
+            {
+                _faceSet = value.Value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasFace));
+                LoadFaces();
+                UpdatePreview();
+            }
+        }
+    }
+
+    public bool HasFace => _faceSet is not null;
+
+    /// <summary>The face set's 8 faces.</summary>
+    public ObservableCollection<FaceThumbnail> Faces { get; } = [];
+
+    public FaceThumbnail? SelectedFace
+    {
+        get => Faces.FirstOrDefault(f => f.Index == _faceIndex);
+        set
+        {
+            if (value is not null && value.Index != _faceIndex)
+            {
+                _faceIndex = value.Index;
+                OnPropertyChanged();
+                UpdatePreview();
+            }
+        }
+    }
+
+    /// <summary>The face on the right of the window (the text then starts at the left edge).</summary>
+    public bool FaceRight
+    {
+        get => _faceRight;
+        set
+        {
+            if (SetField(ref _faceRight, value))
+            {
+                UpdatePreview();
+            }
+        }
+    }
+
+    public static string FaceHint =>
+        "Face sets are PNGs of 4 × 2 faces of 48 × 48 pixels in assets/faces (up to 15 colors per face together with the " +
+        "window's background, which shows where a face is transparent). Lines beside a face are 52 pixels shorter. A map " +
+        "whose messages have faces keeps one sprite palette for them and shows one character fewer per scanline.";
+
+    private void LoadFaces()
+    {
+        foreach (var face in Faces)
+        {
+            face.Image?.Dispose();
+        }
+        Faces.Clear();
+        if (_faceSet is { } set && Context.Text is { } preview)
+        {
+            var images = preview.FaceThumbnails(set);
+            for (var i = 0; i < images.Count; i++)
+            {
+                Faces.Add(new FaceThumbnail(i, images[i], Invariant($"{i + 1}")));
+            }
+        }
+        OnPropertyChanged(nameof(SelectedFace));
     }
 
     public IReadOnlyList<Choice<WindowPosition>> PositionChoices => SettingChoices.Positions;
@@ -146,7 +233,11 @@ public sealed class TextEditorViewModel : CommandEditorViewModel
 
     public override string? Problem => _problem;
 
-    public override EventCommand Build() => new ShowText { Text = CommandDescriber.FromEditorText(_text), Position = _position };
+    public override EventCommand Build() => new ShowText
+    {
+        Text = CommandDescriber.FromEditorText(_text), Position = _position,
+        Face = _faceSet is { } set ? new MessageFace { Set = set, Index = _faceIndex, Right = _faceRight } : null,
+    };
 
     private void UpdatePreview()
     {
@@ -155,14 +246,19 @@ public sealed class TextEditorViewModel : CommandEditorViewModel
             page.Dispose();
         }
         Pages.Clear();
+        if (_loading)
+        {
+            return;
+        }
         var text = CommandDescriber.FromEditorText(_text);
         _problem = text.Trim().Length == 0 ? "Write the message." : null;
         if (Context.Text is { } preview)
         {
             var errors = new List<string>();
-            if (preview.Encode(text, errors) is { } message)
+            var face = _faceSet is { } set ? preview.Face(set, _faceIndex, errors) : null;
+            if (preview.Encode(text, errors, face: _faceSet is not null) is { } message)
             {
-                foreach (var page in preview.Render(message))
+                foreach (var page in preview.Render(message, face, _faceRight))
                 {
                     Pages.Add(page);
                 }
@@ -178,6 +274,9 @@ public sealed class TextEditorViewModel : CommandEditorViewModel
         Validate();
     }
 }
+
+/// <summary>One face of a face set in the text dialog.</summary>
+public sealed record FaceThumbnail(int Index, WriteableBitmap? Image, string Label);
 
 // --- Show choices ----------------------------------------------------------------------------
 

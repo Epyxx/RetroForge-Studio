@@ -144,7 +144,11 @@
             {
               "op": "text",
               "text": "They say a sword lies in the far corner of the cave, beyond the water.",
-              "position": "bottom"
+              "position": "bottom",
+              "face": {
+                "set": "assets/faces/people.png",
+                "index": 5
+              }
             }
           ]
         }

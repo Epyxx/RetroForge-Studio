@@ -88,6 +88,10 @@ public static class TroopEvents
         {
             case ShowText text:
             {
+                if (text.Face is not null)
+                {
+                    errors.Add($"{where}: battle messages show no faces (the face is only for map messages).");
+                }
                 var encoded = Encode(text.Text, font, where, errors);
                 var longest = encoded.Aggregate((Run: 0, Max: 0), (a, b) => b is TextEncoder.NewLine or TextEncoder.NewPage or TextEncoder.End
                     ? (0, a.Max) : (a.Run + 1, Math.Max(a.Max, a.Run + 1))).Max;

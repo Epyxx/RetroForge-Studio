@@ -285,7 +285,11 @@
             {
               "op": "text",
               "text": "Hi, I\u0027m Mia! Old Bram lives in the little house south of here. He is looking for someone brave.",
-              "position": "bottom"
+              "position": "bottom",
+              "face": {
+                "set": "assets/faces/people.png",
+                "index": 1
+              }
             },
             {
               "op": "switch",
@@ -310,7 +314,11 @@
             {
               "op": "text",
               "text": "You have Bram\u0027s key? Then I\u0027m coming with you. Nobody should go into that cave alone!",
-              "position": "bottom"
+              "position": "bottom",
+              "face": {
+                "set": "assets/faces/people.png",
+                "index": 1
+              }
             },
             {
               "op": "party",
@@ -320,7 +328,11 @@
             {
               "op": "text",
               "text": "Mia joined the party.",
-              "position": "bottom"
+              "position": "bottom",
+              "face": {
+                "set": "assets/faces/people.png",
+                "index": 1
+              }
             },
             {
               "op": "switch",
@@ -375,7 +387,11 @@
             {
               "op": "text",
               "text": "Lovely weather today!",
-              "position": "bottom"
+              "position": "bottom",
+              "face": {
+                "set": "assets/faces/people.png",
+                "index": 3
+              }
             }
           ]
         }

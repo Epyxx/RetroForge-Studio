@@ -19,6 +19,8 @@ public sealed class CompiledMapEvents
     public bool Translucent { get; init; }
     /// <summary>The map may show weather (its own or an event's): OBJ palette 7 holds the particles' colors.</summary>
     public bool UsesWeather { get; init; }
+    /// <summary>OBJ palette of the faces in the map's messages, 0 if there are none.</summary>
+    public int FacePalette { get; init; }
 }
 
 /// <summary>
@@ -81,7 +83,8 @@ public static class EventCompiler
 
         var usesWeather = map.Weather is { IsNone: false } ||
             events.SelectMany(e => e.Pages).SelectMany(p => Flatten(p.Commands)).Any(c => c is SetWeather);
-        var (charsets, paletteOf) = CharsetPalettes(map, usesWeather, $"Map '{mapKey}'", errors);
+        var usesFaces = UsesFaces(map);
+        var (charsets, paletteOf) = CharsetPalettes(map, usesWeather, $"Map '{mapKey}'", errors, usesFaces);
         var pageCount = events.Sum(e => e.Pages.Count);
         var firstPage = EventLayout.HeaderSize + events.Count * EventLayout.EventSize;
         var header = new byte[firstPage + pageCount * EventLayout.PageSize];
@@ -128,8 +131,21 @@ public static class EventCompiler
             Blob = blob, Charsets = charsets, EventCount = events.Count,
             Translucent = events.Any(e => e.Pages.Any(p => p.Translucent && p.Charset is { Length: > 0 })),
             UsesWeather = usesWeather,
+            FacePalette = usesFaces ? FacePalette(map, usesWeather) : 0,
         };
     }
+
+    /// <summary>Some message of the map's events has a face.</summary>
+    public static bool UsesFaces(GameMap map) =>
+        map.Events.SelectMany(e => e.Pages).SelectMany(p => Flatten(p.Commands)).Any(c => c is ShowText { Face: not null });
+
+    /// <summary>
+    /// The OBJ palette of a map's faces: 3 on maps with translucent pages (palettes 4-7 are
+    /// see-through there), else the last one the weather leaves (7, or 6 with weather).
+    /// </summary>
+    public static int FacePalette(GameMap map, bool usesWeather) =>
+        map.Events.Any(e => e.Pages.Any(p => p.Translucent && p.Charset is { Length: > 0 })) ? OpaquePalettes
+        : usesWeather ? MaxCharsetsPerMap - 1 : MaxCharsetsPerMap;
 
     /// <summary>
     /// The map's charset list (local index + 1 = OBJ palette) and each (charset, translucent)
@@ -139,7 +155,7 @@ public static class EventCompiler
     /// (4-6 with weather): a charset used both ways is listed twice.
     /// </summary>
     public static (List<string> Charsets, Dictionary<(string, bool), int> Index) CharsetPalettes(GameMap map, bool usesWeather,
-        string where, ICollection<string> errors)
+        string where, ICollection<string> errors, bool usesFaces = false)
     {
         var pairs = map.Events.SelectMany(e => e.Pages).Where(p => p.Charset is { Length: > 0 })
             .Select(p => (Charset: p.Charset!, p.Translucent)).Distinct().ToList();
@@ -155,6 +171,12 @@ public static class EventCompiler
                 index[(charset, false)] = list.Count;
                 list.Add(charset);
             }
+            if (usesFaces)
+            {
+                limit--;
+                weatherNote = usesWeather ? " (palette 6 holds the faces of its messages, 7 the weather)"
+                    : " (palette 7 holds the faces of its messages)";
+            }
             if (list.Count > limit)
             {
                 errors.Add($"{where} uses {list.Count} different charsets for events; at most {limit} fit{weatherNote} " +
@@ -163,10 +185,12 @@ public static class EventCompiler
             return (list, index);
         }
         var opaque = pairs.Where(p => !p.Translucent).ToList();
-        if (opaque.Count > OpaquePalettes)
+        var opaqueLimit = usesFaces ? OpaquePalettes - 1 : OpaquePalettes;
+        if (opaque.Count > opaqueLimit)
         {
-            errors.Add($"{where} has translucent pages, so at most {OpaquePalettes} different charsets can be opaque " +
-                       $"(sprite palettes 1-3), not {opaque.Count}.");
+            errors.Add($"{where} has translucent pages, so at most {opaqueLimit} different charsets can be opaque " +
+                       (usesFaces ? "(sprite palettes 1-2; 3 holds the faces of its messages)" : "(sprite palettes 1-3)") +
+                       $", not {opaque.Count}.");
         }
         if (translucent.Count > limit - OpaquePalettes)
         {
@@ -479,9 +503,15 @@ public static class EventCompiler
                     break;
                 case ShowText text:
                 {
-                    var encoded = TextEncoder.Encode(text.Text, context.Font, context.Where + " (text)", context.Errors, context.Codes);
+                    var face = text.Face is { } f ? FaceCode(f, context) : -1;
+                    var encoded = TextEncoder.Encode(text.Text, context.Font, context.Where + " (text)", context.Errors, context.Codes,
+                        face < 0 ? TextLayout.LineWidth : TextLayout.FaceLineWidth);
                     Byte(Op.Text);
-                    Byte(WindowPositionCode(text.Position, context));
+                    Byte(WindowPositionCode(text.Position, context) | (face < 0 ? 0 : Op.TextFace | (text.Face!.Right ? Op.TextFaceRight : 0)));
+                    if (face >= 0)
+                    {
+                        Byte(face);
+                    }
                     Bytes0(encoded ?? [TextEncoder.End]);
                     break;
                 }
@@ -1049,6 +1079,29 @@ public static class EventCompiler
             {
                 Transition(shown.Shape, show: true, center: false, shown.Frames, context);
             }
+        }
+
+        /// <summary>The ROM number of a message's face (checked), or -1 after an error.</summary>
+        private static int FaceCode(MessageFace face, Context context)
+        {
+            if (face.Set is not { Length: > 0 })
+            {
+                context.Error("the face has no face set");
+                return -1;
+            }
+            if (face.Index is < 0 or >= FaceSet.Count)
+            {
+                context.Error($"face {face.Index + 1} of {face.Set} does not exist (a face set has {FaceSet.Count})");
+                return -1;
+            }
+            var number = context.Codes.FaceNumber(face);
+            if (number is < 0 or > 255)
+            {
+                context.Error(number < 0 ? $"face {face.Index + 1} of {face.Set} is not in the project's face list"
+                    : $"the project's messages use more than 256 different faces");
+                return -1;
+            }
+            return number;
         }
 
         private static int WindowPositionCode(WindowPosition position, Context context)

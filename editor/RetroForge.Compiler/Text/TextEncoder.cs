@@ -249,6 +249,30 @@ public sealed class MessageCodes
     /// <summary>Per actor id the widest name it can have (index 0: the party leader, any actor).</summary>
     public IReadOnlyList<int> NameWidths { get; }
 
+    /// <summary>The faces of all map messages (set, index), numbered in this order in the ROM.</summary>
+    public IReadOnlyList<(string Set, int Index)> Faces { get; init; } = [];
+
+    /// <summary>The ROM number of a face, or -1.</summary>
+    public int FaceNumber(Core.Project.MessageFace face)
+    {
+        for (var i = 0; i < Faces.Count; i++)
+        {
+            if (Faces[i].Set == face.Set && Faces[i].Index == face.Index)
+            {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /// <summary>The faces map messages use, by map key and command order.</summary>
+    public static List<(string Set, int Index)> FacesOf(Core.Project.ProjectFolder folder) =>
+    [
+        .. folder.Maps.OrderBy(m => m.Key, StringComparer.Ordinal).SelectMany(m => m.Value.Events).SelectMany(e => e.Pages)
+            .SelectMany(p => Core.Project.CommandBlocks.Flatten(p.Commands)).OfType<Core.Project.ShowText>()
+            .Where(t => t.Face is { Set.Length: > 0 }).Select(t => (t.Face!.Set, t.Face.Index)).Distinct(),
+    ];
+
     public static byte[] VariableBytes(int id) => [Variable, (byte)((id & 0x7F) | 0x80), (byte)((id >> 7) + 1)];
 
     /// <summary>
@@ -268,7 +292,10 @@ public sealed class MessageCodes
                 names[change.Actor - 1] = Math.Max(names[change.Actor - 1], Width(change.Name));
             }
         }
-        return new MessageCodes(font.Advances['-'] + 5 * digit, 6 * digit, [names.DefaultIfEmpty(0).Max(), .. names]);
+        return new MessageCodes(font.Advances['-'] + 5 * digit, 6 * digit, [names.DefaultIfEmpty(0).Max(), .. names])
+        {
+            Faces = FacesOf(folder),
+        };
     }
 
     /// <summary>
@@ -309,12 +336,13 @@ public sealed class MessageCodes
 /// </summary>
 public static class VwfRenderer
 {
-    public static List<byte[]> RenderPages(byte[] message, CompiledFont font)
+    /// <summary>The pages of a message; <paramref name="penStart"/> is where lines start (after a face on the left).</summary>
+    public static List<byte[]> RenderPages(byte[] message, CompiledFont font, int penStart = TextLayout.PenStart)
     {
         var pages = new List<byte[]>();
         var page = NewPage();
         var line = 0;
-        var pen = TextLayout.PenStart;
+        var pen = penStart;
         foreach (var code in message)
         {
             switch (code)
@@ -324,13 +352,13 @@ public static class VwfRenderer
                     return pages;
                 case TextEncoder.NewLine:
                     line++;
-                    pen = TextLayout.PenStart;
+                    pen = penStart;
                     continue;
                 case TextEncoder.NewPage:
                     pages.Add(page);
                     page = NewPage();
                     line = 0;
-                    pen = TextLayout.PenStart;
+                    pen = penStart;
                     continue;
             }
             DrawGlyph(page, TextLayout.Columns, font, code, line * TextLayout.LineHeight + TextLayout.GlyphTop, pen);

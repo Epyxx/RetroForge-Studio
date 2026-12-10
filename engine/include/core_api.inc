@@ -28,6 +28,10 @@ RF_CORE_API_INC = 1
 ; Queue a CGRAM upload (A = bytes, X = source, Y = color index, core_arg_bank).
 .global Core_QueueCgram
 
+; A = a mark after everything queued so far; Core_QueueSent (A = mark) returns carry
+; set once all of it was sent (ask each frame while the mark is recent).
+.global Core_QueueMark, Core_QueueSent
+
 ; Immediate DMA into WRAM (DMA channel 1, safe while the display is on; the source
 ; must not be WRAM).
 ;   A = bytes, X = source address, core_arg_bank = source bank,

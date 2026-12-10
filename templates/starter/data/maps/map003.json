@@ -140,7 +140,11 @@
             {
               "op": "text",
               "text": "Careful, the floor is slippery down here.",
-              "position": "bottom"
+              "position": "bottom",
+              "face": {
+                "set": "assets/faces/people.png",
+                "index": 4
+              }
             }
           ]
         }

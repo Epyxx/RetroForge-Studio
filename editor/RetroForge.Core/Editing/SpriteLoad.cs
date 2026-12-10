@@ -37,8 +37,13 @@ public static class SpriteLoad
         return 2 * Math.Clamp(strengths.Max(), 0, MapWeather.MaxStrength);
     }
 
-    /// <summary>Characters a line can show next to the map's weather.</summary>
-    public static int MaxCharacters(GameMap map) => (MaxTilesPerLine - WeatherTiles(map)) / TilesPerCharacter;
+    /// <summary>OBJ tiles per line a face beside a message takes (three 16 × 16 sprites), if the map's messages have faces.</summary>
+    public static int FaceTiles(GameMap map) =>
+        map.Events.SelectMany(e => e.Pages).SelectMany(p => CommandBlocks.Flatten(p.Commands)).Any(c => c is ShowText { Face: not null })
+            ? FaceSet.Size / 8 : 0;
+
+    /// <summary>Characters a line can show next to the map's weather and the faces of its messages.</summary>
+    public static int MaxCharacters(GameMap map) => (MaxTilesPerLine - WeatherTiles(map) - FaceTiles(map)) / TilesPerCharacter;
 
     private static IEnumerable<EventCommand> Flatten(IEnumerable<EventCommand> commands) =>
         commands.SelectMany(c => new[] { c }.Concat(Flatten(CommandBlocks.Of(c).SelectMany(b => b))));

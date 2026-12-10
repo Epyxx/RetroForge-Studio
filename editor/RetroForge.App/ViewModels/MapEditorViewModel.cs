@@ -303,7 +303,7 @@ public sealed class MapEditorViewModel : ViewModelBase, IDisposable
             }
             var (characters, x, y) = SpriteLoad.Peak(Map, SpriteLoadMap());
             var limit = SpriteLoad.MaxCharacters(Map);
-            var weather = SpriteLoad.WeatherTiles(Map) > 0 ? ", the weather takes the rest" : string.Empty;
+            var weather = SpriteLoad.WeatherTiles(Map) + SpriteLoad.FaceTiles(Map) > 0 ? ", weather and message faces take the rest" : string.Empty;
             return characters > limit
                 ? Invariant($"Sprites per line: up to {characters} characters near ({x}, {y}) – over the limit of {limit}{weather}!")
                 : Invariant($"Sprites per line: up to {characters} of {limit} characters (incl. the player{weather})");

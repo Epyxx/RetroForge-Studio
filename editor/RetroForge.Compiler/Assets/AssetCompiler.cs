@@ -50,6 +50,8 @@ public sealed class CompiledAssets
     public required CharsetGraphics Player { get; init; }
     /// <summary>Charsets used by events, in the order of AssetCharsetTable.</summary>
     public IReadOnlyList<string> EventCharsets { get; init; } = [];
+    /// <summary>Faces of map messages (set, index), in the order of AssetFaceTable.</summary>
+    public IReadOnlyList<(string Set, int Index)> Faces { get; init; } = [];
     public required CompiledFont Font { get; init; }
     public required WindowSkin Window { get; init; }
     public required int TextSpeed { get; init; }
@@ -306,6 +308,19 @@ public static class AssetCompiler
             blobs.Add(new AssetBlob($"map{map.Index}_events", map.Events!.Blob));
         }
         blobs.AddRange(charsetBlobs);
+        var faceSets = new Dictionary<string, RgbaImage?>(StringComparer.Ordinal);
+        for (var i = 0; i < codes.Faces.Count; i++)
+        {
+            var (set, index) = codes.Faces[i];
+            if (!faceSets.TryGetValue(set, out var image))
+            {
+                faceSets[set] = image = LoadImage(folder, set, $"face set {set}", errors);
+            }
+            if (image is not null && FaceConverter.Convert(image, index, window.Palette[3], $"Face set {set}", errors) is { } face)
+            {
+                blobs.Add(new AssetBlob(Invariant($"face{i}"), face));
+            }
+        }
         blobs.Add(new AssetBlob("player_chr", player.Chr));
         blobs.Add(new AssetBlob("player_palette", PaletteBytes([player.Palette])));
         blobs.Add(new AssetBlob("text_glyphs", font.Glyphs));
@@ -348,6 +363,7 @@ public static class AssetCompiler
             Tilesets = [.. tilesets.Values],
             Player = player,
             EventCharsets = eventCharsets,
+            Faces = codes.Faces,
             Font = font,
             Window = window,
             TextSpeed = text.Speed,
@@ -593,7 +609,7 @@ public static class AssetCompiler
         Line(".export AssetMapCount, AssetMapTable, AssetTilesetTable, AssetCharsetTable, AssetPlayerInfo, AssetStart, AssetText");
         Line(".export AssetVmCost, AssetAudio, AssetAudioUploads, AssetSongs, AssetSongAddress, AssetSystemSounds");
         Line(".export AssetDatabase, AssetLevelTables, AssetMenu, AssetSave, AssetTitle, AssetBattle");
-        Line(".export AssetBattleData: far, AssetAnimations");
+        Line(".export AssetBattleData: far, AssetAnimations, AssetFaceTable");
         Line(".import game_gold: far, game_party: far, game_party_size: far, game_flags: far, game_time: far, game_steps: far");
         Line(".import game_items: far, game_actors: far, game_switches: far, game_vars: far, game_self: far");
         foreach (var group in placements.GroupBy(p => p.Bank).OrderBy(g => g.Key))
@@ -635,7 +651,7 @@ public static class AssetCompiler
             Line(Invariant($"        .byte {(byte)(sbyte)Math.Clamp(tint.Red, -31, 31)}, {(byte)(sbyte)Math.Clamp(tint.Green, -31, 31)}, {(byte)(sbyte)Math.Clamp(tint.Blue, -31, 31)}, 0   ; tint"));
             var weather = m.Weather is { IsNone: false } w ? w : new MapWeather { Kind = WeatherKind.None, Strength = 0 };
             var flags = (map.Events!.UsesWeather ? 1 : 0) | (map.Events.Translucent ? 2 : 0);
-            Line(Invariant($"        .byte {(int)weather.Kind}, {Math.Clamp(weather.Strength, 0, MapWeather.MaxStrength)}, {flags}, 0   ; weather: kind, strength, flags"));
+            Line(Invariant($"        .byte {(int)weather.Kind}, {Math.Clamp(weather.Strength, 0, MapWeather.MaxStrength)}, {flags}, {map.Events.FacePalette}   ; weather: kind, strength, flags; face palette"));
         }
         foreach (var map in assets.Maps)
         {
@@ -658,6 +674,11 @@ public static class AssetCompiler
         {
             Line(Invariant($"CharsetInfo{i}:                  ; {Comment(assets.EventCharsets[i])}"));
             Line(Invariant($"        .faraddr Blob_charset{i}_frames, Blob_charset{i}_palette"));
+        }
+        Line("AssetFaceTable:                        ; far pointers: 36 tiles, then 16 colors");
+        for (var i = 0; i < assets.Faces.Count; i++)
+        {
+            Line(Invariant($"        .faraddr Blob_face{i}            ; {Comment(assets.Faces[i].Set)} {assets.Faces[i].Index + 1}"));
         }
         Line("AssetTilesetTable:");
         foreach (var tileset in assets.Tilesets)

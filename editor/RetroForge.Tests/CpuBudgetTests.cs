@@ -81,10 +81,10 @@ public sealed class CpuBudgetTests(ITestOutputHelper output)
         Pages = [new EventPage { Trigger = EventTrigger.Parallel, Commands = [new LoopCommand { Body = [.. body] }] }],
     };
 
-    internal static MapEvent Message(int id, string text) => new()
+    internal static MapEvent Message(int id, string text, MessageFace? face = null) => new()
     {
         Id = id, Name = $"M{id}", X = 3, Y = 14,
-        Pages = [new EventPage { Trigger = EventTrigger.Autorun, Commands = [new ShowText { Text = text }] }],
+        Pages = [new EventPage { Trigger = EventTrigger.Autorun, Commands = [new ShowText { Text = text, Face = face }] }],
     };
 
     /// <summary>
@@ -131,6 +131,7 @@ public sealed class CpuBudgetTests(ITestOutputHelper output)
             ("parallel1-loop-fixed16", m => m.Events = [.. FixedRows(16), Parallel(17, 3, 13, Add1())], false, false, false),
             ("parallel8-wait", m => m.Events = [.. Enumerable.Range(0, 8).Select(i => Parallel(i + 1, 3 + i, 13, new WaitCommand { Frames = 30 }))], false, false, false),
             ("message", m => m.Events = [Message(1, LongText)], false, true, false),
+            ("message-face", m => m.Events = [Message(1, LongText, new MessageFace { Set = "assets/faces/people.png", Index = 2 })], false, true, false),
             ("busy", m => m.Events = [.. Busy()], false, false, false),
             ("busy-walk", m => m.Events = [.. Busy()], true, false, true),
             ("tint", m => m.Events = [Parallel(1, 3, 13, new TintScreen { Red = 12, Green = -9, Blue = 6, Frames = 30, Wait = true },

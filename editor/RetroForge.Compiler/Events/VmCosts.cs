@@ -133,6 +133,8 @@ public static class VmCosts
     public const int StopMusicDeltaClocks = 352;
 
     public const int TextClocksPerByte = 86;
+    /// <summary>A face beside a message: its tiles and colors queued, the window cells under it changed.</summary>
+    public const int TextFaceClocks = 15800;
     public const int ExtraMultiplyClocks = 2184;
     public const int ExtraDivideClocks = 4854;
     public const int ExtraRandomClocks = 5510;
@@ -241,6 +243,11 @@ public static class VmCosts
         switch (op)
         {
             case Op.Text:
+                if ((blob[pc + 1] & Op.TextFace) != 0)
+                {
+                    clocks += TextFaceClocks;
+                    pc++;
+                }
                 for (var i = pc + 2; i < blob.Length && blob[i] != 0; i++)
                 {
                     clocks += TextClocksPerByte;

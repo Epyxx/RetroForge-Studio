@@ -39,7 +39,7 @@
 
 .importzp map_info, map_index, pl_x, pl_y, pl_facing, mt_mx, mt_my
 .importzp req_map, req_x, req_y, req_facing, text_state, text_choice
-.import Text_Show, Text_Choices, text_position
+.import Text_Show, Text_Choices, text_position, text_face
 .import Sound_PlaySong, Sound_FadeSong, Sound_PlaySfx
 .import shadow_inidisp
 .import Chars_PageChanged, Chars_SetRoute, Chars_RouteActive, Chars_AnyRoute, Chars_FacePlayer
@@ -975,9 +975,24 @@ next_context:
         .i16
         ldy #1
         lda [CTX_PC], y
-        and #$00FF
+        and #$003F
         sta a:text_position
-        A8
+        lda [CTX_PC], y                 ; a face: its number follows
+        bit #$0080
+        beq @text
+        and #$0040
+        beq :+
+        lda #$8000
+:       pha
+        iny
+        lda [CTX_PC], y
+        and #$00FF
+        inc a
+        ora 1, s
+        sta a:text_face
+        pla
+        inc CTX_PC                      ; (the face)
+@text:  A8
         lda CTX_PC + 2
         sta a:core_arg_bank
         A16
