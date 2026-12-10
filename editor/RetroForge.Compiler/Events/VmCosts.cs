@@ -93,6 +93,7 @@ public static class VmCosts
         [Op.Mosaic] = 800,
         [Op.Transition] = 1000,
         [Op.Weather] = 900,           // the particles start in Weather_Set
+        [Op.Hud] = 708,
     };
 
     /// <summary>A state change of the whole party (<see cref="ModelPartySize"/> members) over one actor.</summary>

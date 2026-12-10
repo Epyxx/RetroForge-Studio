@@ -39,6 +39,7 @@
 .import Encounter_Reset
 .import Effects_EnterMap: far, Effects_Frame: far, Effects_Apply: far, Effects_Base: far, fx_map: far
 .import Transition_Reset: far
+.import Hud_Load: far, Hud_EnterMap: far, Hud_Frame: far
 
 ; Logic_Main is declared global in core_api.inc
 
@@ -186,6 +187,7 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         jsr Chars_Draw
         jsr Text_Update
         jsr Sound_Update
+        jsl Hud_Frame                   ; the player's HUD
         jsr UpdateHud
         A8
         lda #^hud_line
@@ -273,6 +275,7 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         ldx #.loword(TextPalette)
         ldy #0
         jsl Core_CgramNow
+        jsl Hud_Load                    ; the HUD's digits and terms
         jmp Text_Init
 .endproc
 
@@ -323,6 +326,8 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         jsr MapScreen
         jsr Map_ReloadTileset
         jsr Map_FillWindow
+        lda #0                          ; the HUD at once
+        jsl Hud_EnterMap
         lda #1                          ; the map screen again: Main_FadeIn applies the effects
         sta f:fx_map
         jmp PlayerPalette
@@ -356,6 +361,8 @@ hud_line:       .res HUD_COLS * 2       ; one tilemap row
         jsr Map_FillWindow
         jsr Chars_Draw
         jsr Encounter_Reset             ; a new wait for the map's encounters
+        lda #1                          ; the HUD or the map's name
+        jsl Hud_EnterMap
         lda #1                          ; the map screen: Main_FadeIn applies the effects
         sta f:fx_map
         lda #$FFFF

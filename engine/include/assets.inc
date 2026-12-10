@@ -10,7 +10,7 @@
 RF_ASSETS_INC = 1
 
 .global AssetMapCount, AssetMapTable, AssetTilesetTable, AssetCharsetTable, AssetPlayerInfo, AssetStart, AssetText
-.global AssetVmCost, AssetDatabase, AssetLevelTables, AssetMenu, AssetSave, AssetTitle, AssetBattle
+.global AssetVmCost, AssetDatabase, AssetLevelTables, AssetMenu, AssetSave, AssetTitle, AssetBattle, AssetHud
 .global AssetAudio, AssetAudioUploads, AssetSongs, AssetSongAddress, AssetSystemSounds
 .global AssetBattleData: far, AssetAnimations, AssetFaceTable
 ; AssetFaceTable (bank $80): per face of the map messages its far address: 36 tiles (6 × 6, row-major), then 16 colors
@@ -99,6 +99,25 @@ MENU_COMMANDS       = 21    ; word address: count, then the main menu's commands
 MENU_SKILL_NAMES    = 23    ; word address: strip of each skill's name (id - 1)
 MENU_SKILL_DESCS    = 25    ; word address: strip of each skill's description, NO_STRIP if empty
 MENU_STATE_NAMES    = 27    ; word address: strip of each state's name (id - 1), NO_STRIP if empty
+
+; AssetHud (bank $80): the HUD on the map (HudLayout.cs)
+HUD_FLAGS           = 0     ; byte: HUDF_*
+HUD_X               = 1     ; bytes: the window's column, row, width, height (cells)
+HUD_Y               = 2
+HUD_W               = 3
+HUD_H               = 4
+HUD_LINES           = 5     ; byte: lines (0-3)
+HUD_ROWS            = 6     ; far address: tilemap rows HUD_Y.., 32 words each (digit cells blank)
+HUD_LABELS          = 9     ; far address: the terms' tiles for BG3 tile 484+
+HUD_LABELS_SIZE     = 12    ; word: their bytes
+HUD_LINE            = 14    ; per line 3 bytes: value (HUDV_*), word: byte offset of its first digit cell in the rows
+HUDF_LINES          = 1
+HUDF_NAME           = 2     ; the map's name on entering a map
+HUDF_FRAME          = 4
+HUDF_HIDDEN         = 8     ; hidden at the start of a new game
+HUDV_GOLD           = 0
+HUDV_HP             = 1
+HUDV_MP             = 2
 
 ; AssetTitle (bank $80): the title screen (TitleCompiler.cs)
 TITLE_PICTURE       = 0     ; word: 1 = a picture on BG1, 0 = black, 2 = no title (a new game at once)

@@ -51,5 +51,14 @@
     "background": "assets/battlers/field_battle.png",
     "music": "battle",
     "victoryMusic": "victory"
+  },
+  "hud": {
+    "gold": true,
+    "hp": true,
+    "mp": false,
+    "mapName": true,
+    "corner": "topLeft",
+    "frame": true,
+    "hidden": false
   }
 }

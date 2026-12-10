@@ -20,7 +20,7 @@ public sealed class CpuBudgetTests(ITestOutputHelper output)
     /// without sound (the event logic alone; song uploads are measured on their own).
     /// </summary>
     internal static (ProjectFolder Folder, Measured Result, CpuEstimate Estimate) Measure(string name, Action<GameMap> setup,
-        bool walk, bool mash = false, int frames = 240)
+        bool walk, bool mash = false, int frames = 240, bool hud = false)
     {
         var toolchain = TestPaths.TryToolchain();
         if (toolchain?.MesenPath is null)
@@ -28,6 +28,10 @@ public sealed class CpuBudgetTests(ITestOutputHelper output)
             Assert.Skip("Mesen 2 not installed (run tools/setup-tools.ps1).");
         }
         var folder = InstrumentTests.WithoutAudio(OpenField(name));
+        if (hud)
+        {
+            folder.Project.Hud = new HudSettings { Gold = true, Hp = true, Mp = true, MapName = true };
+        }
         setup(folder.Maps["map001"]);
         folder.Save();
         var result = new BuildPipeline(toolchain).Build(folder, Path.Combine(folder.Root, "build"));
@@ -37,7 +41,7 @@ public sealed class CpuBudgetTests(ITestOutputHelper output)
         Assert.True(run.ExitCode == 0, $"Mesen exit code {run.ExitCode}:\n{run.Output}");
         var line = run.Output.Split('\n').Single(l => l.StartsWith("PERF ", StringComparison.Ordinal)).Trim().Split(' ');
         var estimate = CpuEstimator.Estimate(File.ReadAllBytes(Path.Combine(folder.Root, "build", "obj", "map0_events.bin")),
-            folder.Maps["map001"].Weather is { IsNone: false } weather ? weather.Strength : 0);
+            folder.Maps["map001"].Weather is { IsNone: false } weather ? weather.Strength : 0, folder.Project.Hud.HasLines);
         return (folder, new Measured(int.Parse(line[1], CultureInfo.InvariantCulture) * VmCosts.ClocksPerUnit,
             int.Parse(line[2], CultureInfo.InvariantCulture) * VmCosts.ClocksPerUnit, int.Parse(line[3], CultureInfo.InvariantCulture)), estimate);
     }
@@ -48,6 +52,7 @@ public sealed class CpuBudgetTests(ITestOutputHelper output)
         var folder = ProjectTemplate.Create(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"),
             Path.Combine(TestPaths.NewWorkDirectory("cpu-" + name), "Cpu", "Cpu.rfproj"), "Cpu");
         folder.Project.TitleScreen.Skip = true;              // tests start on the map
+        folder.Project.Hud = new HudSettings();             // without the HUD (measured on its own)
         var map = folder.Maps["map001"];
         map.Events = [];                                // without the sample adventure
         for (var y = 12; y <= 30; y++)
@@ -121,23 +126,23 @@ public sealed class CpuBudgetTests(ITestOutputHelper output)
     public void Estimates_match_mesen_within_5_percent()
     {
         const string LongText = "The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog again and again.";
-        var scenarios = new (string Name, Action<GameMap> Setup, bool Walk, bool Mash, bool UpperBound)[]
+        var scenarios = new (string Name, Action<GameMap> Setup, bool Walk, bool Mash, bool UpperBound, bool Hud)[]
         {
-            ("empty", _ => { }, false, false, false),
-            ("walk", _ => { }, true, false, false),
-            ("fixed16-swaps64", m => m.Events = [.. Enumerable.Range(0, 16).Select(i => Npc(i + 1, 17 + i % 8 * 2, 15 + i / 8 * 2))], false, false, false),
-            ("route16", m => m.Events = [.. Enumerable.Range(0, 16).Select(i => Npc(i + 1, 17 + i % 8 * 2, 19 - i / 8 * 2, EventMovement.Route))], false, false, false),
-            ("random16", m => m.Events = [.. Enumerable.Range(0, 16).Select(i => Npc(i + 1, 17 + i % 8 * 2, 19 - i / 8 * 2, EventMovement.Random))], false, false, true),
-            ("parallel1-loop-fixed16", m => m.Events = [.. FixedRows(16), Parallel(17, 3, 13, Add1())], false, false, false),
-            ("parallel8-wait", m => m.Events = [.. Enumerable.Range(0, 8).Select(i => Parallel(i + 1, 3 + i, 13, new WaitCommand { Frames = 30 }))], false, false, false),
-            ("message", m => m.Events = [Message(1, LongText)], false, true, false),
-            ("message-face", m => m.Events = [Message(1, LongText, new MessageFace { Set = "assets/faces/people.png", Index = 2 })], false, true, false),
-            ("busy", m => m.Events = [.. Busy()], false, false, false),
-            ("busy-walk", m => m.Events = [.. Busy()], true, false, true),
+            ("empty", _ => { }, false, false, false, false),
+            ("walk", _ => { }, true, false, false, false),
+            ("fixed16-swaps64", m => m.Events = [.. Enumerable.Range(0, 16).Select(i => Npc(i + 1, 17 + i % 8 * 2, 15 + i / 8 * 2))], false, false, false, false),
+            ("route16", m => m.Events = [.. Enumerable.Range(0, 16).Select(i => Npc(i + 1, 17 + i % 8 * 2, 19 - i / 8 * 2, EventMovement.Route))], false, false, false, false),
+            ("random16", m => m.Events = [.. Enumerable.Range(0, 16).Select(i => Npc(i + 1, 17 + i % 8 * 2, 19 - i / 8 * 2, EventMovement.Random))], false, false, true, false),
+            ("parallel1-loop-fixed16", m => m.Events = [.. FixedRows(16), Parallel(17, 3, 13, Add1())], false, false, false, false),
+            ("parallel8-wait", m => m.Events = [.. Enumerable.Range(0, 8).Select(i => Parallel(i + 1, 3 + i, 13, new WaitCommand { Frames = 30 }))], false, false, false, false),
+            ("message", m => m.Events = [Message(1, LongText)], false, true, false, false),
+            ("message-face", m => m.Events = [Message(1, LongText, new MessageFace { Set = "assets/faces/people.png", Index = 2 })], false, true, false, false),
+            ("busy", m => m.Events = [.. Busy()], false, false, false, false),
+            ("busy-walk", m => m.Events = [.. Busy()], true, false, true, false),
             ("tint", m => m.Events = [Parallel(1, 3, 13, new TintScreen { Red = 12, Green = -9, Blue = 6, Frames = 30, Wait = true },
-                new TintScreen { Red = -12, Green = 9, Blue = -6, Frames = 30, Wait = true })], false, false, false),
-            ("transition", m => m.Events = [Iris()], false, false, true),
-            ("weather", m => m.Weather = new MapWeather { Kind = WeatherKind.Leaves, Strength = 3 }, false, false, false),
+                new TintScreen { Red = -12, Green = 9, Blue = -6, Frames = 30, Wait = true })], false, false, false, false),
+            ("transition", m => m.Events = [Iris()], false, false, true, false),
+            ("weather", m => m.Weather = new MapWeather { Kind = WeatherKind.Leaves, Strength = 3 }, false, false, false, false),
             ("transition-edge", m => m.Events =                 // the player on the top row: an iris of one-sided lines
             [
                 new MapEvent
@@ -150,13 +155,15 @@ public sealed class CpuBudgetTests(ITestOutputHelper output)
                     ],
                 },
                 Iris(),
-            ], false, false, false),
+            ], false, false, false, false),
+            ("hud", _ => { }, false, false, false, true),                  // its slowest line, HP "value/max", built after the map name
+            ("hud-walk", _ => { }, true, false, true, true),
         };
         var lines = new List<string>();
         var failures = 0;
-        foreach (var (name, setup, walk, mash, upperBound) in scenarios)
+        foreach (var (name, setup, walk, mash, upperBound, hud) in scenarios)
         {
-            var (_, m, e) = Measure(name, setup, walk, mash);
+            var (_, m, e) = Measure(name, setup, walk, mash, hud: hud);
             var estimate = walk ? e.WalkingClocks : mash ? e.MessageFrameClocks : e.StandingClocks;
             var deviation = (estimate - m.Max) * 100.0 / m.Max;
             var ok = m.Lag == 0 && (upperBound ? deviation >= -5 : Math.Abs(deviation) <= 5);

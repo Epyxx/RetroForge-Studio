@@ -1064,6 +1064,8 @@ public sealed partial class EngineBuildTests
                                     new MenuAccess { Allowed = true },
                                     new SaveAccess { Allowed = false },
                                     new SaveAccess { Allowed = true },
+                                    new ShowHud { Visible = false },
+                                    new ShowHud(),
                                     new ChangePlayerSpeed { Speed = MoveSpeed.Fastest },
                                     new ChangePlayerSpeed { Speed = MoveSpeed.Normal },
                                     If(new GoldCondition { Amount = 100 }),

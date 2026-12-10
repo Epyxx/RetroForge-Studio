@@ -3,7 +3,9 @@
 
 using System.Collections.ObjectModel;
 using System.Text;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using RetroForge.App.Rendering;
 using RetroForge.Compiler.Build;
 using RetroForge.Compiler.Emulation;
 using RetroForge.Compiler.Rom;
@@ -334,6 +336,84 @@ public sealed class MainWindowViewModel : ViewModelBase
                 Update(() => _project.Player.Speed = value.Value);
             }
         }
+    }
+
+    public static IReadOnlyList<Choice<HudCorner>> HudCorners { get; } =
+    [
+        new(HudCorner.TopLeft, "Top left"), new(HudCorner.TopRight, "Top right"),
+        new(HudCorner.BottomLeft, "Bottom left"), new(HudCorner.BottomRight, "Bottom right"),
+    ];
+
+    public bool HudGold
+    {
+        get => _project.Hud.Gold;
+        set => UpdateHud(() => _project.Hud.Gold = value);
+    }
+
+    public bool HudHp
+    {
+        get => _project.Hud.Hp;
+        set => UpdateHud(() => _project.Hud.Hp = value);
+    }
+
+    public bool HudMp
+    {
+        get => _project.Hud.Mp;
+        set => UpdateHud(() => _project.Hud.Mp = value);
+    }
+
+    public bool HudMapName
+    {
+        get => _project.Hud.MapName;
+        set => UpdateHud(() => _project.Hud.MapName = value);
+    }
+
+    public bool HudFrame
+    {
+        get => _project.Hud.Frame;
+        set => UpdateHud(() => _project.Hud.Frame = value);
+    }
+
+    public bool HudHidden
+    {
+        get => _project.Hud.Hidden;
+        set => UpdateHud(() => _project.Hud.Hidden = value);
+    }
+
+    public Choice<HudCorner>? HudCornerChoice
+    {
+        get => HudCorners.FirstOrDefault(c => c.Value == _project.Hud.Corner);
+        set
+        {
+            if (value is not null && value.Value != _project.Hud.Corner)
+            {
+                UpdateHud(() => _project.Hud.Corner = value.Value);
+            }
+        }
+    }
+
+    /// <summary>The HUD on a 256×224 screen with sample values, or null.</summary>
+    public WriteableBitmap? HudPicture { get; private set; }
+
+    /// <summary>Why there is no preview, or what it shows.</summary>
+    public string HudInfo { get; private set; } = string.Empty;
+
+    private void UpdateHud(Action change, [System.Runtime.CompilerServices.CallerMemberName] string? propertyName = null)
+    {
+        Update(change, propertyName);
+        RefreshHud();
+    }
+
+    /// <summary>Draws the HUD preview again (on loading and after a HUD setting changed).</summary>
+    public void RefreshHud()
+    {
+        var errors = new List<string>();
+        HudPicture = _folder is null || !_project.Hud.HasLines ? null : HudPreview.Render(_folder, errors);
+        HudInfo = errors.Count > 0 ? string.Join("\n", errors)
+            : !_project.Hud.HasLines ? "Without gold, HP or MP there is no HUD" + (_project.Hud.MapName ? ", only the map's name on entering a map." : ".")
+            : "Sample values: 1234 gold, the leader with 45 of 52 HP and 12 of 20 MP. The labels are terms of the database.";
+        OnPropertyChanged(nameof(HudPicture));
+        OnPropertyChanged(nameof(HudInfo));
     }
 
     public decimal SaveFiles
@@ -695,11 +775,13 @@ public sealed class MainWindowViewModel : ViewModelBase
                      nameof(Version), nameof(MapMode), nameof(FastRom), nameof(RomSize), nameof(SramSize),
                      nameof(Battery), nameof(HasProject), nameof(TitlePictures), nameof(TitlePicture),
                      nameof(TitleSongs), nameof(TitleMusic), nameof(SkipTitle), nameof(TitleCommandPosition), nameof(BattleBackground), nameof(BattleMusic), nameof(VictoryMusic),
-                     nameof(PlayerSpeed), nameof(SaveFiles),
+                     nameof(PlayerSpeed), nameof(SaveFiles), nameof(HudGold), nameof(HudHp), nameof(HudMp),
+                     nameof(HudMapName), nameof(HudFrame), nameof(HudHidden), nameof(HudCornerChoice),
                  })
         {
             OnPropertyChanged(property);
         }
+        RefreshHud();
         RaiseCommandStates();
         Refresh();
     }

@@ -143,7 +143,8 @@ public sealed class BuildPipeline
         }
         foreach (var map in assets.Maps.Where(m => m.Events is not null))
         {
-            var estimate = CpuEstimator.Estimate(map.Events!.Blob, map.Map.Weather is { IsNone: false } w ? w.Strength : 0);
+            var estimate = CpuEstimator.Estimate(map.Events!.Blob, map.Map.Weather is { IsNone: false } w ? w.Strength : 0,
+                folder.Project.Hud.HasLines);
             var worst = CpuEstimate.Percent(estimate.WorstClocks);
             var line = $"{map.Key}: {estimate.Summary}";
             if (worst >= 100)

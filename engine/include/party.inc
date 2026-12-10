@@ -13,6 +13,7 @@ RF_PARTY_INC = 1
 
 FLAG_NO_MENU    = 1                     ; game_flags: X does not open the main menu
 FLAG_NO_SAVE    = 2                     ; game_flags: the main menu cannot save
+FLAG_NO_HUD     = 4                     ; game_flags: the HUD is hidden (Show/hide HUD)
 MAX_ACTORS      = 32
 MAX_PARTY       = 4
 

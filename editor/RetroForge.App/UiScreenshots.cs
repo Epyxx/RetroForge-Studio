@@ -99,7 +99,7 @@ internal static class UiScreenshots
 
         main.FindControl<TabControl>("MainTabs")!.SelectedIndex = 1;
         var gameHeight = main.Height;
-        main.Height = 1560;                             // the whole settings page
+        main.Height = 1900;                             // the whole settings page
         await Task.Delay(500);
         Save(main, folder, "game_settings");
         main.Height = gameHeight;
@@ -481,6 +481,7 @@ internal static class UiScreenshots
         new ScreenTransition { Shape = TransitionShape.Iris, Frames = 40 },
         new SetWeather { Kind = WeatherKind.Snow, Strength = 3 },
         new SaveAccess { Allowed = false },
+        new ShowHud { Visible = false },
         new Comment { Text = "A note for the developer." },
     ];
 

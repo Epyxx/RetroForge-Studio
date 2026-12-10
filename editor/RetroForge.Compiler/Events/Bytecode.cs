@@ -103,6 +103,8 @@ public static class Op
     public const byte Transition = 0x54;
     /// <summary>kind8, strength8: the weather until the next map change.</summary>
     public const byte Weather = 0x56;
+    /// <summary>visible8 (1 = the HUD shows, 0 = hidden).</summary>
+    public const byte Hud = 0x58;
     public const byte TransitionShow = 0x01;
     public const byte TransitionCenter = 0x02;
     public const byte BattleEscape = 0x01;
@@ -429,6 +431,9 @@ public static class EventDisassembler
             }
             case Op.MenuAccess:
                 text = blob[pc++] != 0 ? "menu allowed" : "menu forbidden";
+                break;
+            case Op.Hud:
+                text = blob[pc++] != 0 ? "hud show" : "hud hide";
                 break;
             case Op.State:
             {

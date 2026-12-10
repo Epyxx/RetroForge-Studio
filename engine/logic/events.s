@@ -187,7 +187,7 @@ OpTable:        .addr OpEnd, OpText, OpChoices, OpJump, OpJumpIfNot, OpWait, OpS
                 .addr OpGold, OpItems, OpParty, OpExp, OpLevel, OpHp, OpMp, OpRecover, OpEquip, OpName
                 .addr OpMenuAccess, OpShop, OpSaveMenu, OpSaveAccess, OpGameOver, OpToTitle
                 .addr OpPlayerSpeed, OpState, OpSkills, OpBattle, OpTint, OpFlash, OpShake, OpMosaic
-                .addr OpTransition, OpWeather
+                .addr OpTransition, OpWeather, OpHud
 OP_LIMIT        = * - OpTable
 StateTable:     .addr FadeStep, Execute, WaitFrames, WaitText, WaitChoice, WaitMap, FadeStep
                 .addr WaitRoute, WaitRoutes, WaitShop, WaitSave, WaitBattle ; (ST_FREE: FadeStep as before)
@@ -1802,6 +1802,26 @@ VarOps:         .addr VarSet, VarAdd, VarSub, VarMul, VarDiv, VarMod
         and #$00FF
         jsr Chars_SpeedQuarters
         sta a:pl_speed
+        ADVANCE 2
+        jmp Next
+.endproc
+
+; visible8: the HUD shows (1) or not (game_flags: kept in saves).
+.proc OpHud
+        .a16
+        .i16
+        ldy #1
+        lda [CTX_PC], y
+        and #$00FF
+        beq @hide
+        lda f:game_flags
+        and #.loword(~FLAG_NO_HUD)
+        bra @store
+@hide:
+        lda f:game_flags
+        ora #FLAG_NO_HUD
+@store:
+        sta f:game_flags
         ADVANCE 2
         jmp Next
 .endproc

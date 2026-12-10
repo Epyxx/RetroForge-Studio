@@ -140,6 +140,9 @@ public sealed class RfProject
     /// <summary>The main menu's commands and the number of save files.</summary>
     public MenuSettings Menu { get; set; } = new();
 
+    /// <summary>The player's HUD on the map.</summary>
+    public HudSettings Hud { get; set; } = new();
+
     public BattleSettings Battle { get; set; } = new();
 }
 
@@ -222,6 +225,50 @@ public sealed class MenuSettings
 
     /// <summary>Save files (1-8); each is kept twice in SRAM.</summary>
     public int SaveFiles { get; set; } = DefaultSaveFiles;
+}
+
+/// <summary>Where the HUD stands on the map screen.</summary>
+public enum HudCorner
+{
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
+}
+
+/// <summary>
+/// The HUD on the map: a window with the gold and the party leader's HP and MP, and the map's
+/// name for a moment after entering it. Both stay hidden while a message is open.
+/// </summary>
+public sealed class HudSettings
+{
+    /// <summary>Frames the map's name is shown after entering a map.</summary>
+    public const int NameFrames = 150;
+
+    public bool Gold { get; set; }
+
+    /// <summary>The party leader's HP and Max HP.</summary>
+    public bool Hp { get; set; }
+
+    /// <summary>The party leader's MP and Max MP.</summary>
+    public bool Mp { get; set; }
+
+    /// <summary>The map's name in a window at the top on entering a map (maps without a name show none).</summary>
+    public bool MapName { get; set; }
+
+    public HudCorner Corner { get; set; } = HudCorner.TopLeft;
+
+    /// <summary>The window skin's frame around the HUD; without it the HUD is a plain panel.</summary>
+    public bool Frame { get; set; } = true;
+
+    /// <summary>The HUD is hidden at the start of a new game (until <see cref="ShowHud"/> shows it).</summary>
+    public bool Hidden { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool HasLines => Gold || Hp || Mp;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsOn => HasLines || MapName;
 }
 
 public sealed class TextSettings

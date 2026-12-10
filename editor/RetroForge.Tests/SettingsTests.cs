@@ -218,6 +218,7 @@ public sealed class SettingsTests
         var folder = InstrumentTests.WithoutAudio(ProjectTemplate.Create(Path.Combine(TestPaths.Root, "templates", "starter", "Starter.rfproj"),
             Path.Combine(TestPaths.NewWorkDirectory("settings-moves"), "Moves", "Moves.rfproj"), "Moves"));
         folder.Project.TitleScreen.Skip = true;
+        folder.Project.Hud = new HudSettings();             // only message windows on BG3
         folder.Project.Start = new StartSettings { Map = "map001", X = 10, Y = 20, Facing = Facing.Right };
         var map = folder.Maps["map001"];
         for (var y = 12; y <= 30; y++)                  // an open field

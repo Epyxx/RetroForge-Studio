@@ -71,6 +71,7 @@ public static class CommandEditors
         ChangeSkills c => new SkillsEditorViewModel(context, c),
         ChangeName c => new NameEditorViewModel(context, c),
         MenuAccess c => new MenuAccessEditorViewModel(context, c),
+        ShowHud c => new HudEditorViewModel(context, c),
         Shop c => new ShopEditorViewModel(context, c),
         Inn c => new InnEditorViewModel(context, c),
         SaveAccess c => new SaveAccessEditorViewModel(context, c),
@@ -1808,6 +1809,20 @@ public sealed class MenuAccessEditorViewModel(EventEditorContext context, MenuAc
     public Choice<bool>? Access { get => Find(Choices, _allowed); set => _allowed = value?.Value ?? _allowed; }
 
     public override EventCommand Build() => new MenuAccess { Allowed = _allowed };
+}
+
+public sealed class HudEditorViewModel(EventEditorContext context, ShowHud command) : CommandEditorViewModel(context, "Show / hide HUD")
+{
+    public static IReadOnlyList<Choice<bool>> Choices { get; } =
+        [new(true, "Show the HUD"), new(false, "Hide the HUD")];
+
+    private bool _visible = command.Visible;
+
+    public IReadOnlyList<Choice<bool>> VisibleChoices => Choices;
+
+    public Choice<bool>? Visible { get => Find(Choices, _visible); set => _visible = value?.Value ?? _visible; }
+
+    public override EventCommand Build() => new ShowHud { Visible = _visible };
 }
 
 public sealed class PlayerSpeedEditorViewModel(EventEditorContext context, ChangePlayerSpeed command) : CommandEditorViewModel(context, "Change player speed")

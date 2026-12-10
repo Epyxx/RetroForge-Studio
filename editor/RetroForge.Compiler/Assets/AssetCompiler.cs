@@ -57,6 +57,9 @@ public sealed class CompiledAssets
     public required int TextSpeed { get; init; }
     public required CompiledDatabase Database { get; init; }
     public required Menus.CompiledMenu Menu { get; init; }
+    /// <summary>The HUD's window, or null without HUD lines.</summary>
+    public Menus.HudLayout? Hud { get; init; }
+    public HudSettings HudSettings { get; init; } = new();
     public required CompiledMap StartMap { get; init; }
     public required int StartX { get; init; }
     public required int StartY { get; init; }
@@ -250,6 +253,17 @@ public static class AssetCompiler
             Menus.MenuLayouts.Validate(menu, folder, errors);
         }
         var database = DatabaseCompiler.Compile(folder, font, errors, menu);
+        var hud = menu is null ? null : Menus.HudLayout.Build(folder.Project.Hud, menu, errors);
+        if (menu is not null && folder.Project.Hud.MapName)
+        {
+            foreach (var (key, map) in folder.Maps)
+            {
+                if (menu.StripIndex(map.Name) is var strip and >= 0 && menu.Strips[strip].Cells > Menus.HudLayout.MaxNameCells)
+                {
+                    errors.Add(Invariant($"Map '{key}': its name \"{map.Name}\" is {menu.Strips[strip].Cells} cells wide; the HUD shows names of up to {Menus.HudLayout.MaxNameCells} cells ({Menus.HudLayout.MaxNameCells * 8} pixels)."));
+                }
+            }
+        }
         var codes = MessageCodes.For(folder, font);
         var selfSlot = 0;
         foreach (var map in maps)
@@ -329,6 +343,14 @@ public static class AssetCompiler
         blobs.Add(new AssetBlob("window_palette", PaletteBytes([window.Palette])));
         blobs.AddRange(database.Blobs());
         blobs.AddRange(menu.Blobs());
+        if (hud is not null)
+        {
+            blobs.Add(new AssetBlob("hud_rows", [.. hud.Rows.SelectMany(w => new[] { (byte)w, (byte)(w >> 8) })]));
+            if (hud.LabelTiles.Length > 0)
+            {
+                blobs.Add(new AssetBlob("hud_labels", hud.LabelTiles));
+            }
+        }
         if (title.Picture is { } picture)
         {
             Packed("title_chr", picture.Chr);
@@ -369,6 +391,8 @@ public static class AssetCompiler
             TextSpeed = text.Speed,
             Database = database,
             Menu = menu,
+            Hud = hud,
+            HudSettings = folder.Project.Hud,
             StartMap = startMap,
             StartX = start.X,
             StartY = start.Y,
@@ -609,7 +633,7 @@ public static class AssetCompiler
         Line(".export AssetMapCount, AssetMapTable, AssetTilesetTable, AssetCharsetTable, AssetPlayerInfo, AssetStart, AssetText");
         Line(".export AssetVmCost, AssetAudio, AssetAudioUploads, AssetSongs, AssetSongAddress, AssetSystemSounds");
         Line(".export AssetDatabase, AssetLevelTables, AssetMenu, AssetSave, AssetTitle, AssetBattle");
-        Line(".export AssetBattleData: far, AssetAnimations, AssetFaceTable");
+        Line(".export AssetBattleData: far, AssetAnimations, AssetFaceTable, AssetHud");
         Line(".import game_gold: far, game_party: far, game_party_size: far, game_flags: far, game_time: far, game_steps: far");
         Line(".import game_items: far, game_actors: far, game_switches: far, game_vars: far, game_self: far");
         foreach (var group in placements.GroupBy(p => p.Bank).OrderBy(g => g.Key))
@@ -828,6 +852,7 @@ public static class AssetCompiler
             Line("        .faraddr 0, 0");
         }
         Line(Invariant($"        .word {titleAssets.Song}, {menuAssets.TitleRow}"));
+        WriteHud(assets, Line);
         WriteBattle(assets.Battle, Line, Size);
         Line("AssetAnimations:                ; far address of each animation's cell blocks (0 = not built)");
         var built = assets.Animations.ToDictionary(a => a.Id);
@@ -925,4 +950,27 @@ public static class AssetCompiler
             return null;
         }
     }
+
+    /// <summary>
+    /// AssetHud (assets.inc HUD_*): flags, the window's place and size, its tilemap rows and the
+    /// terms' tiles, then per line the value and the byte offset of its digits in the rows.
+    /// </summary>
+    private static void WriteHud(CompiledAssets assets, Action<string> line)
+    {
+        var settings = assets.HudSettings;
+        var hud = assets.Hud;
+        var flags = (hud is null ? 0 : 1) | (settings.MapName ? 2 : 0) | (settings.Frame ? 4 : 0) | (settings.Hidden ? 8 : 0);
+        line("AssetHud:                       ; flags (1 lines, 2 map name, 4 frame, 8 hidden), x, y, w, h, lines; rows, labels, label bytes; lines (value, offset)");
+        line(Invariant($"        .byte {flags}, {hud?.X ?? 0}, {hud?.Y ?? 0}, {hud?.Width ?? 0}, {hud?.Height ?? 0}, {hud?.Lines.Count ?? 0}"));
+        line(hud is null ? "        .faraddr 0" : "        .faraddr Blob_hud_rows");
+        line(hud is { LabelTiles.Length: > 0 } ? "        .faraddr Blob_hud_labels" : "        .faraddr 0");
+        line(Invariant($"        .word {hud?.LabelTiles.Length ?? 0}"));
+        for (var i = 0; i < 3; i++)
+        {
+            var (value, offset) = hud is not null && i < hud.Lines.Count ? ((int)hud.Lines[i].Value, hud.Lines[i].Offset) : (0, 0);
+            line(Invariant($"        .byte {value}"));
+            line(Invariant($"        .word {offset}"));
+        }
+    }
+
 }

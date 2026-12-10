@@ -445,6 +445,15 @@
       </StackPanel>
     </DataTemplate>
 
+    <!-- Show / hide HUD -->
+    <DataTemplate DataType="vm:HudEditorViewModel">
+      <StackPanel Spacing="8">
+        <ComboBox Width="330" ItemsSource="{Binding VisibleChoices}" SelectedItem="{Binding Visible}" />
+        <TextBlock Classes="hint" TextWrapping="Wrap" MaxWidth="330"
+                   Text="What the HUD shows is set on the Game tab. It stays hidden while a message is open. Saved games keep this choice." />
+      </StackPanel>
+    </DataTemplate>
+
     <!-- Change player speed -->
     <DataTemplate DataType="vm:PlayerSpeedEditorViewModel">
       <StackPanel Spacing="8">

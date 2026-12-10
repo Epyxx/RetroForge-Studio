@@ -301,6 +301,30 @@
                            Text="The speed of a new game; the event command Change player speed changes it, and saves keep it. A step is always one cell (16 pixels)." />
               </Grid>
 
+              <TextBlock Classes="section" Text="HUD" />
+              <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
+                <TextBlock Classes="label" Grid.Row="0" Text="Shows" />
+                <WrapPanel Grid.Row="0" Grid.Column="1">
+                  <CheckBox IsChecked="{Binding HudGold}" Content="Gold" Margin="0,0,16,0" />
+                  <CheckBox IsChecked="{Binding HudHp}" Content="Leader's HP" Margin="0,0,16,0" />
+                  <CheckBox IsChecked="{Binding HudMp}" Content="Leader's MP" Margin="0,0,16,0" />
+                  <CheckBox IsChecked="{Binding HudMapName}" Content="Map name on entering"
+                            ToolTip.Tip="The map's name in a window at the top for 2.5 seconds after entering another map" />
+                </WrapPanel>
+                <TextBlock Classes="label" Grid.Row="1" Text="Corner" />
+                <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch"
+                          ItemsSource="{Binding HudCorners}" SelectedItem="{Binding HudCornerChoice}" />
+                <CheckBox Grid.Row="2" Grid.Column="1" IsChecked="{Binding HudFrame}"
+                          Content="Window frame (else a plain panel)" />
+                <CheckBox Grid.Row="3" Grid.Column="1" IsChecked="{Binding HudHidden}"
+                          Content="Hidden at the start (until the command Show / hide HUD shows it)" />
+                <Border Grid.Row="4" Grid.Column="1" HorizontalAlignment="Left" BorderBrush="#44FFFFFF" BorderThickness="1"
+                        IsVisible="{Binding HudPicture, Converter={x:Static ObjectConverters.IsNotNull}}">
+                  <Image Source="{Binding HudPicture}" Width="256" Height="224" RenderOptions.BitmapInterpolationMode="None" />
+                </Border>
+                <TextBlock Classes="hint" Grid.Row="5" Grid.Column="1" TextWrapping="Wrap" Text="{Binding HudInfo}" />
+              </Grid>
+
               <TextBlock Classes="section" Text="Main menu and saves" />
               <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="6">
                 <TextBlock Classes="label" Grid.Row="0" Text="Commands" VerticalAlignment="Top" Margin="0,6,0,0" />

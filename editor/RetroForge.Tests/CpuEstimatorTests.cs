@@ -108,7 +108,7 @@ public sealed class CpuEstimatorTests
         Assert.Equal(CpuEstimator.TypingClocks, talking.MessageClocks);
         Assert.Equal(talking.MessageFrameClocks, talking.WorstClocks);
         Assert.Equal(CpuEstimator.BaseClocks + CpuEstimator.TypingClocks, talking.MessageFrameClocks);
-        Assert.Equal(8, talking.Details().Count());
+        Assert.Equal(9, talking.Details().Count());
     }
 
     private static Regex Constant(string name) => new($@"^{name}\s*=\s*\$([0-9A-F]+)", RegexOptions.Multiline);

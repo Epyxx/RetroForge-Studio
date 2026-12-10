@@ -719,6 +719,10 @@ public static class EventCompiler
                     Byte(Op.MenuAccess);
                     Byte(access.Allowed ? 1 : 0);
                     break;
+                case ShowHud hud:
+                    Byte(Op.Hud);
+                    Byte(hud.Visible ? 1 : 0);
+                    break;
                 case Shop shop:
                     Shop(shop, context);
                     break;

@@ -435,6 +435,7 @@ public enum CommandKind
     Mosaic,
     Transition,
     Weather,
+    Hud,
 }
 
 /// <summary>A battler of a troop event command: a side and its slot (0 = all of the side).</summary>
@@ -473,6 +474,7 @@ public static partial class CommandCatalog
             new(CommandKind.MenuAccess, "Menu access", "Allow or forbid opening the main menu"),
             new(CommandKind.SaveMenu, "Open save screen", "Let the player save (a save point)"),
             new(CommandKind.SaveAccess, "Save access", "Allow or forbid saving from the main menu"),
+            new(CommandKind.Hud, "Show / hide HUD", "Show or hide the HUD (gold, HP, MP) on the map"),
         ]),
         new("Map and characters",
         [
@@ -608,6 +610,7 @@ public static partial class CommandCatalog
             CommandKind.Mosaic => new SetMosaic(),
             CommandKind.Transition => new ScreenTransition(),
             CommandKind.Weather => new SetWeather(),
+            CommandKind.Hud => new ShowHud { Visible = false },
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
     }

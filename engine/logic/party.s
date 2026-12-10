@@ -134,6 +134,13 @@ done:
         sta f:game_party_size
         sta f:game_flags
         sta f:game_steps
+        lda AssetHud + HUD_FLAGS        ; a HUD hidden at the start
+        and #HUDF_HIDDEN
+        beq :+
+        lda #FLAG_NO_HUD
+        sta f:game_flags
+        lda #0
+:
         lda AssetDatabase + DB_START_GOLD
         sta f:game_gold
         lda AssetDatabase + DB_START_GOLD + 2

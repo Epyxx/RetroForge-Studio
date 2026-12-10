@@ -293,6 +293,7 @@ public sealed class CommandDescriber(SystemData system, IReadOnlyDictionary<stri
         SetMosaic mosaic => Invariant($"Mosaic: {(mosaic.Size == 0 ? "off" : Invariant($"size {mosaic.Size}"))}, {Frames(mosaic.Frames, mosaic.Wait)}"),
         SetWeather weather => weather.Kind == WeatherKind.None ? "Weather: none" : Invariant($"Weather: {WeatherName(weather.Kind)}, strength {weather.Strength}"),
         MenuAccess access => access.Allowed ? "Allow the main menu" : "Forbid the main menu",
+        ShowHud hud => hud.Visible ? "Show the HUD" : "Hide the HUD",
         Shop shop => Shop(shop),
         Inn inn => Invariant($"Inn: {inn.Price:N0} {_db.Terms.Currency}"),
         OpenSaveMenu => "Open the save screen",

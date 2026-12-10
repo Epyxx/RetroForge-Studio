@@ -185,6 +185,7 @@ public enum MoveStep
 [JsonDerivedType(typeof(SetMosaic), "mosaic")]
 [JsonDerivedType(typeof(ScreenTransition), "transition")]
 [JsonDerivedType(typeof(SetWeather), "weather")]
+[JsonDerivedType(typeof(ShowHud), "hud")]
 [JsonDerivedType(typeof(MenuAccess), "menuAccess")]
 [JsonDerivedType(typeof(Shop), "shop")]
 [JsonDerivedType(typeof(Inn), "inn")]
@@ -712,6 +713,12 @@ public sealed class SetWeather : EventCommand
 
     /// <summary>1-3: two, four or six particles per scanline.</summary>
     public int Strength { get; set; } = 2;
+}
+
+/// <summary>Shows or hides the HUD (Game tab); a save keeps whether it is shown.</summary>
+public sealed class ShowHud : EventCommand
+{
+    public bool Visible { get; set; } = true;
 }
 
 /// <summary>Gives an actor another name.</summary>

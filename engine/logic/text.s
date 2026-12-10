@@ -44,7 +44,8 @@
 .export Text_Init, Text_Show, Text_Choices, Text_Update, Text_Canvas
 .exportzp text_state, text_choice
 .export text_position, text_face
-.export text_tiles, text_map
+.export text_tiles, text_map, text_blank
+.import Hud_Hide: far
 .import Face_Show: far, Face_Opened: far, Face_Hide: far, face_state: far
 
 TEXT_COLS       = 25
@@ -303,6 +304,7 @@ RowTile:        .repeat TEXT_TILE_ROWS, i
 .proc OpenWindow
         .a16
         .i16
+        jsl Hud_Hide                    ; the HUD's rows are cleared before the window comes
         lda text_position
         cmp #3
         bcc :+

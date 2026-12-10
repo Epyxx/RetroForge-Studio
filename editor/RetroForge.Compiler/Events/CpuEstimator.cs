@@ -25,15 +25,16 @@ public sealed record CpuEstimate(
     int MovingCharacters,
     int ParallelEvents,
     bool Messages,
-    int EffectClocks = 0)
+    int EffectClocks = 0,
+    int HudClocks = 0)
 {
     /// <summary>Player standing, all characters stepping, all parallel events busy.</summary>
-    public int StandingClocks => BaseClocks + CharacterClocks + SortClocks + ParallelClocks + RefreshClocks + EffectClocks;
+    public int StandingClocks => BaseClocks + CharacterClocks + SortClocks + ParallelClocks + RefreshClocks + EffectClocks + HudClocks;
 
     /// <summary>Player walking (map streaming), all characters stepping, all parallel events busy.</summary>
-    public int WalkingClocks => BaseClocks + WalkClocks + CharacterClocks + SortClocks + ParallelClocks + RefreshClocks + EffectClocks;
+    public int WalkingClocks => BaseClocks + WalkClocks + CharacterClocks + SortClocks + ParallelClocks + RefreshClocks + EffectClocks + HudClocks;
 
-    /// <summary>A message opening or typing fast (the player stands still meanwhile).</summary>
+    /// <summary>A message opening or typing fast (the player stands still meanwhile; the HUD is hidden).</summary>
     public int MessageFrameClocks => BaseClocks + CharacterClocks + SortClocks + ParallelClocks + RefreshClocks + MessageClocks + EffectClocks;
 
     public int WorstClocks => Math.Max(WalkingClocks, MessageFrameClocks);
@@ -50,7 +51,7 @@ public sealed record CpuEstimate(
     public IEnumerable<string> Details()
     {
         string P(int clocks) => string.Create(CultureInfo.InvariantCulture, $"{Percent(clocks),5:0.0} %");
-        yield return $"engine base (player, camera, HUD) {P(BaseClocks)}";
+        yield return $"engine base (player, camera)      {P(BaseClocks)}";
         yield return $"player walking (map streaming)    {P(WalkClocks)}";
         yield return string.Create(CultureInfo.InvariantCulture,
             $"{Characters} character(s), {MovingCharacters} moving     {P(CharacterClocks)}");
@@ -59,6 +60,7 @@ public sealed record CpuEstimate(
             $"{ParallelEvents} parallel event(s)              {P(ParallelClocks)}");
         yield return $"page refresh                      {P(RefreshClocks)}";
         yield return $"screen effects, weather           {P(EffectClocks)}";
+        yield return $"HUD (a line that changed)         {P(HudClocks)}";
         yield return $"message (opening or typing fast)  {P(MessageClocks)}";
     }
 }
@@ -90,7 +92,9 @@ public static class CpuEstimator
 
     /// <summary>A frame of a running screen transition: the next line buffer (the slowest: an iris on a player at the top or bottom edge).</summary>
     public const int TransitionFrameClocks = 10470 * VmCosts.ClocksPerUnit;
-    public const int TypingClocks_ = 0;          // message typing fast: 4 characters in one frame
+
+    /// <summary>The HUD: a frame that writes its slowest line again (the leader's HP, "value/max").</summary>
+    public const int HudLineClocks = 1220 * VmCosts.ClocksPerUnit;
 
     /// <summary>Compiles the events of a map and estimates it; null (with errors) if that fails.</summary>
     public static CpuEstimate? ForMap(ProjectFolder folder, string mapKey, ICollection<string> errors, CompiledFont? font = null)
@@ -114,10 +118,11 @@ public static class CpuEstimator
         }
         var indices = folder.Maps.Keys.Select((key, index) => (key, index)).ToDictionary(p => p.key, p => p.index, StringComparer.Ordinal);
         var compiled = EventCompiler.Compile(folder, mapKey, map, indices, font, 0, errors);
-        return compiled is null ? null : Estimate(compiled.Blob);
+        return compiled is null ? null : Estimate(compiled.Blob, map.Weather is { IsNone: false } w ? w.Strength : 0, folder.Project.Hud.HasLines);
     }
 
-    public static CpuEstimate Estimate(byte[] blob, int mapWeatherStrength = 0)
+    /// <param name="hud">The project's HUD has lines (gold, HP or MP).</param>
+    public static CpuEstimate Estimate(byte[] blob, int mapWeatherStrength = 0, bool hud = false)
     {
         var weather = mapWeatherStrength;
         var count = Read16(blob, 0);
@@ -190,7 +195,8 @@ public static class CpuEstimator
             parallel.Count,
             messages,
             (colors ? EffectFrameClocks : 0) + (transitions ? TransitionFrameClocks : 0) +
-            Effects.Weather.Count(Math.Clamp(weather, 0, 3)) * WeatherParticleClocks);
+            Effects.Weather.Count(Math.Clamp(weather, 0, 3)) * WeatherParticleClocks,
+            hud ? HudLineClocks : 0);
     }
 
     /// <summary>
